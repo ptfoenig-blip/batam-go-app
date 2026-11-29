@@ -17,6 +17,20 @@ export interface AdItem {
   image: string;   images?: string[];
   views: number;
   waClicks: number;
+    condition?: "Baru" | "Bekas Mulus" | "Bekas Normal";
+  ownershipProof?: string;
+  quantity?: number;
+  moderationStatus?: "pending_review" | "approved" | "rejected" | "paused" | "archived" | "deleted";
+  availability?: "Available" | "Negotiation" | "Reserved" | "Sold" | "Expired";
+  expiresAt?: string;
+  dnaFingerprint?: string;
+  exactImageHash?: string;
+  perceptualSig?: string;
+  serialHash?: string;
+  dnaStatus?: "PASS" | "REVIEW_QUEUE" | "DUPLICATE_HOLD" | "APPEAL_SUBMITTED";
+  objectChecked?: boolean;
+  ownershipDocsReviewed?: boolean;
+  privateProofHash?: string;
 }
 
 export const INITIAL_ADS: AdItem[] = [
