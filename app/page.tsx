@@ -342,19 +342,16 @@ export default function BatamGoApp() {
                           {isFav ? "❤️" : "🤍"}
                         </button>
                       </div>
-                                   <div>
-                        <div className="text-xs font-bold">{ad.title}</div>
+                            <div>
+                        <b>{ad.title}</b>
                         <div className="font-black text-sm">{fmtRp(ad.price)}</div>
                         <div className="text-[10px] text-slate-400">{ad.district}</div>
-                      </div>
-                       
-                    </div>
-           
+                      </div>                      
+                    </div>           
                   );
               </div>
             </div>
           )}
-
           {activeTab === "radar" && (
             <div className="p-4 space-y-3.5">
               <div className="bg-white p-4 rounded-2xl border border-slate-200 space-y-2.5">
