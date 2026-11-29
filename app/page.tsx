@@ -127,7 +127,14 @@ export default function BatamGoApp() {
     const price = Number(newPrice.replace(/\D/g, "") || "0");
     if (!newTitle.trim() || price < 1000 || !newDesc.trim()) return;
     if (!ownershipProof.trim()) { alert("Bukti penguasaan objek wajib diisi (misal: BPKB/STNK, Nota Pembelian, atau Sertifikat)."); return; }
-        const dnaRes = await fetch("/api/object-dna", {
+           const ownRes = await fetch("/api/ownership", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ category: newCategory, challengeCode, challengeExpiresAt, liveCaptureData: liveCapturePreview, ownershipDocText: ownershipProof, privateDocPreview: privateDocFile }),
+    });
+    const ownData = await ownRes.json();
+    if (!ownRes.ok) { alert(ownData.error || "Bukti penguasaan objek wajib dilengkapi."); return; }
+    const dnaRes = await fetch("/api/object-dna", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ mode: editingAdId ? "edit" : "create", listingId: editingAdId, title: newTitle, description: newDesc, category: newCategory, serialNumber, imageData: previews.at(0) || "/kost.jpg", existingListings: ads }),
@@ -142,7 +149,7 @@ export default function BatamGoApp() {
     const imgs = previews.length ? previews : Array.of("/kost.jpg");
     const isFtzCat = newCategory === "otomotif" || newCategory === "elektronik";
     const badge = customTag || (isFtzCat ? (ftzStatus.includes("Khusus") ? "KHUSUS FTZ BATAM" : "RESMI NON-FTZ") : "TERVERIFIKASI");
-        const item: AdItem = {
+    const item: AdItem = {
       id: editingAdId || Date.now().toString(), title: newTitle.trim().slice(0, 70), price,
       priceUnit: newCategory === "properti" && newTitle.toLowerCase().includes("kost") ? "/ bln" : undefined,
       category: newCategory, district: newDistrict, distanceKm: 0.5, badge,
@@ -153,6 +160,7 @@ export default function BatamGoApp() {
       moderationStatus: "approved", availability: "Available",
       expiresAt: new Date(Date.now() + Number(expiryDays || "30") * 86_400_000).toLocaleDateString("id-ID"),
       dnaFingerprint: dnaData.dnaFingerprint, exactImageHash: dnaData.exactImageHash, perceptualSig: dnaData.perceptualSig, serialHash: dnaData.serialHash, dnaStatus: dnaData.decision,
+         objectChecked: ownData.badges?.objectChecked, ownershipDocsReviewed: ownData.badges?.ownershipDocsReviewed, privateProofHash: ownData.proofHash,
     };
     const next = editingAdId ? ads.map((a) => (a.id === editingAdId ? item : a)) : Array.of(item, ...ads);
     setAds(next);
@@ -384,11 +392,23 @@ export default function BatamGoApp() {
                       <div><label className="block text-xs font-bold text-gray-700 mb-1">Lokasi Kecamatan</label><select value={newDistrict} onChange={(e) => setNewDistrict(e.target.value)} className="w-full border border-gray-300 rounded-xl p-2.5 text-xs bg-white text-gray-900">{BATAM_DISTRICTS.filter((d) => d !== "Semua Batam").map((d) => <option key={d} value={d}>{d}</option>)}</select></div>
                       <div><label className="block text-xs font-bold text-gray-700 mb-1">Auto-Expiry Tayang</label><select value={expiryDays} onChange={(e) => setExpiryDays(e.target.value)} className="w-full border border-gray-300 rounded-xl p-2.5 text-xs bg-white text-gray-900"><option value="14">14 Hari</option><option value="30">30 Hari (Default)</option><option value="60">60 Hari</option></select></div>
                     </div>
-                    <div className="grid grid-cols-2 gap-2">
+                                        <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 space-y-2 text-xs">
+                      <div className="flex justify-between items-center">
+                        <span className="font-bold text-blue-900">📸 Live Object Verification (Challenge Code)</span>
+                        <button type="button" onClick={async () => { const r = await fetch(`/api/ownership?category=${newCategory}`); const d = await r.json(); setChallengeCode(d.challengeCode); setChallengeExpiresAt(d.expiresAt); alert(`Kode Tantangan: ${d.challengeCode} (Berlaku 10 menit). Wajib: ${d.requiredDocument}`); }} className="px-2.5 py-1 rounded-lg bg-[#0194F3] text-white font-bold text-[11px]">Buat Kode Tantangan</button>
+                      </div>
+                      {challengeCode && <div className="p-2 rounded-lg bg-white border border-blue-200 font-mono text-center font-black text-sm text-[#FF5722]">KODE: {challengeCode} <span className="block text-[10px] font-sans font-normal text-gray-500">Tulis di kertas & foto bersama barang (berlaku 10 menit)</span></div>}
+                      <div className="grid grid-cols-2 gap-2">
+                        <div><label className="block font-bold text-gray-700 mb-1">Foto Live Kamera *</label><input type="file" accept="image/*" capture="environment" onChange={(e) => { const f = e.target.files?.[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => setLiveCapturePreview(String(rd.result || "")); rd.readAsDataURL(f); }} className="w-full border border-gray-300 rounded-lg p-1.5 bg-white text-[10px]" /></div>
+                        <div><label className="block font-bold text-gray-700 mb-1">Dokumen Privat (STNK/SHM/Nota)</label><input type="file" accept="image/*,.pdf" onChange={(e) => { const f = e.target.files?.[0]; if (!f) return; setPrivateDocFile(f.name + ":" + f.size); }} className="w-full border border-gray-300 rounded-lg p-1.5 bg-white text-[10px]" /></div>
+                      </div>
+                      <p className="text-[10px] text-blue-800">🔒 Dokumen disimpan terenkripsi privat (tidak tampil ke publik) & tidak dapat dipakai ulang.</p>
+                    </div>
+                 <div className="grid grid-cols-2 gap-2">
                       <div><label className="block text-xs font-bold text-gray-700 mb-1">Bukti Penguasaan Objek *</label><input type="text" required value={ownershipProof} onChange={(e) => setOwnershipProof(e.target.value)} placeholder="BPKB/STNK, Nota, SHM" className="w-full border border-gray-300 rounded-xl p-2.5 text-xs text-gray-900" /></div>
                       <div><label className="block text-xs font-bold text-gray-700 mb-1">Tag Label Foto</label><select value={customTag} onChange={(e) => setCustomTag(e.target.value)} className="w-full border border-gray-300 rounded-xl p-2.5 text-xs bg-white text-gray-900"><option value="">Otomatis (FTZ/Verified)</option><option value="MULUS 99%">MULUS 99%</option><option value="NEGO HALUS">NEGO HALUS</option><option value="SHM / LENGKAP">SHM / LENGKAP</option><option value="QUICK SALE / BU">QUICK SALE / BU</option></select></div>
                     </div>
-                                        <div><label className="block text-xs font-bold text-gray-700 mb-1">Nomor Seri / Rangka / IMEI (Opsional — Anti-Duplikat Object DNA)</label><input type="text" value={serialNumber} onChange={(e) => setSerialNumber(e.target.value)} placeholder="Isi jika barang memiliki nomor seri/rangka unik" className="w-full border border-gray-300 rounded-xl p-2.5 text-xs text-gray-900" /></div>
+                     <div><label className="block text-xs font-bold text-gray-700 mb-1">Nomor Seri / Rangka / IMEI (Opsional — Anti-Duplikat Object DNA)</label><input type="text" value={serialNumber} onChange={(e) => setSerialNumber(e.target.value)} placeholder="Isi jika barang memiliki nomor seri/rangka unik" className="w-full border border-gray-300 rounded-xl p-2.5 text-xs text-gray-900" /></div>
                     {dnaHoldInfo && (
                       <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-900 space-y-2">
                         <div className="font-bold">⚠️ Object DNA Hold ({dnaHoldInfo.score}% kemiripan) • ID: {dnaHoldInfo.dnaFingerprint}</div>
