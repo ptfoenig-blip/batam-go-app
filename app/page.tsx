@@ -3,6 +3,8 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { INITIAL_ADS, BATAM_DISTRICTS, AdItem, Category } from "./data";
 import { searchHyperlocalBatam } from "./hyperlocal";
+import { Category3DIcon } from "./CategoryIcons";
+
 type TabType = "home" | "radar" | "sell" | "chat" | "account";
 type ChatMsg = { sender: "buyer" | "seller"; text: string; time: string; image?: string; offer?: { amount: number; status: "pending" | "countered" | "accepted" | "rejected" | "reserved" } };
 type RadarItem = { id: string; keyword: string; category: Category; district: string; maxBudget: number };
@@ -297,7 +299,21 @@ export default function BatamGoApp() {
               {/* KOTAK PUTIH MELAYANG 2x3 KATEGORI PERSIS LAMPIRAN */}
               <div className="bg-white rounded-3xl p-4 shadow-[0_6px_20px_rgba(15,23,42,0.06)]">
                 <div className="grid grid-cols-3 gap-y-4 gap-x-2">
+                               <div className="bg-white rounded-3xl p-4 shadow-[0_6px_20px_rgba(15,23,42,0.06)]">
+                <div className="grid grid-cols-3 gap-y-4 gap-x-2">
                   {ORDERED_CATS.map((catId) => {
+                    const c = CATEGORIES.find((x) => x.id === catId)!;
+                    const active = selectedCategory === catId;
+                    return (
+                      <button key={catId} onClick={() => setSelectedCategory(catId)} className={`flex flex-col items-center gap-1 py-1 rounded-2xl transition ${active ? "bg-blue-50/80 scale-105" : ""}`}>
+                        <Category3DIcon category={catId} />
+                        <span className={`text-xs font-semibold ${active ? "text-blue-600 font-extrabold" : "text-slate-800"}`}>{c.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
                     const c = CATEGORIES.find((x) => x.id === catId)!;
                     const active = selectedCategory === catId;
                     return (
