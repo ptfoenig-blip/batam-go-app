@@ -328,24 +328,22 @@ export default function BatamGoApp() {
 
               {/* GRID 2 KOLOM KARTU PRODUK PUTIH PERSIS LAMPIRAN */}
               <div className="grid grid-cols-2 gap-3">
-                {filteredAds.map((ad) => {
-                  const isFav = favorites.includes(ad.id);
-                  return (
-                    
-                      <div className="relative h-28 rounded-xl bg-slate-100 overflow-hidden flex items-center justify-center select-none">
-                        {ad.image.startsWith("/") ? (
-                          <img src={ad.image} alt={ad.title} loading="lazy" draggable={false} className="w-full h-full object-cover pointer-events-none" />
-                        ) : (
-                          <span className="text-4xl">{CAT_UI[ad.category].icon}</span>
-                        )}
-                        <button onClick={(e) => toggleFavorite(ad.id, e)} aria-label="Favorit" className="absolute top-1.5 right-1.5 w-7 h-7 rounded-full bg-white/90 flex items-center justify-center text-xs shadow-sm">
-                          {isFav ? "❤️" : "🤍"}
-                        </button>
-                      </div>
-                            <div>
-                        <b>{ad.title}</b>
-                        <div className="font-black text-sm">{fmtRp(ad.price)}</div>
-                        <div className="text-[10px] text-slate-400">{ad.district}</div>
+                               {filteredAds.map((ad) => (
+                  <div key={ad.id} onClick={() => { setSelectedAd(ad); setActiveImgIdx(0); }} className="bg-white rounded-2xl p-2.5 shadow-sm border border-slate-100 cursor-pointer space-y-2">
+                    <div className="relative h-28 rounded-xl bg-slate-100 overflow-hidden flex items-center justify-center">
+                      {ad.image.startsWith("/") ? <img src={ad.image} alt={ad.title} className="w-full h-full object-cover" /> : <Category3DIcon category={ad.category} />}
+                      <button onClick={(e) => toggleFavorite(ad.id, e)} className="absolute top-1.5 right-1.5 w-7 h-7 rounded-full bg-white/90 flex items-center justify-center text-xs shadow-sm">
+                        {favorites.includes(ad.id) ? "❤️" : "🤍"}
+                      </button>
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold text-slate-800 truncate">{ad.title}</p>
+                      <p className="font-black text-sm text-slate-950">{fmtRp(ad.price)}</p>
+                      <p className="text-[10px] text-slate-400">{ad.district} · {ad.distanceKm} km</p>
+                    </div>
+                  </div>
+                ))}
+
                       </div>                      
                     </div>           
                   );
