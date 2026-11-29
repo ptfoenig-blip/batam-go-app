@@ -311,16 +311,14 @@ export default function BatamGoApp() {
                       </button>
                     );
                   })}
-                </div>
-              </div>
-
+                             <div className="bg-white rounded-3xl p-4 shadow-[0_6px_20px_rgba(15,23,42,0.06)]">
+                <div className="grid grid-cols-3 gap-y-4 gap-x-2">
+                  {ORDERED_CATS.map((catId) => {
                     const c = CATEGORIES.find((x) => x.id === catId)!;
                     const active = selectedCategory === catId;
                     return (
-                      <button key={catId} onClick={() => setSelectedCategory(catId)} className="flex flex-col items-center gap-1.5">
-                        <div className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${CAT_UI[catId].ring} flex items-center justify-center text-2xl shadow-sm transition ${active ? "ring-2 ring-blue-500 scale-105" : ""}`}>
-                          {CAT_UI[catId].icon}
-                        </div>
+                      <button key={catId} onClick={() => setSelectedCategory(catId)} className={`flex flex-col items-center gap-1 py-1 rounded-2xl transition ${active ? "bg-blue-50/80 scale-105" : ""}`}>
+                        <Category3DIcon category={catId} />
                         <span className={`text-xs font-semibold ${active ? "text-blue-600 font-extrabold" : "text-slate-800"}`}>{c.label}</span>
                       </button>
                     );
