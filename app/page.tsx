@@ -348,7 +348,6 @@ export default function BatamGoApp() {
                     </div>           
                   );
               </div>
-            </div>
           )}
           {activeTab === "radar" && (
             <div className="p-4 space-y-3.5">
