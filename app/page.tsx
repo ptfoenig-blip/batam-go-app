@@ -3,9 +3,8 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { INITIAL_ADS, BATAM_DISTRICTS, AdItem, Category } from "./data";
 import { searchHyperlocalBatam } from "./hyperlocal";
-
 type TabType = "home" | "radar" | "sell" | "chat" | "account";
-type ChatMsg = { sender: "buyer" | "seller"; text: string; time: string };
+type ChatMsg = { sender: "buyer" | "seller"; text: string; time: string; image?: string; offer?: { amount: number; status: "pending" | "countered" | "accepted" | "rejected" | "reserved" } };
 type RadarItem = { id: string; keyword: string; category: Category; district: string; maxBudget: number };
 
 const BANNED_WORDS = ["judi", "slot", "gacor", "narkoba", "sabu", "senpi", "pistol", "bodong", "curian", "ilegal", "porn", "bokep"];
@@ -33,6 +32,10 @@ export default function BatamGoApp() {
   const [chatAd, setChatAd] = useState<AdItem | null>(null);
   const [chatInput, setChatInput] = useState("");
   const [blockedWaList, setBlockedWaList] = useState<string[]>([]);
+  const [unreadChatCount, setUnreadChatCount] = useState(0);
+  const [offerInput, setOfferInput] = useState("");
+  const [chatImgPreview, setChatImgPreview] = useState("");
+  const [sellerReputation, setSellerReputation] = useState({ score: 4.9, responseRate: "98% (< 5 mnt)", accountAge: "14 Bulan", verifiedReviews: 24 });
 
   const [radars, setRadars] = useState<RadarItem[]>([
     { id: "r1", keyword: "Kost AC Batam Center", category: "properti", district: "Batam Center", maxBudget: 2000000 },
@@ -185,6 +188,32 @@ export default function BatamGoApp() {
     const updated: Record<string, ChatMsg[]> = { ...chats, [chatAd.id]: [...prev, { sender: "buyer", text: content, time }] };
     setChats(updated);
     setChatInput("");
+    try { localStorage.setItem("batamgo_chats_v1", JSON.stringify(updated)); } catch {}
+  };
+  const handleOfferAction = async (action: "offer" | "counter" | "accept" | "reject" | "reserve", amount?: number) => {
+    if (!chatAd) return;
+    const price = amount ?? Number(offerInput.replace(/\D/g, "") || "0");
+    const res = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, offerAmount: price }) });
+    const data = await res.json();
+    if (!res.ok) { alert(data.error || "Gagal memproses penawaran."); return; }
+    const time = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+    const labelMap = {
+      offer: `💰 Mengajukan Penawaran: ${fmtRp(price)}`,
+      counter: `🔄 Penawaran Balik (Counter): ${fmtRp(price)}`,
+      accept: `✅ Penawaran Disetujui (${fmtRp(price)})`,
+      reject: `❌ Penawaran Ditolak`,
+      reserve: `🔒 Barang Dikunci (Reserved) — Lanjut COD Batam tanpa transfer di CABUCI`,
+    };
+    const statusMap = { offer: "pending", counter: "countered", accept: "accepted", reject: "rejected", reserve: "reserved" } as const;
+    const prev = chats[chatAd.id] || [];
+    const updated = { ...chats, [chatAd.id]: [...prev, { sender: "buyer" as const, text: labelMap[action], time, offer: { amount: price, status: statusMap[action] } }] };
+    setChats(updated);
+    setOfferInput("");
+    if (action === "reserve") {
+      const nextAds = ads.map((a) => (a.id === chatAd.id ? { ...a, availability: "Reserved" as const } : a));
+      setAds(nextAds);
+      try { localStorage.setItem("batamgo_ads_v3", JSON.stringify(nextAds)); } catch {}
+    }
     try { localStorage.setItem("batamgo_chats_v1", JSON.stringify(updated)); } catch {}
   };
 
