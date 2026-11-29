@@ -342,13 +342,12 @@ export default function BatamGoApp() {
                           {isFav ? "❤️" : "🤍"}
                         </button>
                       </div>
-                                            <div>
-                        <p className="text-xs font-bold">
-                          {ad.title}
-                        </p>
+                                   <div>
+                        <div className="text-xs font-bold">{ad.title}</div>
                         <div className="font-black text-sm">{fmtRp(ad.price)}</div>
                         <div className="text-[10px] text-slate-400">{ad.district}</div>
                       </div>
+                       
                     </div>
            
                   );
