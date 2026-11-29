@@ -23,6 +23,12 @@ export interface AdItem {
   moderationStatus?: "pending_review" | "approved" | "rejected" | "paused" | "archived" | "deleted";
   availability?: "Available" | "Negotiation" | "Reserved" | "Sold" | "Expired";
   expiresAt?: string;
+  dnaFingerprint?: string;
+  exactImageHash?: string;
+  perceptualSig?: string;
+  serialHash?: string;
+  dnaStatus?: "PASS" | "REVIEW_QUEUE" | "DUPLICATE_HOLD" | "APPEAL_SUBMITTED";
+
 }
 
 export const INITIAL_ADS: AdItem[] = [
