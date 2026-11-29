@@ -331,7 +331,7 @@ export default function BatamGoApp() {
                 {filteredAds.map((ad) => {
                   const isFav = favorites.includes(ad.id);
                   return (
-                    <div key={ad.id} onClick={() => { setSelectedAd(ad); setActiveImgIdx(0); }} className="bg-white rounded-2xl p-2.5 shadow-[0_4px_14px_rgba(15,23,42,0.05)] border border-slate-100 cursor-pointer flex flex-col justify-between space-y-2">
+                    
                       <div className="relative h-28 rounded-xl bg-slate-100 overflow-hidden flex items-center justify-center select-none">
                         {ad.image.startsWith("/") ? (
                           <img src={ad.image} alt={ad.title} loading="lazy" draggable={false} className="w-full h-full object-cover pointer-events-none" />
