@@ -114,7 +114,7 @@ export default function BatamGoApp() {
     }
     e.target.value = "";
   };
-  const publishAd = (e: React.FormEvent) => {
+  const publishAd = async (e: React.FormEvent) => {
     e.preventDefault();
     if (verifyStatus !== "Verified") { alert(`Tidak dapat publish iklan! Status identitas Anda: ${verifyStatus}. Harap verifikasi terlebih dahulu.`); return; }
     if (!agreedTerms) { alert("Anda wajib mencentang persetujuan Syarat & Ketentuan BATAM GO terlebih dahulu."); return; }
@@ -123,6 +123,18 @@ export default function BatamGoApp() {
     const price = Number(newPrice.replace(/\D/g, "") || "0");
     if (!newTitle.trim() || price < 1000 || !newDesc.trim()) return;
     if (!ownershipProof.trim()) { alert("Bukti penguasaan objek wajib diisi (misal: BPKB/STNK, Nota Pembelian, atau Sertifikat)."); return; }
+        const dnaRes = await fetch("/api/object-dna", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode: editingAdId ? "edit" : "create", listingId: editingAdId, title: newTitle, description: newDesc, category: newCategory, serialNumber, imageData: previews.at(0) || "/kost.jpg", existingListings: ads }),
+    });
+    const dnaData = await dnaRes.json();
+    if (!dnaRes.ok) { alert(dnaData.error || "Gagal cek Object DNA."); return; }
+    if (dnaData.decision === "DUPLICATE_HOLD") {
+      setDnaHoldInfo({ score: dnaData.similarityScore, signals: dnaData.signals, dnaFingerprint: dnaData.dnaFingerprint });
+      alert(`⚠️ OBJECT DNA (${dnaData.similarityScore}%): ${dnaData.aiAdvisory}`);
+      return;
+    }
     const imgs = previews.length ? previews : Array.of("/kost.jpg");
     const isFtzCat = newCategory === "otomotif" || newCategory === "elektronik";
     const badge = customTag || (isFtzCat ? (ftzStatus.includes("Khusus") ? "KHUSUS FTZ BATAM" : "RESMI NON-FTZ") : "TERVERIFIKASI");
@@ -136,6 +148,7 @@ export default function BatamGoApp() {
       condition: newCondition, ownershipProof: ownershipProof.trim(), quantity: Math.max(1, Number(newQuantity || "1")),
       moderationStatus: "approved", availability: "Available",
       expiresAt: new Date(Date.now() + Number(expiryDays || "30") * 86_400_000).toLocaleDateString("id-ID"),
+      dnaFingerprint: dnaData.dnaFingerprint, exactImageHash: dnaData.exactImageHash, perceptualSig: dnaData.perceptualSig, serialHash: dnaData.serialHash, dnaStatus: dnaData.decision,
     };
     const next = editingAdId ? ads.map((a) => (a.id === editingAdId ? item : a)) : Array.of(item, ...ads);
     setAds(next);
@@ -371,6 +384,18 @@ export default function BatamGoApp() {
                       <div><label className="block text-xs font-bold text-gray-700 mb-1">Bukti Penguasaan Objek *</label><input type="text" required value={ownershipProof} onChange={(e) => setOwnershipProof(e.target.value)} placeholder="BPKB/STNK, Nota, SHM" className="w-full border border-gray-300 rounded-xl p-2.5 text-xs text-gray-900" /></div>
                       <div><label className="block text-xs font-bold text-gray-700 mb-1">Tag Label Foto</label><select value={customTag} onChange={(e) => setCustomTag(e.target.value)} className="w-full border border-gray-300 rounded-xl p-2.5 text-xs bg-white text-gray-900"><option value="">Otomatis (FTZ/Verified)</option><option value="MULUS 99%">MULUS 99%</option><option value="NEGO HALUS">NEGO HALUS</option><option value="SHM / LENGKAP">SHM / LENGKAP</option><option value="QUICK SALE / BU">QUICK SALE / BU</option></select></div>
                     </div>
+                                        <div><label className="block text-xs font-bold text-gray-700 mb-1">Nomor Seri / Rangka / IMEI (Opsional — Anti-Duplikat Object DNA)</label><input type="text" value={serialNumber} onChange={(e) => setSerialNumber(e.target.value)} placeholder="Isi jika barang memiliki nomor seri/rangka unik" className="w-full border border-gray-300 rounded-xl p-2.5 text-xs text-gray-900" /></div>
+                    {dnaHoldInfo && (
+                      <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-900 space-y-2">
+                        <div className="font-bold">⚠️ Object DNA Hold ({dnaHoldInfo.score}% kemiripan) • ID: {dnaHoldInfo.dnaFingerprint}</div>
+                        <p className="text-[11px]">Sinyal: {dnaHoldInfo.signals.join(", ")}. Jika barang fisik Anda berbeda unit, ajukan banding ke Admin:</p>
+                        <div className="flex gap-1.5">
+                          <input type="text" value={appealText} onChange={(e) => setAppealText(e.target.value)} placeholder="Jelaskan nomor seri/bukti unit berbeda..." className="flex-1 border border-red-300 rounded-lg p-2 bg-white text-gray-900" />
+                          <button type="button" onClick={() => { if (!appealText.trim()) return; alert(`Banding untuk ${dnaHoldInfo.dnaFingerprint} terkirim ke antrean tinjauan Admin!`); setDnaHoldInfo(null); setAppealText(""); }} className="px-3 rounded-lg bg-red-600 text-white font-bold">Banding</button>
+                        </div>
+                      </div>
+                    )}
+                  
                     <div><div className="flex justify-between items-center mb-1"><label className="text-xs font-bold text-gray-700">Deskripsi Iklan</label><span className="text-[11px] text-gray-400">{newDesc.length}/600</span></div><textarea rows={3} required maxLength={600} value={newDesc} onChange={(e) => setNewDesc(e.target.value.slice(0, 600))} placeholder="Jelaskan kondisi barang, fasilitas kost, status surat FTZ/SHM, dll..." className="w-full border border-gray-300 rounded-xl p-2.5 text-sm text-gray-900" /></div>
                     <label className="flex items-start gap-2.5 p-3 bg-amber-50 border border-amber-200 rounded-xl text-[11px] text-amber-900 leading-relaxed cursor-pointer">
                       <input type="checkbox" checked={agreedTerms} onChange={(e) => setAgreedTerms(e.target.checked)} className="mt-0.5 accent-[#FF5722]" />
