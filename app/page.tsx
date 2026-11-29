@@ -45,6 +45,9 @@ export default function BatamGoApp() {
   const [expiryDays, setExpiryDays] = useState("30");
   const [showPreviewModal, setShowPreviewModal] = useState(false);
   const [editingAdId, setEditingAdId] = useState<string | null>(null);
+  const [serialNumber, setSerialNumber] = useState("");
+  const [dnaHoldInfo, setDnaHoldInfo] = useState<{ score: number; signals: string[]; dnaFingerprint: string } | null>(null);
+  const [appealText, setAppealText] = useState("");
   const [showLegal, setShowLegal] = useState<"terms" | "privacy" | null>(null);
   const [lastMsgTime, setLastMsgTime] = useState(0);
   const BANNED_WORDS = Array.of("judi", "slot", "gacor", "narkoba", "sabu", "ganja", "senpi", "senjata api", "ilegal", "selundupan", "palsu", "ijazah palsu", "stnk palsu", "bokep", "porno");
