@@ -28,7 +28,9 @@ export interface AdItem {
   perceptualSig?: string;
   serialHash?: string;
   dnaStatus?: "PASS" | "REVIEW_QUEUE" | "DUPLICATE_HOLD" | "APPEAL_SUBMITTED";
-
+  objectChecked?: boolean;
+  ownershipDocsReviewed?: boolean;
+  privateProofHash?: string;
 }
 
 export const INITIAL_ADS: AdItem[] = [
