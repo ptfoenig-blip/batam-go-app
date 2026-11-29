@@ -344,7 +344,7 @@ export default function BatamGoApp() {
                   <p className="text-xs text-slate-600 leading-relaxed">Sesuai kebijakan <b>CABUCI</b> & <b>UU PDP</b>, penjual wajib terverifikasi satu kali sebelum menayangkan iklan.</p>
                   {verifyStatus === "Pending" ? (
                     <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-2">
-                      <div className="font-bold">⏳ Pengajuan Sedang Ditinjau Admin PT. Mandiri Wahana Makmur</div>
+                    <div className="font-bold">⏳ Pengajuan Sedang Ditinjau Tim Verifikasi CABUCI</div>
                       <button type="button" onClick={() => setVerifyStatus("Verified")} className="w-full py-2 rounded-lg bg-emerald-600 text-white font-bold text-xs">✔️ Simulasi Approval Admin (Ubah ke Verified)</button>
                     </div>
                   ) : (
@@ -615,20 +615,22 @@ export default function BatamGoApp() {
             <div className="bg-white w-full max-w-md rounded-t-3xl p-5 space-y-3">
               <div className="flex justify-between items-center"><h3 className="font-extrabold text-sm">🚩 Laporkan Iklan</h3><button onClick={() => setReportModal(null)} className="font-bold">✕</button></div>
               <select value={reportReason} onChange={(e) => setReportReason(e.target.value)} className="w-full border rounded-xl p-2.5 text-xs bg-white"><option>Indikasi Penipuan / Iklan Fiktif</option><option>Barang Ilegal / Melanggar Aturan FTZ</option><option>Duplikasi Objek Lintas Akun</option></select>
-              <button onClick={() => { alert("Laporan diterima tim moderasi PT. Mandiri Wahana Makmur."); setReportModal(null); }} className="w-full py-2.5 rounded-xl bg-red-600 text-white font-bold text-xs">Kirim Laporan</button>
+               <button onClick={() => { alert("Laporan Anda telah diterima oleh Tim Keamanan & Moderasi CABUCI."); setReportModal(null); }} className="w-full py-2.5 rounded-xl bg-red-600 text-white font-bold text-xs">Kirim Laporan</button>
             </div>
           </div>
         )}
-
-        {showLegal && (
-          <div className="fixed inset-0 bg-black/60 z-50 flex items-end justify-center">
-            <div className="bg-white w-full max-w-md rounded-t-3xl p-5 space-y-3 text-xs">
-              <div className="flex justify-between items-center"><h3 className="font-extrabold text-sm">⚖️ Legalitas & Disclaimer</h3><button onClick={() => setShowLegal(false)} className="font-bold">✕</button></div>
-              <p className="text-slate-600 leading-relaxed"><b>BATAM GO</b> dikelola oleh <b>PT. Mandiri Wahana Makmur</b> (Batam) sebagai platform iklan baris digital murni (non-transaksional, tanpa checkout/escrow/kurir). Pengguna wajib mematuhi hukum RI & ketentuan kepabeanan FTZ Batam.</p>
-              <button onClick={() => setShowLegal(false)} className="w-full py-2.5 rounded-xl bg-slate-900 text-white font-bold">Mengerti</button>
-            </div>
-          </div>
-        )}
+     {showLegal && (
+       <div className="fixed inset-0 bg-black/60 z-50 flex items-end justify-center">
+         <div className="bg-white w-full max-w-md rounded-t-3xl p-5 space-y-3 text-xs">
+           <div className="flex justify-between items-center"><h3 className="font-extrabold text-sm">⚖️ Ketentuan Layanan & Pusat Bantuan</h3><button onClick={() => setShowLegal(false)} className="font-bold">✕</button></div>
+           <p className="text-slate-600 leading-relaxed"><b>CABUCI</b> adalah platform direktori iklan baris digital hyperlocal wilayah Kota Batam (non-transaksional, tanpa layanan checkout, rekening bersama, maupun pengiriman). Seluruh transaksi dilakukan langsung secara sadar antar pengguna sesuai hukum RI & ketentuan FTZ Batam.</p>
+           <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600">
+             <b>Pusat Bantuan Resmi:</b> Gunakan tombol <i>Laporkan Iklan</i> pada halaman produk untuk penanganan moderasi 24/7 oleh Tim Keamanan CABUCI.
+           </div>
+           <button onClick={() => setShowLegal(false)} className="w-full py-2.5 rounded-xl bg-slate-900 text-white font-bold">Mengerti</button>
+         </div>
+       </div>
+     )}
       </div>
     </div>
   );
