@@ -14,13 +14,14 @@ export interface AdItem {
   isVerified: boolean;
   whatsapp: string;
   description: string;
-  image: string;   images?: string[];
-  views: number;
-  waClicks: number;
-    condition?: "Baru" | "Bekas Mulus" | "Bekas Normal";
+  image: string;
+  images?: string[];
+  views?: number;
+  waClicks?: number;
+  condition?: "Baru" | "Bekas Mulus" | "Bekas Normal";
   ownershipProof?: string;
   quantity?: number;
-  moderationStatus?: "pending_review" | "approved" | "rejected" | "paused" | "archived" | "deleted";
+  moderationStatus?: "pending" | "approved" | "rejected" | "paused" | "deleted";
   availability?: "Available" | "Negotiation" | "Reserved" | "Sold" | "Expired";
   expiresAt?: string;
   dnaFingerprint?: string;
@@ -33,115 +34,18 @@ export interface AdItem {
   privateProofHash?: string;
 }
 
-export const INITIAL_ADS: AdItem[] = [
-  {
-    id: "1",
-    title: "Kost AC Eksklusif Dekat Kepri Mall & Batamindo",
-    price: 1200000,
-    priceUnit: "/ bln",
-    category: "properti",
-    district: "Sukajadi, Batam Center",
-    distanceKm: 0.65,
-    badge: "KOST",
-    isPriority: true,
-    sellerName: "Ibu Sari",
-    isVerified: true,
-    whatsapp: "6281270001111",
-    description: "Kamar mandi dalam, AC, kasur, lemari, meja kerja, WiFi, parkir motor aman. Dekat Kepri Mall & Batamindo.",
-    image: "/kost.jpg",
-    views: 890,
-    waClicks: 45,
-  },
-  {
-    id: "2",
-    title: "Honda Scoopy Prestige Hijau 2023 Mulus Pajak Hidup",
-    price: 16800000,
-    category: "otomotif",
-    district: "Batam Center",
-    distanceKm: 1.1,
-    badge: "FTZ BATAM",
-    sellerName: "Budi Motor Batam",
-    isVerified: true,
-    whatsapp: "6281270002222",
-    description: "Surat lengkap FTZ Batam, pajak hidup panjang, mesin halus terawat, ban tebal, siap pakai harian.",
-    image: "/motor.jfif",
-    views: 412,
-    waClicks: 24,
-  },
-  {
-    id: "3",
-    title: "Mobil Listrik BYD Atto 1 / Dolphin Mulus Siap Pakai",
-    price: 235000000,
-    category: "otomotif",
-    district: "Sukajadi, Batam Center",
-    distanceKm: 1.5,
-    badge: "FTZ BATAM",
-    sellerName: "Rizky Auto Batam",
-    isVerified: true,
-    whatsapp: "6281270003333",
-    description: "Kondisi istimewa seperti baru, baterai sehat, interior bersih, surat lengkap FTZ Batam. Siap cek unit.",
-    image: "/mobil.jfif",
-    views: 620,
-    waClicks: 31,
-  },
-  {
-    id: "4",
-    title: "HP Oppo A5s RAM 3/32GB Normal Mulus Siap Pakai",
-    price: 750000,
-    category: "elektronik",
-    district: "Lubuk Baja / Nagoya",
-    distanceKm: 1.9,
-    badge: "NORMAL 100%",
-    sellerName: "Andi Cell Nagoya",
-    isVerified: true,
-    whatsapp: "6281270004444",
-    description: "Layar jernih, baterai awet, sidik jari dan kamera normal semua, kelengkapan unit + charger.",
-    image: "/handphone.jfif",
-    views: 285,
-    waClicks: 19,
-  },
-  {
-    id: "5",
-    title: "Kulkas 1 Pintu Hisense 151L Dingin Cepat Hemat Listrik",
-    price: 1150000,
-    category: "elektronik",
-    district: "Bengkong",
-    distanceKm: 2.6,
-    badge: "BU / PINDAHAN",
-    sellerName: "Dina Pratama",
-    isVerified: false,
-    whatsapp: "6281270005555",
-    description: "Jual cepat edisi pindahan kerja. Dingin normal, freezer cepat beku, karet pintu rapat, bersih terawat.",
-    image: "/kulkas.jfif",
-    views: 215,
-    waClicks: 12,
-  },
-  {
-    id: "6",
-    title: "Rumah Minimalis Modern Siap Huni Tiban Indah",
-    price: 465000000,
-    category: "properti",
-    district: "Tiban, Sekupang",
-    distanceKm: 3.4,
-    badge: "SHM",
-    sellerName: "Rian Property Batam",
-    isVerified: true,
-    whatsapp: "6281270006666",
-    description: "Desain modern plafon tinggi, carport luas, bebas banjir, dekat pasar Tiban Center & akses mudah ke Nagoya.",
-    image: "/rumah.jfif",
-    views: 540,
-    waClicks: 33,
-  },
+export const BATAM_DISTRICTS = [
+  "Semua Batam", "Batam Center", "Nagoya", "Batu Aji", "Sekupang",
+  "Tiban", "Bengkong", "Nongsa", "Sagulung", "Baloi", "Lubuk Baja",
 ];
 
-export const BATAM_DISTRICTS = [
-  "Semua Batam",
-  "Sukajadi, Batam Center",
-  "Batam Center",
-  "Lubuk Baja / Nagoya",
-  "Batu Aji",
-  "Sagulung",
-  "Tiban, Sekupang",
-  "Bengkong",
-  "Nongsa",
+export const INITIAL_ADS: AdItem[] = [
+  { id: "1", title: "Honda Scoopy Prestige Hijau 2023 Pajak Hidup", price: 16800000, category: "otomotif", district: "Batam Center", distanceKm: 1.1, badge: "RESMI NON-FTZ", isPriority: true, sellerName: "Rizky Pratama", isVerified: true, whatsapp: "6281270001111", description: "Surat lengkap STNK BPKB faktur, pajak hidup panjang, mesin halus siap pakai di Batam.", image: "/scoopy.jpg", images: ["/scoopy.jpg"], condition: "Bekas Mulus", moderationStatus: "approved", availability: "Available", objectChecked: true, ownershipDocsReviewed: true },
+  { id: "2", title: "Kost Eksklusif AC WiFi Dekat Mega Mall & Ferry", price: 1500000, priceUnit: "/ bln", category: "properti", district: "Batam Center", distanceKm: 1.4, badge: "SHM / LENGKAP", isPriority: true, sellerName: "Ibu Ratna", isVerified: true, whatsapp: "6281270002222", description: "Kamar bersih AC, kamar mandi dalam, parkir motor aman, dekat terminal ferry Batam Center.", image: "/kost.jpg", images: ["/kost.jpg"], condition: "Baru", moderationStatus: "approved", availability: "Available", objectChecked: true, ownershipDocsReviewed: true },
+  { id: "3", title: "iPhone 13 128GB Midnight Resmi iBox Fullset", price: 7450000, category: "elektronik", district: "Nagoya", distanceKm: 2.1, badge: "MULUS 99%", isPriority: true, sellerName: "Kevin Wijaya", isVerified: true, whatsapp: "6281270003333", description: "BH 89%, Face ID & True Tone normal, bebas reset, siap cek sepuasnya di Nagoya.", image: "/kost.jpg", images: ["/kost.jpg"], condition: "Bekas Mulus", moderationStatus: "approved", availability: "Available", objectChecked: true },
+  { id: "4", title: "Kulkas 1 Pintu Hisense 151L Hemat Listrik", price: 1150000, category: "elektronik", district: "Bengkong", distanceKm: 2.6, badge: "BU / PINDAHAN", sellerName: "Sari Indah", isVerified: true, whatsapp: "6281270004444", description: "Dingin cepat, rak lengkap, pemakaian terawat di Bengkong Indah.", image: "/kulkas.jpg", images: ["/kulkas.jpg"], condition: "Bekas Mulus", moderationStatus: "approved", availability: "Available", objectChecked: true },
+  { id: "5", title: "Mesin Bor Beton & Gerinda Set Bosch Original", price: 850000, category: "perkakas", district: "Batu Aji", distanceKm: 4.8, badge: "SIAP KERJA", sellerName: "Hendri Teknik", isVerified: true, whatsapp: "6281270005555", description: "Set bor & gerinda proyek galangan/bengkel, putaran kencang normal siap tes.", image: "/kost.jpg", images: ["/kost.jpg"], condition: "Bekas Normal", moderationStatus: "approved", availability: "Available", objectChecked: true },
+  { id: "6", title: "Rumah Type 45 Renovasi Siap Huni Dekat Pantai", price: 365000000, category: "properti", district: "Nongsa", distanceKm: 6.2, badge: "SHM / LENGKAP", sellerName: "Budi Santoso", isVerified: true, whatsapp: "6281270006666", description: "2 kamar tidur, dapur luas, kanopi terpasang, lingkungan tenang dekat kawasan Nongsa.", image: "/kost.jpg", images: ["/kost.jpg"], condition: "Bekas Mulus", moderationStatus: "approved", availability: "Available", objectChecked: true, ownershipDocsReviewed: true },
+  { id: "7", title: "Yamaha NMAX 155 ABS 2022 Khusus FTZ Batam", price: 21500000, category: "otomotif", district: "Tiban", distanceKm: 3.9, badge: "KHUSUS FTZ BATAM", sellerName: "Andi Saputra", isVerified: true, whatsapp: "6281270007777", description: "Unit terawat servis rutin bengkel resmi, dokumen FTZ Batam lengkap.", image: "/scoopy.jpg", images: ["/scoopy.jpg"], condition: "Bekas Mulus", moderationStatus: "approved", availability: "Available", objectChecked: true, ownershipDocsReviewed: true },
+  { id: "8", title: "Sepeda Lipat Polygon Urbano 3 Mulus Jarang Pakai", price: 2350000, category: "lainnya", district: "Sekupang", distanceKm: 5.4, badge: "NEGO HALUS", sellerName: "Dina Marlina", isVerified: true, whatsapp: "6281270008888", description: "Lipatan normal, ban tebal, cocok gowes pagi area Sekupang & Tiban.", image: "/kost.jpg", images: ["/kost.jpg"], condition: "Bekas Mulus", moderationStatus: "approved", availability: "Available", objectChecked: true },
 ];
