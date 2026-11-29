@@ -312,7 +312,7 @@ export default function BatamGoApp() {
                     );
                   })}
                              <div className="bg-white rounded-3xl p-4 shadow-[0_6px_20px_rgba(15,23,42,0.06)]">
-                <div className="grid grid-cols-3 gap-y-4 gap-x-2">
+                
                   {ORDERED_CATS.map((catId) => {
                     const c = CATEGORIES.find((x) => x.id === catId)!;
                     const active = selectedCategory === catId;
