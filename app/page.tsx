@@ -426,10 +426,7 @@ export default function BatamGoApp() {
                    </label>
                  )}
                </div>
-
-                    {previews.length < 4 && <input type="file" accept="image/*" multiple onChange={handleFiles} className="w-full border border-slate-300 rounded-xl p-2" />}
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
+                   <div className="grid grid-cols-2 gap-2">
                     <select value={newCategory} onChange={(e) => setNewCategory(e.target.value as Exclude<Category, "semua">)} className="border border-slate-300 rounded-xl p-2.5 bg-white"><option value="properti">Properti</option><option value="otomotif">Otomotif</option><option value="elektronik">Elektronik</option><option value="perkakas">Perkakas</option><option value="lainnya">Lainnya</option></select>
                     <select value={newCondition} onChange={(e) => setNewCondition(e.target.value as typeof newCondition)} className="border border-slate-300 rounded-xl p-2.5 bg-white"><option value="Bekas Mulus">Bekas Mulus</option><option value="Baru">Baru</option><option value="Bekas Normal">Bekas Normal</option></select>
                   </div>
