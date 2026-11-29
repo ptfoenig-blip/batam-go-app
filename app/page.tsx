@@ -72,6 +72,9 @@ export default function BatamGoApp() {
   const [previews, setPreviews] = useState<string[]>([]);
   const [agreedTerms, setAgreedTerms] = useState(false);
   const [editingAdId, setEditingAdId] = useState<string | null>(null);
+  const [aiGenerating, setAiGenerating] = useState(false);
+  const [aiPriceNote, setAiPriceNote] = useState("");
+  const [aiConfirmed, setAiConfirmed] = useState(true);
   const [showPreviewModal, setShowPreviewModal] = useState(false);
   const [promoModal, setPromoModal] = useState<{ ad: AdItem; type: string; price: number } | null>(null);
   const [reportModal, setReportModal] = useState<AdItem | null>(null);
@@ -135,7 +138,7 @@ export default function BatamGoApp() {
     const price = Number(newPrice.replace(/\D/g, "") || "0");
     if (!newTitle.trim() || price < 1000 || !newDesc.trim()) return;
     if (!ownershipProof.trim()) { alert("Bukti penguasaan objek wajib diisi."); return; }
-
+    if (!aiConfirmed) { alert("Harap periksa dan centang konfirmasi hasil draf AI terlebih dahulu."); return; }
     const ownRes = await fetch("/api/ownership", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -406,6 +409,24 @@ export default function BatamGoApp() {
                   </div>
                   <div>
                     <div className="flex justify-between mb-1"><span className="font-bold">Foto Aktual (Maks 4)</span><span className="text-[#0194F3] font-bold">{previews.length}/4</span></div>
+                                        {previews.length < 4 && <input type="file" accept="image/*" multiple onChange={handleFiles} className="w-full border border-slate-300 rounded-xl p-2" />}
+                  </div>
+                 <div className="p-3 rounded-xl bg-purple-50 border border-purple-200 space-y-2">
+                 <div className="flex justify-between items-center">
+                   <span className="font-bold text-purple-900">✨ SNAP & SELL — AI Listing Generator</span>
+                   <button type="button" disabled={aiGenerating} onClick={async () => { setAiGenerating(true); try { const res = await fetch("/api/snap-sell", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fileName: previews.length ? "foto-produk" : newTitle, hint: newTitle, existingListings: ads }) }); const data = await res.json(); if (res.ok && data.draft) { setNewCategory(data.draft.category); setNewTitle(data.draft.title); setNewDesc(data.draft.description); setAiPriceNote(data.priceEstimate?.message || ""); setAiConfirmed(false); } else { alert(data.error || "Mode manual aktif — silakan isi form secara manual."); } } catch { alert("AI tidak merespons — lanjutkan pengisian manual."); } finally { setAiGenerating(false); } }} className="px-2.5 py-1 rounded-lg bg-purple-600 text-white font-bold text-[11px]">
+                     {aiGenerating ? "Memproses..." : "✨ Isi Draf Otomatis"}
+                   </button>
+                 </div>
+                 {aiPriceNote && <div className="text-[11px] text-purple-800 bg-white p-2 rounded-lg border border-purple-100">{aiPriceNote}</div>}
+                 {!aiConfirmed && (
+                   <label className="flex items-start gap-2 text-[11px] text-purple-950 font-semibold">
+                     <input type="checkbox" checked={aiConfirmed} onChange={(e) => setAiConfirmed(e.target.checked)} className="mt-0.5" />
+                     <span>Saya telah memeriksa & mengonfirmasi seluruh draf AI di bawah ini sesuai kondisi fisik asli barang.</span>
+                   </label>
+                 )}
+               </div>
+
                     {previews.length < 4 && <input type="file" accept="image/*" multiple onChange={handleFiles} className="w-full border border-slate-300 rounded-xl p-2" />}
                   </div>
                   <div className="grid grid-cols-2 gap-2">
