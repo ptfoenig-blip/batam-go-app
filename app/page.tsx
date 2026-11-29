@@ -101,24 +101,7 @@ export default function BatamGoApp() {
     () => searchHyperlocalBatam({ ads, query: searchQuery, district: selectedDistrict, radiusKm, category: selectedCategory, condition: filterCondition, maxPrice: 0, sortBy, onlyFavorites, favorites }),
     [ads, searchQuery, selectedDistrict, radiusKm, selectedCategory, filterCondition, sortBy, onlyFavorites, favorites]
   );
-
-    return ads
-      .filter((ad) => {
-        if (ad.moderationStatus && ad.moderationStatus !== "approved") return false;
-        if (ad.availability && !["Available", "Negotiation", "Reserved"].includes(ad.availability)) return false;
-        if (onlyFavorites && !favorites.includes(ad.id)) return false;
-        if (selectedDistrict !== "Semua Batam" && ad.district !== selectedDistrict) return false;
-        if (selectedCategory !== "semua" && ad.category !== selectedCategory) return false;
-        if (searchQuery.trim()) {
-          const q = searchQuery.toLowerCase();
-          return ad.title.toLowerCase().includes(q) || ad.district.toLowerCase().includes(q) || ad.description.toLowerCase().includes(q);
-        }
-        return true;
-      })
-      .sort((a, b) => (a.isPriority === b.isPriority ? a.distanceKm - b.distanceKm : a.isPriority ? -1 : 1));
-  }, [ads, selectedCategory, selectedDistrict, searchQuery, onlyFavorites, favorites]);
-
-  const handleFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const handleFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files ? Array.from(e.target.files).slice(0, 4 - previews.length) : [];
     for (const f of files) {
       const dataUrl = await new Promise<string>((res) => {
