@@ -107,6 +107,7 @@ export default function BatamGoApp() {
       })
       .sort((a, b) => (a.isPriority === b.isPriority ? a.distanceKm - b.distanceKm : a.isPriority ? -1 : 1));
   }, [ads, selectedCategory, selectedDistrict, searchQuery, onlyFavorites, favorites]);
+
   const handleFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files ? Array.from(e.target.files).slice(0, 4 - previews.length) : [];
     for (const f of files) {
@@ -246,7 +247,6 @@ export default function BatamGoApp() {
                   <div className="text-[10px] text-slate-500">Temukan kebutuhanmu ({radars.length})</div>
                 </button>
               </div>
-
               <div className="flex gap-2 overflow-x-auto pb-1">
                 {CATEGORIES.map((c) => (
                   <button key={c.id} onClick={() => setSelectedCategory(c.id)} className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border transition ${selectedCategory === c.id ? "bg-slate-900 text-white border-slate-900" : "bg-white text-slate-700 border-slate-200"}`}>
@@ -254,15 +254,13 @@ export default function BatamGoApp() {
                   </button>
                 ))}
               </div>
-
               <div className="flex items-center justify-between">
                 <h2 className="text-xs font-extrabold text-slate-800">{onlyFavorites ? "Iklan Favorit Anda" : "Tersedia di Batam"}</h2>
                 <span className="text-[11px] text-slate-500 font-semibold">{filteredAds.length} barang</span>
               </div>
-
               {isLoading ? (
                 <div className="grid grid-cols-2 gap-2.5">
-                  {.map((n) => (
+                  {Array.of(1, 2, 3, 4).map((n) => (
                     <div key={n} className="bg-white rounded-2xl p-2.5 border border-slate-100 space-y-2 animate-pulse">
                       <div className="h-28 bg-slate-200 rounded-xl" />
                       <div className="h-3 bg-slate-200 rounded w-3/4" />
@@ -346,7 +344,6 @@ export default function BatamGoApp() {
               })}
             </div>
           )}
-
           {activeTab === "sell" && (
             <div className="p-4">
               {verifyStatus !== "Verified" ? (
@@ -358,6 +355,91 @@ export default function BatamGoApp() {
                   <p className="text-xs text-slate-600 leading-relaxed">Sesuai kebijakan <b>BATAM GO</b> & <b>UU PDP</b>, penjual wajib terverifikasi satu kali sebelum menayangkan iklan.</p>
                   {verifyStatus === "Pending" ? (
                     <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-2">
+                      <div className="font-bold">⏳ Pengajuan Sedang Ditinjau Admin PT. Mandiri Wahana Makmur</div>
+                      <button type="button" onClick={() => setVerifyStatus("Verified")} className="w-full py-2 rounded-lg bg-emerald-600 text-white font-bold text-xs">✔️ Simulasi Approval Admin (Ubah ke Verified)</button>
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5 text-xs">
+                      <div className="flex gap-2">
+                        <input type="text" value={regContact} onChange={(e) => setRegContact(e.target.value)} placeholder="0812xxxxxxxx / email" className="flex-1 border border-slate-300 rounded-xl p-2.5" />
+                        <button type="button" onClick={async () => { const res = await fetch("/api/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "request_otp", contact: regContact }) }); const d = await res.json(); if (!res.ok) return alert(d.error); setOtpSent(true); alert(`Kode OTP terkirim! (Kode uji coba: ${d.demoOtp})`); }} className="px-3 rounded-xl bg-[#0194F3] text-white font-bold">Kirim OTP</button>
+                      </div>
+                      {otpSent && (
+                        <>
+                          <input type="text" maxLength={6} value={otpInput} onChange={(e) => setOtpInput(e.target.value)} placeholder="Kode OTP (884210)" className="w-full border border-slate-300 rounded-xl p-2.5 font-bold tracking-widest" />
+                          <select value={kycDocType} onChange={(e) => setKycDocType(e.target.value)} className="w-full border border-slate-300 rounded-xl p-2.5 bg-white">
+                            <option>KTP Domisili Batam</option><option>SIM A / SIM C</option><option>NIB / Surat Usaha UMKM Batam</option>
+                          </select>
+                          <label className="flex items-start gap-2 p-2.5 rounded-xl bg-blue-50 text-[11px] text-blue-900">
+                            <input type="checkbox" checked={pdpConsent} onChange={(e) => setPdpConsent(e.target.checked)} className="mt-0.5" />
+                            <span>Saya menyetujui pemrosesan data terenkripsi sesuai <b>UU PDP</b> BATAM GO.</span>
+                          </label>
+                          <button type="button" onClick={async () => { if (otpInput !== "884210") return alert("Gunakan OTP 884210."); const res = await fetch("/api/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "submit_kyc", contact: regContact, docType: kycDocType, consent: pdpConsent }) }); const d = await res.json(); if (!res.ok) return alert(d.error); setVerifyStatus("Pending"); }} className="w-full py-3 rounded-xl bg-[#FF5722] text-white font-bold">Ajukan Verifikasi</button>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <form onSubmit={publishAd} className="bg-white p-4 rounded-2xl border border-slate-200 space-y-3 text-xs">
+                  <div className="flex justify-between items-center">
+                    <h2 className="text-base font-extrabold text-slate-900">{editingAdId ? "✏️ Edit Iklan" : "📸 Pasang Iklan"}</h2>
+                    {editingAdId && <button type="button" onClick={() => setEditingAdId(null)} className="text-red-600 font-bold">Batal</button>}
+                  </div>
+                  <div>
+                    <div className="flex justify-between mb-1"><span className="font-bold">Foto Aktual (Maks 4)</span><span className="text-[#0194F3] font-bold">{previews.length}/4</span></div>
+                    {previews.length < 4 && <input type="file" accept="image/*" multiple onChange={handleFiles} className="w-full border border-slate-300 rounded-xl p-2" />}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <select value={newCategory} onChange={(e) => setNewCategory(e.target.value as Exclude<Category, "semua">)} className="border border-slate-300 rounded-xl p-2.5 bg-white"><option value="properti">Properti</option><option value="otomotif">Otomotif</option><option value="elektronik">Elektronik</option><option value="perkakas">Perkakas</option><option value="lainnya">Lainnya</option></select>
+                    <select value={newCondition} onChange={(e) => setNewCondition(e.target.value as typeof newCondition)} className="border border-slate-300 rounded-xl p-2.5 bg-white"><option value="Bekas Mulus">Bekas Mulus</option><option value="Baru">Baru</option><option value="Bekas Normal">Bekas Normal</option></select>
+                  </div>
+                  {(newCategory === "otomotif" || newCategory === "elektronik") && (
+                    <select value={ftzStatus} onChange={(e) => setFtzStatus(e.target.value)} className="w-full border border-blue-200 rounded-xl p-2.5 bg-blue-50 font-semibold"><option value="Resmi Nasional / Non-FTZ">Resmi Nasional / Non-FTZ</option><option value="Khusus Kawasan FTZ Batam">Khusus Kawasan FTZ Batam</option></select>
+                  )}
+                  <input type="text" required maxLength={70} value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder="Judul Iklan (maks 70 karakter)" className="w-full border border-slate-300 rounded-xl p-2.5" />
+                  <div className="grid grid-cols-2 gap-2">
+                    <input type="text" required value={newPrice} onChange={(e) => setNewPrice(e.target.value)} placeholder="Harga (Rp)" className="border border-slate-300 rounded-xl p-2.5" />
+                    <input type="number" min={1} value={newQuantity} onChange={(e) => setNewQuantity(e.target.value)} placeholder="Stok" className="border border-slate-300 rounded-xl p-2.5" />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <select value={newDistrict} onChange={(e) => setNewDistrict(e.target.value)} className="border border-slate-300 rounded-xl p-2.5 bg-white">{BATAM_DISTRICTS.filter((d) => d !== "Semua Batam").map((d) => <option key={d} value={d}>{d}</option>)}</select>
+                    <select value={expiryDays} onChange={(e) => setExpiryDays(e.target.value)} className="border border-slate-300 rounded-xl p-2.5 bg-white"><option value="14">Tayang 14 Hari</option><option value="30">Tayang 30 Hari</option><option value="60">Tayang 60 Hari</option></select>
+                  </div>
+                  <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 space-y-2">
+                    <div className="flex justify-between items-center">
+                      <span className="font-bold text-blue-900">📸 Live Object Verification</span>
+                      <button type="button" onClick={async () => { const r = await fetch(`/api/ownership?category=${newCategory}`); const d = await r.json(); setChallengeCode(d.challengeCode); setChallengeExpiresAt(d.expiresAt); alert(`Kode: ${d.challengeCode} (10 menit). Wajib: ${d.requiredDocument}`); }} className="px-2.5 py-1 rounded-lg bg-[#0194F3] text-white font-bold text-[11px]">Buat Kode</button>
+                    </div>
+                    {challengeCode && <div className="p-1.5 rounded bg-white text-center font-mono font-black text-[#FF5722]">KODE: {challengeCode}</div>}
+                    <div className="grid grid-cols-2 gap-2">
+                      <div><span className="block font-bold mb-1">Foto Live *</span><input type="file" accept="image/*" capture="environment" onChange={(e) => { const f = e.target.files?.item(0); if (!f) return; const rd = new FileReader(); rd.onload = () => setLiveCapturePreview(String(rd.result || "")); rd.readAsDataURL(f); }} className="w-full text-[10px]" /></div>
+                      <div><span className="block font-bold mb-1">Dokumen Privat</span><input type="file" accept="image/*,.pdf" onChange={(e) => { const f = e.target.files?.item(0); if (f) setPrivateDocFile(f.name); }} className="w-full text-[10px]" /></div>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input type="text" required value={ownershipProof} onChange={(e) => setOwnershipProof(e.target.value)} placeholder="Bukti Penguasaan (STNK/SHM/Nota) *" className="border border-slate-300 rounded-xl p-2.5" />
+                    <select value={customTag} onChange={(e) => setCustomTag(e.target.value)} className="border border-slate-300 rounded-xl p-2.5 bg-white"><option value="">Tag Otomatis</option><option value="MULUS 99%">MULUS 99%</option><option value="NEGO HALUS">NEGO HALUS</option><option value="SHM / LENGKAP">SHM / LENGKAP</option><option value="QUICK SALE / BU">QUICK SALE / BU</option></select>
+                  </div>
+                  <input type="text" value={serialNumber} onChange={(e) => setSerialNumber(e.target.value)} placeholder="Nomor Seri / Rangka / IMEI (Opsional - Object DNA)" className="w-full border border-slate-300 rounded-xl p-2.5" />
+                  {dnaHoldInfo && (
+                    <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-red-900 space-y-1.5">
+                      <div className="font-bold">⚠️ Object DNA Hold ({dnaHoldInfo.score}%) • {dnaHoldInfo.dnaFingerprint}</div>
+                      <div className="flex gap-1"><input type="text" value={appealText} onChange={(e) => setAppealText(e.target.value)} placeholder="Alasan banding unit berbeda..." className="flex-1 border rounded p-1.5 bg-white" /><button type="button" onClick={() => { alert("Banding terkirim ke Admin!"); setDnaHoldInfo(null); }} className="px-2.5 rounded bg-red-600 text-white font-bold">Banding</button></div>
+                    </div>
+                  )}
+                  <textarea rows={3} required maxLength={600} value={newDesc} onChange={(e) => setNewDesc(e.target.value)} placeholder="Deskripsi lengkap barang..." className="w-full border border-slate-300 rounded-xl p-2.5" />
+                  <label className="flex items-start gap-2 p-2.5 bg-amber-50 rounded-xl text-[11px] text-amber-900">
+                    <input type="checkbox" checked={agreedTerms} onChange={(e) => setAgreedTerms(e.target.checked)} className="mt-0.5" />
+                    <span>Barang halal/legal sesuai hukum RI & FTZ Batam, serta menyetujui <b>Syarat & Ketentuan BATAM GO</b>.</span>
+                  </label>
+                  <button type="button" onClick={() => setShowPreviewModal(true)} className="w-full py-2.5 rounded-xl border border-[#0194F3] text-[#0194F3] font-bold">👁️ Preview Iklan</button>
+                  <button type="submit" className="w-full py-3 rounded-xl bg-[#FF5722] text-white font-bold text-sm">Tayangkan Iklan</button>
+                </form>
+              )}
+            </div>
+          )}
+
           {activeTab === "chat" && (
             <div className="p-4 space-y-3">
               <h2 className="font-extrabold text-sm text-slate-900">💬 Chat & Negosiasi ({Object.keys(chats).length})</h2>
@@ -454,7 +536,6 @@ export default function BatamGoApp() {
             );
           })}
         </nav>
-
         {selectedAd && (
           <div className="fixed inset-0 bg-black/60 z-50 flex items-end justify-center">
             <div className="bg-white w-full max-w-md rounded-t-3xl max-h-[90vh] overflow-y-auto p-4 space-y-3">
@@ -484,3 +565,82 @@ export default function BatamGoApp() {
                   <a href={`https://wa.me{selectedAd.whatsapp}?text=${encodeURIComponent(`Halo, saya tertarik iklan "${selectedAd.title}" di BATAM GO.`)}`} target="_blank" rel="noreferrer" className="py-3 rounded-xl bg-[#25D366] text-white font-bold text-xs text-center">📱 WhatsApp</a>
                 )}
               </div>
+              <button onClick={() => setReportModal(selectedAd)} className="w-full py-2 text-[11px] font-bold text-red-600">🚩 Laporkan Iklan Ini</button>
+            </div>
+          </div>
+        )}
+
+        {chatAd && (
+          <div className="fixed inset-0 bg-black/60 z-50 flex items-end justify-center">
+            <div className="bg-white w-full max-w-md rounded-t-3xl p-4 space-y-3">
+              <div className="flex justify-between items-center border-b pb-2">
+                <div className="font-bold text-xs truncate pr-4">💬 {chatAd.title}</div>
+                <button onClick={() => setChatAd(null)} className="font-bold text-slate-500">✕</button>
+              </div>
+              <div className="h-52 overflow-y-auto space-y-2 bg-slate-50 p-3 rounded-xl">
+                {(chats[chatAd.id] || []).map((m, i) => (
+                  <div key={i} className="bg-[#0194F3] text-white text-xs p-2.5 rounded-2xl ml-auto max-w-[80%]">
+                    <div>{m.text}</div>
+                    <div className="text-[9px] text-blue-100 text-right mt-0.5">{m.time}</div>
+                  </div>
+                ))}
+              </div>
+              <div className="flex gap-1.5 overflow-x-auto text-[10px]">
+                {["Barang masih tersedia?", "Bisa nego tipis?", "Bisa COD hari ini?"].map((q) => (
+                  <button key={q} onClick={() => sendMsg(q)} className="px-2.5 py-1 rounded-full bg-slate-100 font-bold whitespace-nowrap">{q}</button>
+                ))}
+              </div>
+              <div className="flex gap-2">
+                <input type="text" value={chatInput} onChange={(e) => setChatInput(e.target.value)} placeholder="Tulis pesan..." className="flex-1 border border-slate-300 rounded-xl px-3 py-2 text-xs" />
+                <button onClick={() => sendMsg()} className="px-4 rounded-xl bg-[#0194F3] text-white font-bold text-xs">Kirim</button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {showPreviewModal && (
+          <div className="fixed inset-0 bg-black/50 z-50 flex items-end justify-center">
+            <div className="bg-white w-full max-w-md rounded-t-2xl p-5 space-y-3">
+              <div className="flex justify-between items-center"><h3 className="font-bold text-sm">👁️ Preview Iklan</h3><button onClick={() => setShowPreviewModal(false)} className="font-bold">✕</button></div>
+              <img src={previews.at(0) || "/kost.jpg"} alt="Preview" className="w-full h-44 object-cover rounded-xl" />
+              <div className="font-bold text-sm">{newTitle || "Judul Iklan Anda"}</div>
+              <div className="font-black text-base text-[#FF5722]">{fmtRp(Number(newPrice.replace(/\D/g, "") || "0"))}</div>
+              <button onClick={() => setShowPreviewModal(false)} className="w-full py-2.5 rounded-xl bg-slate-900 text-white font-bold text-xs">Tutup Preview</button>
+            </div>
+          </div>
+        )}
+
+        {promoModal && (
+          <div className="fixed inset-0 bg-black/60 z-50 flex items-end justify-center">
+            <div className="bg-white w-full max-w-md rounded-t-3xl p-5 space-y-3 text-center">
+              <div className="flex justify-between items-center"><h3 className="font-extrabold text-sm">{promoModal.type}</h3><button onClick={() => setPromoModal(null)} className="font-bold">✕</button></div>
+              <img src="/qris.png" alt="QRIS Toko Bang Pardede" className="w-48 mx-auto rounded-xl border p-1" />
+              <div className="font-black text-lg text-[#FF5722]">{fmtRp(promoModal.price)}</div>
+              <button onClick={() => { const isHl = promoModal.type === "Highlight Prioritas"; const target = ads.find((a) => a.id === promoModal.ad.id); const others = ads.filter((a) => a.id !== promoModal.ad.id); const updated = target ? [{ ...target, isPriority: isHl, distanceKm: isHl ? target.distanceKm : 0.1 }, ...others] : ads; setAds(updated); try { localStorage.setItem("batamgo_ads_v3", JSON.stringify(updated)); } catch {} setPromoModal(null); alert(`✅ Pembayaran ${fmtRp(promoModal.price)} diterima!`); }} className="w-full py-3 rounded-xl bg-[#25D366] text-white font-bold text-xs">✔️ Saya Sudah Transfer</button>
+            </div>
+          </div>
+        )}
+
+        {reportModal && (
+          <div className="fixed inset-0 bg-black/60 z-50 flex items-end justify-center">
+            <div className="bg-white w-full max-w-md rounded-t-3xl p-5 space-y-3">
+              <div className="flex justify-between items-center"><h3 className="font-extrabold text-sm">🚩 Laporkan Iklan</h3><button onClick={() => setReportModal(null)} className="font-bold">✕</button></div>
+              <select value={reportReason} onChange={(e) => setReportReason(e.target.value)} className="w-full border rounded-xl p-2.5 text-xs bg-white"><option>Indikasi Penipuan / Iklan Fiktif</option><option>Barang Ilegal / Melanggar Aturan FTZ</option><option>Duplikasi Objek Lintas Akun</option></select>
+              <button onClick={() => { alert("Laporan diterima tim moderasi PT. Mandiri Wahana Makmur."); setReportModal(null); }} className="w-full py-2.5 rounded-xl bg-red-600 text-white font-bold text-xs">Kirim Laporan</button>
+            </div>
+          </div>
+        )}
+
+        {showLegal && (
+          <div className="fixed inset-0 bg-black/60 z-50 flex items-end justify-center">
+            <div className="bg-white w-full max-w-md rounded-t-3xl p-5 space-y-3 text-xs">
+              <div className="flex justify-between items-center"><h3 className="font-extrabold text-sm">⚖️ Legalitas & Disclaimer</h3><button onClick={() => setShowLegal(false)} className="font-bold">✕</button></div>
+              <p className="text-slate-600 leading-relaxed"><b>BATAM GO</b> dikelola oleh <b>PT. Mandiri Wahana Makmur</b> (Batam) sebagai platform iklan baris digital murni (non-transaksional, tanpa checkout/escrow/kurir). Pengguna wajib mematuhi hukum RI & ketentuan kepabeanan FTZ Batam.</p>
+              <button onClick={() => setShowLegal(false)} className="w-full py-2.5 rounded-xl bg-slate-900 text-white font-bold">Mengerti</button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
