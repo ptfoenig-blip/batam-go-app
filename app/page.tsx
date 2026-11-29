@@ -16,7 +16,7 @@ export default function BatamGoApp() {
   const [isLoading, setIsLoading] = useState(true);
   const [favorites, setFavorites] = useState<string[]>([]);
   const [onlyFavorites, setOnlyFavorites] = useState(false);
-
+  const [spotlightIdx, setSpotlightIdx] = useState(0);
   const [selectedCategory, setSelectedCategory] = useState<Category>("semua");
   const [selectedDistrict, setSelectedDistrict] = useState("Semua Batam");
   const [searchQuery, setSearchQuery] = useState("");
@@ -94,6 +94,10 @@ export default function BatamGoApp() {
     } catch {}
     const t = setTimeout(() => setIsLoading(false), 300);
     return () => clearTimeout(t);
+  }, []);
+  useEffect(() => {
+    const timer = setInterval(() => setSpotlightIdx((i) => (i + 1) % 3), 4000);
+    return () => clearInterval(timer);
   }, []);
 
   const toggleFavorite = (id: string, e?: React.MouseEvent) => {
@@ -235,7 +239,7 @@ export default function BatamGoApp() {
         <header className="sticky top-0 z-30 bg-white border-b border-slate-200 px-4 pt-3 pb-3 space-y-2.5">
           <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-         <img src="/logo-cabuci.png" alt="CABUCI Batam" className="h-9 w-auto object-contain" />
+         <img src="/logo-cabuci.png" alt="CABUCI Batam" className="h-12 w-auto object-contain" />
        </div>
             <div className="flex items-center gap-1.5">
               <button onClick={() => setOnlyFavorites(!onlyFavorites)} aria-label="Favorit" className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border ${onlyFavorites ? "bg-rose-50 border-rose-200 text-rose-600" : "bg-slate-50 border-slate-200 text-slate-600"}`}>
@@ -254,81 +258,92 @@ export default function BatamGoApp() {
         </header>
 
         <main className="flex-1">
-          {activeTab === "home" && (
-            <div className="p-3.5 space-y-3.5">
-              <div className="grid grid-cols-2 gap-2.5">
-                <button onClick={() => setActiveTab("sell")} className="bg-gradient-to-br from-[#0194F3] to-blue-600 text-white p-3 rounded-2xl text-left shadow-sm active:scale-[0.98] transition">
-                  <div className="text-base mb-1">📸</div>
-                  <div className="font-extrabold text-xs">Snap & Sell</div>
-                  <div className="text-[10px] text-blue-100">Foto barang, langsung jual</div>
-                </button>
-                <button onClick={() => setActiveTab("radar")} className="bg-white border border-slate-200 p-3 rounded-2xl text-left shadow-sm active:scale-[0.98] transition">
-                  <div className="text-base mb-1">🧭</div>
-                  <div className="font-extrabold text-xs text-slate-900">Batam Radar</div>
-                  <div className="text-[10px] text-slate-500">Temukan kebutuhanmu ({radars.length})</div>
-                </button>
-              </div>
-              <div className="flex gap-2 overflow-x-auto pb-1">
-                {CATEGORIES.map((c) => (
-                  <button key={c.id} onClick={() => setSelectedCategory(c.id)} className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border transition ${selectedCategory === c.id ? "bg-slate-900 text-white border-slate-900" : "bg-white text-slate-700 border-slate-200"}`}>
-                    {c.icon} {c.label}
-                  </button>
-                ))}
-              </div>
-              <div className="flex items-center justify-between">
-                <h2 className="text-xs font-extrabold text-slate-800">{onlyFavorites ? "Iklan Favorit Anda" : "Tersedia di Batam"}</h2>
-                <span className="text-[11px] text-slate-500 font-semibold">{filteredAds.length} barang</span>
-              </div>
-              {isLoading ? (
-                <div className="grid grid-cols-2 gap-2.5">
-                  {Array.of(1, 2, 3, 4).map((n) => (
-                    <div key={n} className="bg-white rounded-2xl p-2.5 border border-slate-100 space-y-2 animate-pulse">
-                      <div className="h-28 bg-slate-200 rounded-xl" />
-                      <div className="h-3 bg-slate-200 rounded w-3/4" />
-                      <div className="h-4 bg-slate-200 rounded w-1/2" />
-                    </div>
-                  ))}
-                </div>
-              ) : filteredAds.length === 0 ? (
-                <div className="bg-white rounded-2xl p-6 text-center border border-slate-200 space-y-2.5">
-                  <div className="text-2xl">🔎</div>
-                  <div className="font-extrabold text-sm text-slate-800">Belum Ada Barang Cocok</div>
-                  <p className="text-xs text-slate-500">Titipkan pencarianmu di <b>Batam Radar</b> agar sistem langsung memberi kabar saat barang tersedia.</p>
-                  <div className="flex gap-2 justify-center pt-1">
-                    <button onClick={() => { setSearchQuery(""); setSelectedCategory("semua"); setSelectedDistrict("Semua Batam"); setOnlyFavorites(false); }} className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700">Reset Filter</button>
-                    <button onClick={() => { setRadarKeyword(searchQuery); setActiveTab("radar"); }} className="px-3 py-2 rounded-xl bg-[#0194F3] text-white text-xs font-bold">🧭 Pasang Radar</button>
+                   {activeTab === "home" && (
+            <div className="p-3 space-y-3" onContextMenu={(e) => e.preventDefault()}>
+              <div className="grid grid-cols-2 gap-2">
+                <button onClick={() => setActiveTab("sell")} className="bg-gradient-to-r from-[#0194F3] to-blue-600 text-white px-3 py-2 rounded-xl flex items-center gap-2 text-left shadow-sm active:scale-[0.98] transition">
+                  <span className="text-base">📸</span>
+                  <div>
+                    <div className="font-extrabold text-[11px] leading-tight">Snap & Sell</div>
+                    <div className="text-[9px] text-blue-100">Jual cepat &lt; 60 dtk</div>
                   </div>
-                </div>
-              ) : (
-                <div className="grid grid-cols-2 gap-2.5">
-                  {filteredAds.map((ad) => {
-                    const isFav = favorites.includes(ad.id);
-                    const avail = ad.availability || "Available";
-                    return (
-                      <div key={ad.id} onClick={() => { setSelectedAd(ad); setActiveImgIdx(0); }} className={`bg-white rounded-2xl overflow-hidden border shadow-sm cursor-pointer flex flex-col transition active:scale-[0.99] ${ad.isPriority ? "border-amber-400 ring-1 ring-amber-200" : "border-slate-200"}`}>
-                        <div className="relative h-32 bg-slate-100">
-                          <img src={ad.image} alt={ad.title} loading="lazy" className="w-full h-full object-cover" />
-                          <button onClick={(e) => toggleFavorite(ad.id, e)} aria-label="Simpan Favorit" className="absolute top-2 right-2 w-7 h-7 rounded-full bg-white/90 flex items-center justify-center text-xs shadow">
-                            {isFav ? "❤️" : "🤍"}
-                          </button>
-                          {ad.isPriority && <span className="absolute top-2 left-2 bg-amber-400 text-slate-950 text-[9px] font-black px-2 py-0.5 rounded-md shadow-sm">⚡ PRIORITAS</span>}
-                          {!ad.isPriority && ad.badge && <span className="absolute bottom-2 left-2 bg-slate-900/80 text-white text-[9px] font-bold px-2 py-0.5 rounded-md">{ad.badge}</span>}
+                </button>
+                <button onClick={() => setActiveTab("radar")} className="bg-white border border-slate-200 px-3 py-2 rounded-xl flex items-center gap-2 text-left shadow-sm active:scale-[0.98] transition">
+                  <span className="text-base">🧭</span>
+                  <div>
+                    <div className="font-extrabold text-[11px] text-slate-900 leading-tight">Cabuci Radar</div>
+                    <div className="text-[9px] text-slate-500">{radars.length} radar aktif</div>
+                  </div>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-3 gap-1.5">
+                {CATEGORIES.map((c) => {
+                  const active = selectedCategory === c.id;
+                  return (
+                    <button key={c.id} onClick={() => setSelectedCategory(c.id)} className={`p-2 rounded-xl border text-center transition flex flex-col items-center justify-center gap-0.5 ${active ? "bg-slate-900 text-white border-slate-900 shadow-sm" : "bg-white text-slate-700 border-slate-200 hover:border-slate-300"}`}>
+                      <span className="text-sm leading-none">{c.icon}</span>
+                      <span className="text-[10px] font-extrabold tracking-tight">{c.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {ads.filter((a) => a.isPriority).length > 0 && (() => {
+                const prios = ads.filter((a) => a.isPriority);
+                const spot = prios[spotlightIdx % prios.length];
+                return (
+                  <div key={spot.id} onClick={() => { setSelectedAd(spot); setActiveImgIdx(0); }} className="bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-300 rounded-2xl p-2.5 flex items-center gap-2.5 cursor-pointer shadow-sm transition-all duration-500 scale-100 animate-[pulse_3s_ease-in-out_1]">
+                    <div className="relative w-14 h-14 rounded-xl overflow-hidden shrink-0 bg-white border border-amber-200">
+                      <img src={spot.image} alt={spot.title} draggable={false} className="w-full h-full object-cover select-none pointer-events-none" />
+                      <span className="absolute bottom-0 inset-x-0 bg-black/50 text-white text-[7px] text-center font-bold">CABUCI</span>
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="bg-amber-400 text-slate-950 text-[8px] font-black px-1.5 py-0.5 rounded">⚡ SOROTAN PRIORITAS</span>
+                        <span className="text-[9px] text-slate-500">{spot.district}</span>
+                      </div>
+                      <div className="font-extrabold text-xs text-slate-900 truncate mt-0.5">{spot.title}</div>
+                      <div className="font-black text-xs text-[#FF5722]">{fmtRp(spot.price)}{spot.priceUnit || ""}</div>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              <div className="flex items-center justify-between pt-0.5">
+                <h2 className="text-xs font-extrabold text-slate-800">{onlyFavorites ? "Favorit Anda" : "Tersedia di Batam"}</h2>
+                <span className="text-[10px] text-slate-500 font-bold">{filteredAds.length} unit</span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                {filteredAds.map((ad) => {
+                  const isFav = favorites.includes(ad.id);
+                  const avail = ad.availability || "Available";
+                  return (
+                    <div key={ad.id} onClick={() => { setSelectedAd(ad); setActiveImgIdx(0); }} className={`bg-white rounded-xl overflow-hidden border shadow-sm cursor-pointer flex flex-col transition active:scale-[0.99] ${ad.isPriority ? "border-amber-400" : "border-slate-200"}`}>
+                      <div className="relative h-24 bg-slate-100 select-none">
+                        <img src={ad.image} alt={ad.title} loading="lazy" draggable={false} className="w-full h-full object-cover pointer-events-none" />
+                        <div className="absolute inset-0 bg-transparent" />
+                        <span className="absolute bottom-1 right-1.5 text-[8px] font-black text-white/80 bg-black/40 px-1 rounded pointer-events-none">CABUCI</span>
+                        <button onClick={(e) => toggleFavorite(ad.id, e)} aria-label="Favorit" className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-white/90 flex items-center justify-center text-[10px] shadow">
+                          {isFav ? "❤️" : "🤍"}
+                        </button>
+                        {ad.badge && <span className="absolute top-1.5 left-1.5 bg-slate-900/80 text-white text-[8px] font-bold px-1.5 py-0.5 rounded">{ad.badge}</span>}
+                      </div>
+                      <div className="p-2 flex-1 flex flex-col justify-between space-y-1">
+                        <div>
+                          <div className="font-black text-xs text-[#FF5722] leading-tight">{fmtRp(ad.price)}<span className="text-[9px] font-normal text-slate-500">{ad.priceUnit || ""}</span></div>
+                          <h3 className="text-[11px] font-bold text-slate-800 line-clamp-2 mt-0.5 leading-snug">{ad.title}</h3>
                         </div>
-                        <div className="p-2.5 flex-1 flex flex-col justify-between space-y-1.5">
-                          <div>
-                            <div className="font-black text-sm text-[#FF5722] leading-tight">{fmtRp(ad.price)}<span className="text-[10px] font-normal text-slate-500">{ad.priceUnit || ""}</span></div>
-                            <h3 className="text-xs font-bold text-slate-800 line-clamp-2 mt-0.5 leading-snug">{ad.title}</h3>
-                          </div>
-                          <div className="pt-1 border-t border-slate-100 flex items-center justify-between text-[10px] text-slate-500">
-                            <span className="truncate">{ad.district} · {ad.distanceKm} km</span>
-                            <span className={`font-bold px-1.5 rounded ${avail === "Available" ? "text-emerald-700 bg-emerald-50" : "text-amber-700 bg-amber-50"}`}>{avail}</span>
-                          </div>
+                        <div className="pt-1 border-t border-slate-100 flex items-center justify-between text-[9px] text-slate-500">
+                          <span className="truncate">{ad.district} · {ad.distanceKm}km</span>
+                          <span className="font-bold text-emerald-700 bg-emerald-50 px-1 rounded">{avail}</span>
                         </div>
                       </div>
-                    );
-                  })}
-                </div>
-              )}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           )}
 
