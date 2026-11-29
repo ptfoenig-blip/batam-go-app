@@ -343,7 +343,7 @@ export default function BatamGoApp() {
                         </button>
                       </div>
                          <div>
-                        <h3 className="text-xs font-semibold text-slate-800 truncate">{ad.title}</h3>
+                         <p className="text-xs font-semibold text-slate-800 truncate">{ad.title}</p>
                         <div className="font-black text-sm text-slate-950 mt-0.5">{fmtRp(ad.price)}</div>
                         <div className="text-[10px] text-slate-400 mt-0.5">{ad.district} · {ad.distanceKm} km</div>
                       </div>
