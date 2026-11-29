@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from "react";
 import { INITIAL_ADS, BATAM_DISTRICTS, AdItem, Category } from "./data";
+import { searchHyperlocalBatam } from "./hyperlocal";
 
 type TabType = "home" | "radar" | "sell" | "chat" | "account";
 type ChatMsg = { sender: "buyer" | "seller"; text: string; time: string };
@@ -20,6 +21,11 @@ export default function BatamGoApp() {
   const [selectedCategory, setSelectedCategory] = useState<Category>("semua");
   const [selectedDistrict, setSelectedDistrict] = useState("Semua Batam");
   const [searchQuery, setSearchQuery] = useState("");
+  const [radiusKm, setRadiusKm] = useState<number>(0);
+  const [sortBy, setSortBy] = useState<"nearest" | "cheapest" | "expensive" | "newest">("nearest");
+  const [filterCondition, setFilterCondition] = useState("semua");
+  const [savedSearches, setSavedSearches] = useState<string[]>(["Kost Batam Center", "Honda Vario FTZ"]);
+
   const [selectedAd, setSelectedAd] = useState<AdItem | null>(null);
   const [activeImgIdx, setActiveImgIdx] = useState(0);
 
@@ -91,7 +97,11 @@ export default function BatamGoApp() {
     try { localStorage.setItem("batamgo_fav_v1", JSON.stringify(next)); } catch {}
   };
 
-  const filteredAds = useMemo(() => {
+    const filteredAds = useMemo(
+    () => searchHyperlocalBatam({ ads, query: searchQuery, district: selectedDistrict, radiusKm, category: selectedCategory, condition: filterCondition, maxPrice: 0, sortBy, onlyFavorites, favorites }),
+    [ads, searchQuery, selectedDistrict, radiusKm, selectedCategory, filterCondition, sortBy, onlyFavorites, favorites]
+  );
+
     return ads
       .filter((ad) => {
         if (ad.moderationStatus && ad.moderationStatus !== "approved") return false;
