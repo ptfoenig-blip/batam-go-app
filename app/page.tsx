@@ -233,214 +233,114 @@ export default function BatamGoApp() {
     { id: "lainnya", label: "Lainnya", icon: "📦" },
   ];
     const CAT_ICONS: Record<Category, { bg: string; icon: string }> = {
-    semua: { bg: "bg-violet-100 text-violet-700", icon: "💠" },
-    properti: { bg: "bg-emerald-100 text-emerald-700", icon: "🏠" },
-    otomotif: { bg: "bg-sky-100 text-sky-700", icon: "🛵" },
-    elektronik: { bg: "bg-indigo-100 text-indigo-700", icon: "📱" },
-    perkakas: { bg: "bg-amber-100 text-amber-700", icon: "🛠️" },
-    lainnya: { bg: "bg-rose-100 text-rose-700", icon: "🎁" },
+    semua: { bg: "bg-violet-50 text-violet-700 border-violet-200", icon: "💠" },
+    properti: { bg: "bg-emerald-50 text-emerald-700 border-emerald-200", icon: "🏠" },
+    otomotif: { bg: "bg-sky-50 text-sky-700 border-sky-200", icon: "🛵" },
+    elektronik: { bg: "bg-indigo-50 text-indigo-700 border-indigo-200", icon: "📱" },
+    perkakas: { bg: "bg-amber-50 text-amber-700 border-amber-200", icon: "🛠️" },
+    lainnya: { bg: "bg-rose-50 text-rose-700 border-rose-200", icon: "🎁" },
   };
 
   return (
     <div className="min-h-screen bg-slate-100 flex justify-center font-sans text-slate-900">
-      <div className="w-full max-w-md bg-[#F5F7FA] min-h-screen flex flex-col shadow-xl relative pb-24">
-        {/* CURVED HERO HEADER (TRAVELOKA & SHOPEE STYLE) */}
-        <header className="bg-gradient-to-br from-[#6D28D9] via-[#9333EA] to-[#FF5722] px-4 pt-3.5 pb-8 rounded-b-[28px] shadow-md space-y-3">
+      <div className="w-full max-w-md bg-[#F8FAFC] min-h-screen flex flex-col shadow-xl relative pb-24">
+        {/* CLEAN WHITE HEADER - LOGO TANPA CARD & KONTRAS TAJAM */}
+        <header className="sticky top-0 z-30 bg-white border-b border-slate-200/80 px-4 pt-3 pb-3 space-y-2.5">
           <div className="flex items-center justify-between">
-            <div className="bg-white/95 backdrop-blur px-3 py-1 rounded-2xl shadow-sm">
-              <img src="/logo-cabuci.png" alt="CABUCI Batam" className="h-10 w-auto object-contain select-none" />
-            </div>
+            <img src="/logo-cabuci.png" alt="CABUCI" className="h-11 w-auto object-contain select-none" />
             <div className="flex items-center gap-2">
-              <select value={selectedDistrict} onChange={(e) => setSelectedDistrict(e.target.value)} aria-label="Pilih Lokasi Batam" className="bg-white/20 backdrop-blur text-white border border-white/30 text-xs font-bold rounded-full px-3 py-1.5 max-w-[145px] truncate outline-none">
-                {BATAM_DISTRICTS.map((d) => <option key={d} value={d} className="text-slate-900">📍 {d}</option>)}
+              <select value={selectedDistrict} onChange={(e) => setSelectedDistrict(e.target.value)} aria-label="Pilih Lokasi Batam" className="bg-slate-100 text-slate-800 text-xs font-bold rounded-full px-3 py-1.5 max-w-[140px] truncate outline-none">
+                {BATAM_DISTRICTS.map((d) => <option key={d} value={d}>📍 {d}</option>)}
               </select>
-              <button onClick={() => setOnlyFavorites(!onlyFavorites)} aria-label="Favorit" className="w-8 h-8 rounded-full bg-white/20 backdrop-blur border border-white/30 text-white flex items-center justify-center text-xs font-bold">
+              <button onClick={() => setOnlyFavorites(!onlyFavorites)} aria-label="Favorit" className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-xs">
                 {onlyFavorites ? "❤️" : "🤍"}
               </button>
             </div>
           </div>
 
-          {/* SEARCH BAR WITH INTEGRATED CAMERA SNAP & SELL ICON */}
-          <div className="relative flex items-center bg-white rounded-2xl shadow-md px-3.5 py-2.5">
-            <span className="text-slate-400 text-sm mr-2">🔍</span>
-            <input type="text" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Cari mobil, kost, HP, perkakas di Batam..." className="flex-1 text-xs text-slate-800 placeholder-slate-400 bg-transparent outline-none" />
+          <div className="relative flex items-center bg-slate-100 rounded-xl px-3 py-2 border border-slate-200/60">
+            <span className="text-slate-400 text-xs mr-2">🔍</span>
+            <input type="text" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Cari mobil, kost, HP, perkakas di Batam..." className="flex-1 text-xs text-slate-900 placeholder-slate-400 bg-transparent outline-none" />
             {searchQuery && <button onClick={() => setSearchQuery("")} className="text-slate-400 text-xs font-bold mr-2">✕</button>}
-            <button onClick={() => setActiveTab("sell")} title="Snap & Sell (Foto Barang)" className="pl-2.5 border-l border-slate-200 text-purple-600 text-base leading-none">📷</button>
+            <button onClick={() => setActiveTab("sell")} title="Snap & Sell" className="pl-2.5 border-l border-slate-300 text-slate-700 text-sm">📷</button>
           </div>
         </header>
 
         <main className="flex-1">
           {activeTab === "home" && (
-            <div className="px-3.5 space-y-4" onContextMenu={(e) => e.preventDefault()}>
-              {/* FLOATING CATEGORY & QUICK ACTION CARD (TRAVELOKA & OLX STYLE) */}
-              <div className="-mt-5 bg-white rounded-2xl p-3.5 shadow-[0_6px_20px_rgba(15,23,42,0.06)] border border-slate-100 space-y-3">
-                <div className="grid grid-cols-3 gap-y-3 gap-x-2">
+            <div className="p-3.5 space-y-3.5" onContextMenu={(e) => e.preventDefault()}>
+              {/* COMPACT 6 CTA ICON CARDS (ICON ONLY, NO TEXT, SINGLE ROW) */}
+              <div className="bg-white rounded-2xl p-2.5 shadow-sm border border-slate-200/70 space-y-2.5">
+                <div className="grid grid-cols-6 gap-1.5">
                   {CATEGORIES.map((c) => {
                     const active = selectedCategory === c.id;
                     const st = CAT_ICONS[c.id];
                     return (
-                      <button key={c.id} onClick={() => setSelectedCategory(c.id)} className="flex flex-col items-center gap-1.5 group">
-                        <div className={`w-12 h-12 rounded-2xl flex items-center justify-center text-xl transition-transform group-active:scale-95 ${active ? "bg-gradient-to-br from-[#7C3AED] to-[#FF5722] text-white shadow-md ring-2 ring-purple-200" : `${st.bg}`}`}>
-                          {st.icon}
-                        </div>
-                        <span className={`text-[11px] font-bold tracking-tight ${active ? "text-purple-700" : "text-slate-700"}`}>{c.label}</span>
+                      <button key={c.id} onClick={() => setSelectedCategory(c.id)} title={c.label} aria-label={c.label} className={`aspect-square rounded-xl border flex items-center justify-center text-lg transition active:scale-95 ${active ? "bg-slate-900 text-white border-slate-900 shadow-sm" : st.bg}`}>
+                        {st.icon}
                       </button>
                     );
                   })}
                 </div>
-                <div className="pt-2.5 border-t border-slate-100 grid grid-cols-2 gap-2">
-                  <button onClick={() => setActiveTab("sell")} className="py-2 px-3 rounded-xl bg-orange-50 hover:bg-orange-100 text-[#FF5722] font-extrabold text-[11px] flex items-center justify-center gap-1.5 transition">
-                    <span>📸</span><span>Snap &amp; Sell AI</span>
+                <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-100">
+                  <button onClick={() => setActiveTab("sell")} className="py-1.5 px-2.5 rounded-xl bg-orange-50 text-[#FF5722] font-extrabold text-[11px] flex items-center justify-center gap-1">
+                    <span>📸</span><span>Snap &amp; Sell</span>
                   </button>
-                  <button onClick={() => setActiveTab("radar")} className="py-2 px-3 rounded-xl bg-sky-50 hover:bg-sky-100 text-[#0194F3] font-extrabold text-[11px] flex items-center justify-center gap-1.5 transition">
-                    <span>🧭</span><span>Cabuci Radar ({radars.length})</span>
+                  <button onClick={() => setActiveTab("radar")} className="py-1.5 px-2.5 rounded-xl bg-sky-50 text-[#0194F3] font-extrabold text-[11px] flex items-center justify-center gap-1">
+                    <span>🧭</span><span>Radar ({radars.length})</span>
                   </button>
                 </div>
               </div>
 
-              {/* OLX-STYLE FEATURED SPOTLIGHT BANNER WITH DOTS */}
+              {/* CLEAN FEATURED SPOTLIGHT */}
               {ads.filter((a) => a.isPriority).length > 0 && (() => {
                 const prios = ads.filter((a) => a.isPriority);
                 const spot = prios[spotlightIdx % prios.length];
                 return (
-                  <div className="space-y-1.5">
-                    <div key={spot.id} onClick={() => { setSelectedAd(spot); setActiveImgIdx(0); }} className="bg-gradient-to-r from-[#1E1B4B] via-[#4C1D95] to-[#7C2D12] rounded-2xl p-3 text-white flex items-center gap-3 shadow-md cursor-pointer transition-all duration-500">
-                      <img src={spot.image} alt={spot.title} draggable={false} className="w-16 h-16 rounded-xl object-cover bg-white shrink-0 select-none pointer-events-none" />
-                      <div className="flex-1 min-w-0">
-                        <span className="inline-block bg-amber-400 text-slate-950 text-[9px] font-black px-2 py-0.5 rounded-full uppercase">⚡ Pilihan Batam</span>
-                        <div className="font-bold text-xs truncate mt-1">{spot.title}</div>
-                        <div className="font-black text-sm text-amber-300 mt-0.5">{fmtRp(spot.price)}{spot.priceUnit || ""}</div>
-                      </div>
-                    </div>
-                    <div className="flex justify-center gap-1.5">
-                      {prios.map((_, idx) => (
-                        <span key={idx} className={`h-1.5 rounded-full transition-all ${idx === spotlightIdx % prios.length ? "w-4 bg-purple-600" : "w-1.5 bg-slate-300"}`} />
-                      ))}
-                    </div>
-                  </div>
-                );
-              })()}
-
-              {/* OLX-STYLE POPULAR PRODUCT CARDS WITH YELLOW HIGHLIGHT RIBBON */}
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-extrabold text-slate-900">{onlyFavorites ? "Iklan Tersimpan" : "Produk Terpopuler Batam"}</h2>
-                <span className="text-[11px] font-bold text-purple-700">{filteredAds.length} iklan</span>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                {filteredAds.map((ad) => {
-                  const isFav = favorites.includes(ad.id);
-                  return (
-                    <div key={ad.id} onClick={() => { setSelectedAd(ad); setActiveImgIdx(0); }} className="bg-white rounded-2xl overflow-hidden border border-slate-200/80 shadow-sm cursor-pointer flex flex-col transition">
-                      <div className="relative h-28 bg-slate-100 select-none">
-                        <img src={ad.image} alt={ad.title} loading="lazy" draggable={false} className="w-full h-full object-cover pointer-events-none" />
-                        <span className="absolute bottom-1.5 right-1.5 text-[8px] font-bold text-white/90 bg-slate-900/50 backdrop-blur px-1.5 py-0.5 rounded pointer-events-none">CABUCI</span>
-                        <button onClick={(e) => toggleFavorite(ad.id, e)} aria-label="Favorit" className="absolute top-2 right-2 w-7 h-7 rounded-full bg-white/90 flex items-center justify-center text-xs shadow-sm">
-                          {isFav ? "❤️" : "🤍"}
-                        </button>
-                      </div>
-                      {ad.isPriority && (
-                        <div className="bg-[#FACC15] text-slate-950 text-[10px] font-extrabold px-2.5 py-0.5 flex items-center gap-1">
-                          <span>⚡</span><span>Highlight</span>
-                        </div>
-                      )}
-                      <div className="p-2.5 flex-1 flex flex-col justify-between space-y-1.5">
-                        <div>
-                          <div className="font-black text-sm text-slate-900 leading-tight">{fmtRp(ad.price)}<span className="text-[10px] font-normal text-slate-500">{ad.priceUnit || ""}</span></div>
-                          <h3 className="text-xs font-medium text-slate-600 line-clamp-2 mt-0.5 leading-snug">{ad.title}</h3>
-                        </div>
-                        <div className="pt-1.5 border-t border-slate-100 flex items-center justify-between text-[10px] text-slate-400">
-                          <span className="truncate">{ad.district} · {ad.distanceKm} km</span>
-                          <span className="text-emerald-600 font-bold">{ad.availability || "Available"}</span>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-                     {activeTab === "home" && (
-            <div className="p-3 space-y-3" onContextMenu={(e) => e.preventDefault()}>
-              <div className="grid grid-cols-2 gap-2">
-                <button onClick={() => setActiveTab("sell")} className="bg-gradient-to-r from-[#0194F3] to-blue-600 text-white px-3 py-2 rounded-xl flex items-center gap-2 text-left shadow-sm active:scale-[0.98] transition">
-                  <span className="text-base">📸</span>
-                  <div>
-                    <div className="font-extrabold text-[11px] leading-tight">Snap & Sell</div>
-                    <div className="text-[9px] text-blue-100">Jual cepat &lt; 60 dtk</div>
-                  </div>
-                </button>
-                <button onClick={() => setActiveTab("radar")} className="bg-white border border-slate-200 px-3 py-2 rounded-xl flex items-center gap-2 text-left shadow-sm active:scale-[0.98] transition">
-                  <span className="text-base">🧭</span>
-                  <div>
-                    <div className="font-extrabold text-[11px] text-slate-900 leading-tight">Cabuci Radar</div>
-                    <div className="text-[9px] text-slate-500">{radars.length} radar aktif</div>
-                  </div>
-                </button>
-              </div>
-
-              <div className="grid grid-cols-3 gap-1.5">
-                {CATEGORIES.map((c) => {
-                  const active = selectedCategory === c.id;
-                  return (
-                    <button key={c.id} onClick={() => setSelectedCategory(c.id)} className={`p-2 rounded-xl border text-center transition flex flex-col items-center justify-center gap-0.5 ${active ? "bg-slate-900 text-white border-slate-900 shadow-sm" : "bg-white text-slate-700 border-slate-200 hover:border-slate-300"}`}>
-                      <span className="text-sm leading-none">{c.icon}</span>
-                      <span className="text-[10px] font-extrabold tracking-tight">{c.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {ads.filter((a) => a.isPriority).length > 0 && (() => {
-                const prios = ads.filter((a) => a.isPriority);
-                const spot = prios[spotlightIdx % prios.length];
-                return (
-                  <div key={spot.id} onClick={() => { setSelectedAd(spot); setActiveImgIdx(0); }} className="bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-300 rounded-2xl p-2.5 flex items-center gap-2.5 cursor-pointer shadow-sm transition-all duration-500 scale-100 animate-[pulse_3s_ease-in-out_1]">
-                    <div className="relative w-14 h-14 rounded-xl overflow-hidden shrink-0 bg-white border border-amber-200">
-                      <img src={spot.image} alt={spot.title} draggable={false} className="w-full h-full object-cover select-none pointer-events-none" />
-                      <span className="absolute bottom-0 inset-x-0 bg-black/50 text-white text-[7px] text-center font-bold">CABUCI</span>
+                  <div key={spot.id} onClick={() => { setSelectedAd(spot); setActiveImgIdx(0); }} className="bg-white rounded-2xl p-2.5 border border-amber-300 shadow-sm flex items-center gap-3 cursor-pointer">
+                    <div className="w-14 h-14 rounded-xl bg-gradient-to-br from-purple-100 to-orange-100 flex items-center justify-center text-2xl shrink-0 overflow-hidden">
+                      {spot.image.startsWith("/") ? <img src={spot.image} alt={spot.title} draggable={false} className="w-full h-full object-cover" /> : <span>{CAT_ICONS[spot.category].icon}</span>}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="bg-amber-400 text-slate-950 text-[8px] font-black px-1.5 py-0.5 rounded">⚡ SOROTAN PRIORITAS</span>
-                        <span className="text-[9px] text-slate-500">{spot.district}</span>
-                      </div>
-                      <div className="font-extrabold text-xs text-slate-900 truncate mt-0.5">{spot.title}</div>
+                      <span className="bg-amber-400 text-slate-950 text-[9px] font-black px-2 py-0.5 rounded">⚡ HIGHLIGHT</span>
+                      <div className="font-bold text-xs text-slate-900 truncate mt-0.5">{spot.title}</div>
                       <div className="font-black text-xs text-[#FF5722]">{fmtRp(spot.price)}{spot.priceUnit || ""}</div>
                     </div>
                   </div>
                 );
               })()}
 
-              <div className="flex items-center justify-between pt-0.5">
-                <h2 className="text-xs font-extrabold text-slate-800">{onlyFavorites ? "Favorit Anda" : "Tersedia di Batam"}</h2>
-                <span className="text-[10px] text-slate-500 font-bold">{filteredAds.length} unit</span>
+              {/* CLEAN 2-COLUMN PRODUCT GRID (ZERO BROKEN IMAGES) */}
+              <div className="flex items-center justify-between">
+                <h2 className="text-xs font-extrabold text-slate-800">{onlyFavorites ? "Favorit Anda" : "Rekomendasi Batam"}</h2>
+                <span className="text-[11px] font-bold text-slate-500">{filteredAds.length} unit</span>
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2.5">
                 {filteredAds.map((ad) => {
                   const isFav = favorites.includes(ad.id);
-                  const avail = ad.availability || "Available";
                   return (
-                    <div key={ad.id} onClick={() => { setSelectedAd(ad); setActiveImgIdx(0); }} className={`bg-white rounded-xl overflow-hidden border shadow-sm cursor-pointer flex flex-col transition active:scale-[0.99] ${ad.isPriority ? "border-amber-400" : "border-slate-200"}`}>
-                      <div className="relative h-24 bg-slate-100 select-none">
-                        <img src={ad.image} alt={ad.title} loading="lazy" draggable={false} className="w-full h-full object-cover pointer-events-none" />
-                        <div className="absolute inset-0 bg-transparent" />
-                        <span className="absolute bottom-1 right-1.5 text-[8px] font-black text-white/80 bg-black/40 px-1 rounded pointer-events-none">CABUCI</span>
-                        <button onClick={(e) => toggleFavorite(ad.id, e)} aria-label="Favorit" className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-white/90 flex items-center justify-center text-[10px] shadow">
+                    <div key={ad.id} onClick={() => { setSelectedAd(ad); setActiveImgIdx(0); }} className="bg-white rounded-2xl overflow-hidden border border-slate-200/80 shadow-sm cursor-pointer flex flex-col">
+                      <div className="relative h-28 bg-gradient-to-br from-slate-100 via-purple-50 to-orange-50 flex items-center justify-center select-none">
+                        {ad.image.startsWith("/") ? (
+                          <img src={ad.image} alt={ad.title} loading="lazy" draggable={false} className="w-full h-full object-cover pointer-events-none" />
+                        ) : (
+                          <span className="text-4xl drop-shadow-sm">{CAT_ICONS[ad.category].icon}</span>
+                        )}
+                        <span className="absolute bottom-1.5 right-1.5 text-[8px] font-bold text-slate-600 bg-white/85 px-1.5 py-0.5 rounded">CABUCI</span>
+                        <button onClick={(e) => toggleFavorite(ad.id, e)} aria-label="Favorit" className="absolute top-2 right-2 w-7 h-7 rounded-full bg-white flex items-center justify-center text-xs shadow-sm">
                           {isFav ? "❤️" : "🤍"}
                         </button>
-                        {ad.badge && <span className="absolute top-1.5 left-1.5 bg-slate-900/80 text-white text-[8px] font-bold px-1.5 py-0.5 rounded">{ad.badge}</span>}
                       </div>
-                      <div className="p-2 flex-1 flex flex-col justify-between space-y-1">
+                      {ad.isPriority && <div className="bg-[#FACC15] text-slate-950 text-[9px] font-extrabold px-2.5 py-0.5">⚡ Highlight</div>}
+                      <div className="p-2.5 flex-1 flex flex-col justify-between space-y-1">
                         <div>
-                          <div className="font-black text-xs text-[#FF5722] leading-tight">{fmtRp(ad.price)}<span className="text-[9px] font-normal text-slate-500">{ad.priceUnit || ""}</span></div>
-                          <h3 className="text-[11px] font-bold text-slate-800 line-clamp-2 mt-0.5 leading-snug">{ad.title}</h3>
+                          <div className="font-black text-xs text-slate-900">{fmtRp(ad.price)}<span className="text-[9px] font-normal text-slate-500">{ad.priceUnit || ""}</span></div>
+                          <h3 className="text-[11px] font-medium text-slate-600 line-clamp-2 mt-0.5 leading-snug">{ad.title}</h3>
                         </div>
-                        <div className="pt-1 border-t border-slate-100 flex items-center justify-between text-[9px] text-slate-500">
+                        <div className="pt-1 border-t border-slate-100 flex items-center justify-between text-[9px] text-slate-400">
                           <span className="truncate">{ad.district} · {ad.distanceKm}km</span>
-                          <span className="font-bold text-emerald-700 bg-emerald-50 px-1 rounded">{avail}</span>
+                          <span className="text-emerald-600 font-bold">{ad.availability || "Available"}</span>
                         </div>
                       </div>
                     </div>
