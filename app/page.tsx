@@ -349,8 +349,8 @@ export default function BatamGoApp() {
                         <div className="font-black text-sm text-slate-950 mt-0.5">{fmtRp(ad.price)}</div>
                         <div className="text-[10px] text-slate-400 mt-0.5">{ad.district} · {ad.distanceKm} km</div>
                       </div>
+                    </div>
                   );
-                })}
               </div>
             </div>
           )}
