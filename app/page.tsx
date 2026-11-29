@@ -587,35 +587,63 @@ export default function BatamGoApp() {
             </div>
           </div>
         )}
-
         {chatAd && (
           <div className="fixed inset-0 bg-black/60 z-50 flex items-end justify-center">
-            <div className="bg-white w-full max-w-md rounded-t-3xl p-4 space-y-3">
+            <div className="bg-white w-full max-w-md rounded-t-3xl p-4 space-y-2.5 max-h-[90vh] overflow-y-auto">
               <div className="flex justify-between items-center border-b pb-2">
-                <div className="font-bold text-xs truncate pr-4">💬 {chatAd.title}</div>
-                <button onClick={() => setChatAd(null)} className="font-bold text-slate-500">✕</button>
+                <div className="min-w-0 pr-2">
+                  <div className="font-bold text-xs truncate">💬 {chatAd.title}</div>
+                  <div className="text-[10px] text-slate-500">⭐ {sellerReputation.score} • Respons {sellerReputation.responseRate} • Akun {sellerReputation.accountAge} ({sellerReputation.verifiedReviews} ulasan sah)</div>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button onClick={() => { setBlockedWaList([...blockedWaList, chatAd.whatsapp]); alert("Kontak penjual diblokir."); setChatAd(null); }} className="px-2 py-1 rounded bg-slate-100 text-[10px] font-bold text-slate-700">🚫 Blokir</button>
+                  <button onClick={() => { setReportModal(chatAd); setChatAd(null); }} className="px-2 py-1 rounded bg-red-50 text-[10px] font-bold text-red-600">🚩 Lapor</button>
+                  <button onClick={() => setChatAd(null)} className="font-bold text-slate-500 pl-1">✕</button>
+                </div>
               </div>
-              <div className="h-52 overflow-y-auto space-y-2 bg-slate-50 p-3 rounded-xl">
+              <div className="p-2 rounded-xl bg-amber-50 border border-amber-200 text-[10px] text-amber-900">
+                🛡️ <b>Peringatan Keamanan CABUCI:</b> Jangan pernah transfer uang muka (DP) sebelum cek fisik barang & surat asli saat COD di Batam.
+              </div>
+              <div className="h-44 overflow-y-auto space-y-2 bg-slate-50 p-3 rounded-xl">
                 {(chats[chatAd.id] || []).map((m, i) => (
-                  <div key={i} className="bg-[#0194F3] text-white text-xs p-2.5 rounded-2xl ml-auto max-w-[80%]">
+                  <div key={i} className="bg-[#0194F3] text-white text-xs p-2.5 rounded-2xl ml-auto max-w-[85%] space-y-1">
+                    {m.image && <img src={m.image} alt="Lampiran inspeksi" className="w-full h-28 object-cover rounded-lg" />}
                     <div>{m.text}</div>
-                    <div className="text-[9px] text-blue-100 text-right mt-0.5">{m.time}</div>
+                    {m.offer && m.offer.status === "pending" && (
+                      <div className="flex gap-1 pt-1">
+                        <button onClick={() => handleOfferAction("accept", m.offer?.amount)} className="px-2 py-0.5 rounded bg-emerald-500 text-white text-[10px] font-bold">Accept</button>
+                        <button onClick={() => handleOfferAction("counter", Math.round((m.offer?.amount || 0) * 1.05))} className="px-2 py-0.5 rounded bg-amber-400 text-slate-900 text-[10px] font-bold">Counter</button>
+                        <button onClick={() => handleOfferAction("reject", m.offer?.amount)} className="px-2 py-0.5 rounded bg-red-500 text-white text-[10px] font-bold">Reject</button>
+                      </div>
+                    )}
+                    {m.offer && m.offer.status === "accepted" && (
+                      <button onClick={() => handleOfferAction("reserve", m.offer?.amount)} className="mt-1 w-full py-1 rounded bg-slate-900 text-white text-[10px] font-bold">🔒 Reserve Barang (Tanpa Transfer)</button>
+                    )}
+                    <div className="text-[9px] text-blue-100 text-right">{m.time}</div>
                   </div>
                 ))}
+              </div>
+              <div className="flex gap-1.5 items-center bg-slate-50 p-2 rounded-xl border border-slate-200">
+                <input type="text" value={offerInput} onChange={(e) => setOfferInput(e.target.value)} placeholder={`Tawar harga (Asli: ${fmtRp(chatAd.price)})`} className="flex-1 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs" />
+                <button onClick={() => handleOfferAction("offer")} className="px-3 py-1.5 rounded-lg bg-[#FF5722] text-white font-bold text-xs">Make Offer</button>
               </div>
               <div className="flex gap-1.5 overflow-x-auto text-[10px]">
                 {["Barang masih tersedia?", "Bisa nego tipis?", "Bisa COD hari ini?"].map((q) => (
                   <button key={q} onClick={() => sendMsg(q)} className="px-2.5 py-1 rounded-full bg-slate-100 font-bold whitespace-nowrap">{q}</button>
                 ))}
               </div>
-              <div className="flex gap-2">
+              <div className="flex gap-1.5 items-center">
+                <label className="px-2.5 py-2 rounded-xl bg-slate-100 text-xs font-bold cursor-pointer" title="Lampirkan Foto Aman">
+                  📷
+                  <input type="file" accept="image/*" onChange={(e) => { const f = e.target.files?.item(0); if (!f || !chatAd) return; const rd = new FileReader(); rd.onload = () => { const time = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }); const updated = { ...chats, [chatAd.id]: [...(chats[chatAd.id] || []), { sender: "buyer" as const, text: "📷 Lampiran foto inspeksi", image: String(rd.result || ""), time }] }; setChats(updated); }; rd.readAsDataURL(f); }} className="hidden" />
+                </label>
                 <input type="text" value={chatInput} onChange={(e) => setChatInput(e.target.value)} placeholder="Tulis pesan..." className="flex-1 border border-slate-300 rounded-xl px-3 py-2 text-xs" />
-                <button onClick={() => sendMsg()} className="px-4 rounded-xl bg-[#0194F3] text-white font-bold text-xs">Kirim</button>
+                <button onClick={() => sendMsg()} className="px-4 py-2 rounded-xl bg-[#0194F3] text-white font-bold text-xs">Kirim</button>
               </div>
             </div>
           </div>
         )}
-
+      
         {showPreviewModal && (
           <div className="fixed inset-0 bg-black/50 z-50 flex items-end justify-center">
             <div className="bg-white w-full max-w-md rounded-t-2xl p-5 space-y-3">
