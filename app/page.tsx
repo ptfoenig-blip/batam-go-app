@@ -202,13 +202,9 @@ export default function BatamGoApp() {
       <div className="w-full max-w-md bg-slate-50 min-h-screen flex flex-col shadow-xl relative pb-20">
         <header className="sticky top-0 z-30 bg-white border-b border-slate-200 px-4 pt-3 pb-3 space-y-2.5">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-[#0194F3] text-white font-black text-xs flex items-center justify-center shadow-sm">BG</div>
-              <div>
-                <h1 className="text-sm font-black tracking-tight text-slate-900 leading-none">BATAM GO</h1>
-                <p className="text-[10px] text-slate-500 font-medium mt-0.5">Think Local. Trade Smarter.</p>
-              </div>
-            </div>
+                  <div className="flex items-center gap-2">
+         <img src="/logo-cabuci.png" alt="CABUCI Batam" className="h-9 w-auto object-contain" />
+       </div>
             <div className="flex items-center gap-1.5">
               <button onClick={() => setOnlyFavorites(!onlyFavorites)} aria-label="Favorit" className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border ${onlyFavorites ? "bg-rose-50 border-rose-200 text-rose-600" : "bg-slate-50 border-slate-200 text-slate-600"}`}>
                 {onlyFavorites ? "❤️" : "🤍"} {favorites.length}
@@ -345,7 +341,7 @@ export default function BatamGoApp() {
                     <h2 className="font-extrabold text-sm text-slate-800">🛡️ Verifikasi Identitas Penjual</h2>
                     <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">Status: {verifyStatus}</span>
                   </div>
-                  <p className="text-xs text-slate-600 leading-relaxed">Sesuai kebijakan <b>BATAM GO</b> & <b>UU PDP</b>, penjual wajib terverifikasi satu kali sebelum menayangkan iklan.</p>
+                  <p className="text-xs text-slate-600 leading-relaxed">Sesuai kebijakan <b>CABUCI</b> & <b>UU PDP</b>, penjual wajib terverifikasi satu kali sebelum menayangkan iklan.</p>
                   {verifyStatus === "Pending" ? (
                     <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-2">
                       <div className="font-bold">⏳ Pengajuan Sedang Ditinjau Admin PT. Mandiri Wahana Makmur</div>
