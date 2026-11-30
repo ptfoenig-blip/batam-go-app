@@ -321,6 +321,7 @@ export default function CabuciApp() {
             </div>
           </div>
         )}
-          </div>
-      );
-      }
+      </div>
+    </div>
+  );
+}
