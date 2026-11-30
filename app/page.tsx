@@ -311,13 +311,19 @@ export default function CabuciApp() {
             </div>
           </div>
         )}
-
         {showLegal && (
           <div className="fixed inset-0 bg-black/60 z-50 flex items-end justify-center">
             <div className="bg-white w-full max-w-md rounded-t-3xl p-4 space-y-3 text-xs">
-              <div className="flex justify-between items-center"><h3 className="font-extrabold">⚖️ Ketentuan Layanan &amp; Pusat Bantuan</h3><button onClick={() => setShowLegal(false)}>✕</button></div>
-              <p className="text-slate-600"><b>CABUCI</b> adalah direktori iklan baris hyperlocal wilayah Kota Batam (non-transaksional, tanpa checkout/escrow/kurir). Gunakan fitur <i>Laporkan Iklan</i> untuk bantuan moderasi 24/7.</p>
-              <button onClick={() => setShowLegal(false)} className="w-full py-2.5 rounded-xl bg-slate-900 text-white font-bold">Mengerti</button>
+              <div className="flex justify-between items-center">
+                <h3 className="font-extrabold">⚖️ Pusat Bantuan CABUCI</h3>
+                <button onClick={() => setShowLegal(false)}>✕</button>
+              </div>
+              <p className="text-slate-600">
+                CABUCI adalah direktori iklan baris Kota Batam (non-transaksional).
+              </p>
+              <button onClick={() => setShowLegal(false)} className="w-full py-2.5 rounded-xl bg-slate-900 text-white font-bold">
+                Mengerti
+              </button>
             </div>
           </div>
         )}
