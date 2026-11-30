@@ -326,7 +326,7 @@ export default function CabuciApp() {
       <div className="w-full max-w-md bg-[#F3F6FA] min-h-screen flex flex-col shadow-2xl relative pb-24">
         <header className="bg-gradient-to-r from-[#2DD4BF] via-[#3B82F6] to-[#8B5CF6] px-4 pt-3.5 pb-6 rounded-b-[26px] shadow-sm space-y-3">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2"><Photo src="/logo-cabuci.png" alt="Logo CABUCI" className="h-11 w-11 object-contain rounded-lg" /><span className="font-extrabold text-white tracking-wide">CABUCI</span></div>
+            <div className="flex min-w-0 items-center"><Photo src="/logo-cabuci.png" alt="Logo CABUCI" className="h-14 w-[148px] max-w-full object-contain object-left" /></div>
             <div className="flex items-center gap-1.5 text-white text-xs font-bold"><span>📍</span><select aria-label="Lokasi" value={selectedDistrict} onChange={(e) => { setSelectedDistrict(e.target.value); changeTab("home"); }} className="bg-transparent text-white font-bold text-xs outline-none max-w-[130px] truncate">{BATAM_DISTRICTS.map((d) => <option key={d} value={d} className="text-slate-900">{d}</option>)}</select></div>
           </div>
           <div className="flex items-center gap-2.5">
