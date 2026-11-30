@@ -12,32 +12,24 @@ type RadarItem = { id: string; keyword: string; category: Category; district: st
 const BANNED_WORDS = ["judi", "slot", "gacor", "narkoba", "sabu", "senpi", "pistol", "bodong", "curian", "ilegal", "porn", "bokep"];
 const fmtRp = (n: number) => "Rp " + n.toLocaleString("id-ID");
 
-export default function BatamGoApp() {
+export default function CabuciApp() {
   const [activeTab, setActiveTab] = useState<TabType>("home");
   const [ads, setAds] = useState<AdItem[]>(INITIAL_ADS);
-  const [isLoading, setIsLoading] = useState(true);
   const [favorites, setFavorites] = useState<string[]>([]);
   const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [spotlightIdx, setSpotlightIdx] = useState(0);
+
   const [selectedCategory, setSelectedCategory] = useState<Category>("semua");
   const [selectedDistrict, setSelectedDistrict] = useState("Semua Batam");
   const [searchQuery, setSearchQuery] = useState("");
-  const [radiusKm, setRadiusKm] = useState<number>(0);
-  const [sortBy, setSortBy] = useState<"nearest" | "cheapest" | "expensive" | "newest">("nearest");
-  const [filterCondition, setFilterCondition] = useState("semua");
-  const [savedSearches, setSavedSearches] = useState<string[]>(["Kost Batam Center", "Honda Vario FTZ"]);
-
   const [selectedAd, setSelectedAd] = useState<AdItem | null>(null);
   const [activeImgIdx, setActiveImgIdx] = useState(0);
 
   const [chats, setChats] = useState<Record<string, ChatMsg[]>>({});
   const [chatAd, setChatAd] = useState<AdItem | null>(null);
   const [chatInput, setChatInput] = useState("");
-  const [blockedWaList, setBlockedWaList] = useState<string[]>([]);
-  const [unreadChatCount, setUnreadChatCount] = useState(0);
   const [offerInput, setOfferInput] = useState("");
-  const [chatImgPreview, setChatImgPreview] = useState("");
-  const [sellerReputation, setSellerReputation] = useState({ score: 4.9, responseRate: "98% (< 5 mnt)", accountAge: "14 Bulan", verifiedReviews: 24 });
+  const [blockedWaList, setBlockedWaList] = useState<string[]>([]);
 
   const [radars, setRadars] = useState<RadarItem[]>([
     { id: "r1", keyword: "Kost AC Batam Center", category: "properti", district: "Batam Center", maxBudget: 2000000 },
@@ -46,7 +38,7 @@ export default function BatamGoApp() {
   const [radarDistrict, setRadarDistrict] = useState("Semua Batam");
   const [radarBudget, setRadarBudget] = useState("");
 
-  const [verifyStatus, setVerifyStatus] = useState<"Unverified" | "Pending" | "Verified" | "Rejected" | "Suspended">("Unverified");
+  const [verifyStatus, setVerifyStatus] = useState<"Unverified" | "Pending" | "Verified">("Unverified");
   const [regContact, setRegContact] = useState("");
   const [otpSent, setOtpSent] = useState(false);
   const [otpInput, setOtpInput] = useState("");
@@ -58,31 +50,18 @@ export default function BatamGoApp() {
   const [newCategory, setNewCategory] = useState<Exclude<Category, "semua">>("properti");
   const [newDistrict, setNewDistrict] = useState("Batam Center");
   const [newDesc, setNewDesc] = useState("");
-  const [ftzStatus, setFtzStatus] = useState("Resmi Nasional / Non-FTZ");
-  const [customTag, setCustomTag] = useState("");
-  const [newCondition, setNewCondition] = useState<"Baru" | "Bekas Mulus" | "Bekas Normal">("Bekas Mulus");
   const [ownershipProof, setOwnershipProof] = useState("");
-  const [newQuantity, setNewQuantity] = useState("1");
-  const [expiryDays, setExpiryDays] = useState("30");
   const [serialNumber, setSerialNumber] = useState("");
   const [challengeCode, setChallengeCode] = useState("");
   const [challengeExpiresAt, setChallengeExpiresAt] = useState(0);
   const [liveCapturePreview, setLiveCapturePreview] = useState("");
-  const [privateDocFile, setPrivateDocFile] = useState("");
-  const [dnaHoldInfo, setDnaHoldInfo] = useState<{ score: number; signals: string[]; dnaFingerprint: string } | null>(null);
-  const [appealText, setAppealText] = useState("");
   const [previews, setPreviews] = useState<string[]>([]);
   const [agreedTerms, setAgreedTerms] = useState(false);
-  const [editingAdId, setEditingAdId] = useState<string | null>(null);
   const [aiGenerating, setAiGenerating] = useState(false);
   const [aiPriceNote, setAiPriceNote] = useState("");
   const [aiConfirmed, setAiConfirmed] = useState(true);
-  const [showPreviewModal, setShowPreviewModal] = useState(false);
-  const [promoModal, setPromoModal] = useState<{ ad: AdItem; type: string; price: number } | null>(null);
   const [reportModal, setReportModal] = useState<AdItem | null>(null);
-  const [reportReason, setReportReason] = useState("Indikasi Penipuan / Iklan Fiktif");
   const [showLegal, setShowLegal] = useState(false);
-
   useEffect(() => {
     try {
       const saved = localStorage.getItem("batamgo_ads_v3");
@@ -91,13 +70,7 @@ export default function BatamGoApp() {
       if (savedChats) setChats(JSON.parse(savedChats));
       const savedFav = localStorage.getItem("batamgo_fav_v1");
       if (savedFav) setFavorites(JSON.parse(savedFav));
-      const savedBlocked = localStorage.getItem("batamgo_blocked_wa_v1");
-      if (savedBlocked) setBlockedWaList(JSON.parse(savedBlocked));
     } catch {}
-    const t = setTimeout(() => setIsLoading(false), 300);
-    return () => clearTimeout(t);
-  }, []);
-  useEffect(() => {
     const timer = setInterval(() => setSpotlightIdx((i) => (i + 1) % 3), 4000);
     return () => clearInterval(timer);
   }, []);
@@ -109,176 +82,86 @@ export default function BatamGoApp() {
     try { localStorage.setItem("batamgo_fav_v1", JSON.stringify(next)); } catch {}
   };
 
-    const filteredAds = useMemo(
-    () => searchHyperlocalBatam({ ads, query: searchQuery, district: selectedDistrict, radiusKm, category: selectedCategory, condition: filterCondition, maxPrice: 0, sortBy, onlyFavorites, favorites }),
-    [ads, searchQuery, selectedDistrict, radiusKm, selectedCategory, filterCondition, sortBy, onlyFavorites, favorites]
+  const filteredAds = useMemo(
+    () => searchHyperlocalBatam({ ads, query: searchQuery, district: selectedDistrict, radiusKm: 0, category: selectedCategory, condition: "semua", maxPrice: 0, sortBy: "nearest", onlyFavorites, favorites }),
+    [ads, searchQuery, selectedDistrict, selectedCategory, onlyFavorites, favorites]
   );
-    const handleFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
+
+  const handleFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files ? Array.from(e.target.files).slice(0, 4 - previews.length) : [];
     for (const f of files) {
-      const dataUrl = await new Promise<string>((res) => {
-        const u = URL.createObjectURL(f);
-        const img = new Image();
-        img.onload = () => {
-          const c = document.createElement("canvas");
-          const sc = Math.min(1, 480 / img.width);
-          c.width = img.width * sc;
-          c.height = img.height * sc;
-          c.getContext("2d")?.drawImage(img, 0, 0, c.width, c.height);
-          URL.revokeObjectURL(u);
-          res(c.toDataURL("image/jpeg", 0.65));
-        };
-        img.onerror = () => { URL.revokeObjectURL(u); res(""); };
-        img.src = u;
-      });
-      if (dataUrl) setPreviews((p) => [...p, dataUrl].slice(0, 4));
+      const url = URL.createObjectURL(f);
+      setPreviews((p) => [...p, url].slice(0, 4));
     }
   };
 
   const publishAd = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (verifyStatus !== "Verified") { alert(`Status identitas Anda: ${verifyStatus}. Harap verifikasi terlebih dahulu.`); return; }
-    if (!agreedTerms) { alert("Anda wajib mencentang persetujuan Syarat & Ketentuan BATAM GO."); return; }
-    const foundBanned = BANNED_WORDS.find((w) => `${newTitle} ${newDesc}`.toLowerCase().includes(w));
-    if (foundBanned) { alert(`⚠️ Iklan ditolak karena mengandung kata terlarang ("${foundBanned}").`); return; }
+    if (verifyStatus !== "Verified") { alert("Harap verifikasi identitas terlebih dahulu."); return; }
+    if (!agreedTerms || !aiConfirmed) { alert("Centang persetujuan S&K dan konfirmasi draf AI."); return; }
+    if (BANNED_WORDS.some((w) => `${newTitle} ${newDesc}`.toLowerCase().includes(w))) { alert("Konten mengandung kata terlarang."); return; }
     const price = Number(newPrice.replace(/\D/g, "") || "0");
-    if (!newTitle.trim() || price < 1000 || !newDesc.trim()) return;
-    if (!ownershipProof.trim()) { alert("Bukti penguasaan objek wajib diisi."); return; }
-    if (!aiConfirmed) { alert("Harap periksa dan centang konfirmasi hasil draf AI terlebih dahulu."); return; }
-    const ownRes = await fetch("/api/ownership", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ category: newCategory, challengeCode, challengeExpiresAt, liveCaptureData: liveCapturePreview, ownershipDocText: ownershipProof, privateDocPreview: privateDocFile }),
-    });
-    const ownData = await ownRes.json();
-    if (!ownRes.ok) { alert(ownData.error || "Bukti penguasaan objek wajib dilengkapi."); return; }
+    if (!newTitle.trim() || price < 1000 || !ownershipProof.trim()) { alert("Lengkapi judul, harga, dan bukti penguasaan."); return; }
 
-    const dnaRes = await fetch("/api/object-dna", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mode: editingAdId ? "edit" : "create", listingId: editingAdId, title: newTitle, description: newDesc, category: newCategory, serialNumber, imageData: previews.at(0) || "/kost.jpg", existingListings: ads }),
-    });
+    const ownRes = await fetch("/api/ownership", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ category: newCategory, challengeCode, challengeExpiresAt, liveCaptureData: liveCapturePreview, ownershipDocText: ownershipProof }) });
+    if (!ownRes.ok) { const d = await ownRes.json(); alert(d.error || "Gagal verifikasi objek."); return; }
+
+    const dnaRes = await fetch("/api/object-dna", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: "create", title: newTitle, description: newDesc, category: newCategory, serialNumber, imageData: previews.at(0) || "/kost.jpg", existingListings: ads }) });
     const dnaData = await dnaRes.json();
-    if (!dnaRes.ok) { alert(dnaData.error || "Gagal cek Object DNA."); return; }
-    if (dnaData.decision === "DUPLICATE_HOLD") {
-      setDnaHoldInfo({ score: dnaData.similarityScore, signals: dnaData.signals, dnaFingerprint: dnaData.dnaFingerprint });
-      alert(`⚠️ OBJECT DNA (${dnaData.similarityScore}%): ${dnaData.aiAdvisory}`);
-      return;
-    }
+    if (!dnaRes.ok || dnaData.decision === "DUPLICATE_HOLD") { alert(dnaData.aiAdvisory || "Terdeteksi duplikasi Object DNA."); return; }
 
     const imgs = previews.length ? previews : ["/kost.jpg"];
-    const isFtzCat = newCategory === "otomotif" || newCategory === "elektronik";
-    const badge = customTag || (isFtzCat ? (ftzStatus.includes("Khusus") ? "KHUSUS FTZ BATAM" : "RESMI NON-FTZ") : "TERVERIFIKASI");
-    const item: AdItem = {
-      id: editingAdId || Date.now().toString(), title: newTitle.trim().slice(0, 70), price,
-      priceUnit: newCategory === "properti" && newTitle.toLowerCase().includes("kost") ? "/ bln" : undefined,
-      category: newCategory, district: newDistrict, distanceKm: 0.5, badge,
-      sellerName: "Penjual Batam", isVerified: true,
-      whatsapp: regContact ? `62${regContact.replace(/\D/g, "").replace(/^0/, "")}` : "6281270009999",
-      description: newDesc.trim().slice(0, 600), image: imgs.at(0) || "/kost.jpg", images: imgs, views: 1, waClicks: 0,
-      condition: newCondition, ownershipProof: ownershipProof.trim(), quantity: Math.max(1, Number(newQuantity || "1")),
-      moderationStatus: "approved", availability: "Available",
-      expiresAt: new Date(Date.now() + Number(expiryDays || "30") * 86_400_000).toLocaleDateString("id-ID"),
-      dnaFingerprint: dnaData.dnaFingerprint, exactImageHash: dnaData.exactImageHash, perceptualSig: dnaData.perceptualSig, serialHash: dnaData.serialHash, dnaStatus: dnaData.decision,
-      objectChecked: ownData.badges?.objectChecked, ownershipDocsReviewed: ownData.badges?.ownershipDocsReviewed, privateProofHash: ownData.proofHash,
-    };
-    const next = editingAdId ? ads.map((a) => (a.id === editingAdId ? item : a)) : [item, ...ads];
+    const item: AdItem = { id: Date.now().toString(), title: newTitle.trim().slice(0, 70), price, category: newCategory, district: newDistrict, distanceKm: 0.8, sellerName: "Warga Batam", isVerified: true, whatsapp: regContact ? `62${regContact.replace(/\D/g, "").replace(/^0/, "")}` : "6281270009999", description: newDesc.trim(), image: imgs.at(0) || "/kost.jpg", images: imgs, moderationStatus: "approved", availability: "Available", objectChecked: true, ownershipDocsReviewed: true };
+    const next = [item, ...ads];
     setAds(next);
     try { localStorage.setItem("batamgo_ads_v3", JSON.stringify(next)); } catch {}
-    setEditingAdId(null); setNewTitle(""); setNewPrice(""); setNewDesc(""); setOwnershipProof(""); setPreviews([]); setAgreedTerms(false); setActiveTab("home");
+    setNewTitle(""); setNewPrice(""); setNewDesc(""); setOwnershipProof(""); setPreviews([]); setAgreedTerms(false); setActiveTab("home");
   };
 
   const sendMsg = (txt?: string) => {
     const content = (txt ?? chatInput).trim();
     if (!content || !chatAd) return;
-    if (/(https?:\/\/|www\.|bit\.ly|tinyurl|t\.me\/)/i.test(content)) { alert("⚠️ Demi keamanan dari phishing, tautan luar diblokir di chat."); return; }
+    if (/(https?:\/\/|www\.|bit\.ly|t\.me\/)/i.test(content)) { alert("Tautan luar diblokir demi keamanan."); return; }
     const time = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
-    const prev = chats[chatAd.id] || [];
-    const updated: Record<string, ChatMsg[]> = { ...chats, [chatAd.id]: [...prev, { sender: "buyer", text: content, time }] };
-    setChats(updated);
-    setChatInput("");
+    const updated = { ...chats, [chatAd.id]: [...(chats[chatAd.id] || []), { sender: "buyer" as const, text: content, time }] };
+    setChats(updated); setChatInput("");
     try { localStorage.setItem("batamgo_chats_v1", JSON.stringify(updated)); } catch {}
   };
-  const handleOfferAction = async (action: "offer" | "counter" | "accept" | "reject" | "reserve", amount?: number) => {
-    if (!chatAd) return;
-    const price = amount ?? Number(offerInput.replace(/\D/g, "") || "0");
-    const res = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, offerAmount: price }) });
-    const data = await res.json();
-    if (!res.ok) { alert(data.error || "Gagal memproses penawaran."); return; }
-    const time = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
-    const labelMap = {
-      offer: `💰 Mengajukan Penawaran: ${fmtRp(price)}`,
-      counter: `🔄 Penawaran Balik (Counter): ${fmtRp(price)}`,
-      accept: `✅ Penawaran Disetujui (${fmtRp(price)})`,
-      reject: `❌ Penawaran Ditolak`,
-      reserve: `🔒 Barang Dikunci (Reserved) — Lanjut COD Batam tanpa transfer di CABUCI`,
-    };
-    const statusMap = { offer: "pending", counter: "countered", accept: "accepted", reject: "rejected", reserve: "reserved" } as const;
-    const prev = chats[chatAd.id] || [];
-    const updated = { ...chats, [chatAd.id]: [...prev, { sender: "buyer" as const, text: labelMap[action], time, offer: { amount: price, status: statusMap[action] } }] };
-    setChats(updated);
-    setOfferInput("");
-    if (action === "reserve") {
-      const nextAds = ads.map((a) => (a.id === chatAd.id ? { ...a, availability: "Reserved" as const } : a));
-      setAds(nextAds);
-      try { localStorage.setItem("batamgo_ads_v3", JSON.stringify(nextAds)); } catch {}
-    }
-    try { localStorage.setItem("batamgo_chats_v1", JSON.stringify(updated)); } catch {}
-  };
-
-  const CATEGORIES: { id: Category; label: string; icon: string }[] = [
-    { id: "semua", label: "Semua", icon: "✨" },
-    { id: "properti", label: "Properti", icon: "🏠" },
-    { id: "otomotif", label: "Otomotif", icon: "🚗" },
-    { id: "elektronik", label: "Elektronik", icon: "📱" },
-    { id: "perkakas", label: "Perkakas", icon: "🛠️" },
-    { id: "lainnya", label: "Lainnya", icon: "📦" },
+  const ORDERED_CATS: { id: Category; label: string }[] = [
+    { id: "properti", label: "Properti" },
+    { id: "otomotif", label: "Otomotif" },
+    { id: "elektronik", label: "Elektronik" },
+    { id: "perkakas", label: "Perkakas" },
+    { id: "lainnya", label: "Lainnya" },
+    { id: "semua", label: "Semua" },
   ];
-      const CAT_UI: Record<Category, { icon: string; ring: string }> = {
-    properti: { icon: "🏠", ring: "from-sky-100 to-blue-100" },
-    otomotif: { icon: "🚙", ring: "from-cyan-100 to-teal-100" },
-    elektronik: { icon: "📱", ring: "from-indigo-100 to-purple-100" },
-    perkakas: { icon: "🛠️", ring: "from-amber-100 to-orange-100" },
-    lainnya: { icon: "🎁", ring: "from-pink-100 to-rose-100" },
-    semua: { icon: "💠", ring: "from-violet-100 to-indigo-100" },
-  };
-  const ORDERED_CATS: Category[] = ["properti", "otomotif", "elektronik", "perkakas", "lainnya", "semua"];
 
   return (
     <div className="min-h-screen bg-slate-100 flex justify-center font-sans text-slate-900">
       <div className="w-full max-w-md bg-[#F3F6FA] min-h-screen flex flex-col shadow-2xl relative pb-24">
-        {/* HEADER GRADASI TOSCA - BIRU - UNGU PERSIS LAMPIRAN */}
         <header className="bg-gradient-to-r from-[#2DD4BF] via-[#3B82F6] to-[#8B5CF6] px-4 pt-3.5 pb-6 rounded-b-[26px] shadow-sm space-y-3">
           <div className="flex items-center justify-between">
             <img src="/logo-cabuci.png" alt="CABUCI" className="h-11 w-auto object-contain select-none drop-shadow-sm" />
             <div className="flex items-center gap-1.5 text-white text-xs font-bold">
               <span>📍</span>
-              <select value={selectedDistrict} onChange={(e) => setSelectedDistrict(e.target.value)} aria-label="Pilih Lokasi Batam" className="bg-transparent text-white font-bold text-xs outline-none max-w-[130px] truncate">
+              <select value={selectedDistrict} onChange={(e) => setSelectedDistrict(e.target.value)} className="bg-transparent text-white font-bold text-xs outline-none max-w-[130px] truncate">
                 {BATAM_DISTRICTS.map((d) => <option key={d} value={d} className="text-slate-900">{d}</option>)}
               </select>
             </div>
           </div>
-
           <div className="flex items-center gap-2.5">
             <div className="flex-1 flex items-center bg-white rounded-full px-4 py-2 shadow-sm">
               <input type="text" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Cari di Sini..." className="flex-1 text-xs text-slate-800 placeholder-slate-400 bg-transparent outline-none" />
-              {searchQuery ? (
-                <button onClick={() => setSearchQuery("")} className="text-slate-400 text-xs font-bold">✕</button>
-              ) : (
-                <span className="text-slate-400 text-sm">🔍</span>
-              )}
+              {searchQuery ? <button onClick={() => setSearchQuery("")} className="text-slate-400 text-xs font-bold">✕</button> : <span className="text-slate-400 text-sm">🔍</span>}
             </div>
-            <button onClick={() => setActiveTab("radar")} title="Cabuci Radar" className="w-9 h-9 rounded-full bg-white/20 text-white flex items-center justify-center text-base">🔔</button>
-            <button onClick={() => setOnlyFavorites(!onlyFavorites)} title="Favorit" className="w-9 h-9 rounded-full bg-white/20 text-white flex items-center justify-center text-base">
-              {onlyFavorites ? "❤️" : "🤍"}
-            </button>
+            <button onClick={() => setActiveTab("radar")} className="w-9 h-9 rounded-full bg-white/20 text-white flex items-center justify-center text-base">🔔</button>
+            <button onClick={() => setOnlyFavorites(!onlyFavorites)} className="w-9 h-9 rounded-full bg-white/20 text-white flex items-center justify-center text-base">{onlyFavorites ? "❤️" : "🤍"}</button>
           </div>
         </header>
 
         <main className="flex-1">
           {activeTab === "home" && (
             <div className="p-3.5 space-y-3.5" onContextMenu={(e) => e.preventDefault()}>
-              {/* BANNER SOROTAN GRADASI TOSCA - ORANYE PERSIS LAMPIRAN */}
               {ads.filter((a) => a.isPriority).length > 0 && (() => {
                 const prios = ads.filter((a) => a.isPriority);
                 const spot = prios[spotlightIdx % prios.length];
@@ -287,48 +170,28 @@ export default function BatamGoApp() {
                     <div className="space-y-1 min-w-0 flex-1">
                       <span className="inline-block bg-amber-300 text-slate-950 text-[9px] font-black px-2 py-0.5 rounded-full">⚡ SOROTAN BATAM</span>
                       <div className="font-black text-sm leading-tight truncate">{spot.title}</div>
-                      <div className="text-xs font-extrabold text-white/95">{fmtRp(spot.price)}{spot.priceUnit || ""} • {spot.district}</div>
+                      <div className="text-xs font-extrabold text-white/95">{fmtRp(spot.price)} · {spot.district}</div>
                     </div>
-                    <div className="w-16 h-16 rounded-2xl bg-white/90 p-1 shrink-0 overflow-hidden shadow">
-                      {spot.image.startsWith("/") ? <img src={spot.image} alt={spot.title} draggable={false} className="w-full h-full object-cover rounded-xl" /> : <div className="w-full h-full flex items-center justify-center text-3xl">{CAT_UI[spot.category].icon}</div>}
+                    <div className="w-16 h-16 rounded-2xl bg-white/90 p-1 shrink-0 flex items-center justify-center overflow-hidden shadow">
+                      {spot.image.startsWith("/") ? <img src={spot.image} alt={spot.title} className="w-full h-full object-cover rounded-xl" /> : <Category3DIcon category={spot.category} />}
                     </div>
                   </div>
                 );
               })()}
 
-              {/* KOTAK PUTIH MELAYANG 2x3 KATEGORI PERSIS LAMPIRAN */}
               <div className="bg-white rounded-3xl p-4 shadow-[0_6px_20px_rgba(15,23,42,0.06)]">
                 <div className="grid grid-cols-3 gap-y-4 gap-x-2">
-                               <div className="bg-white rounded-3xl p-4 shadow-[0_6px_20px_rgba(15,23,42,0.06)]">
-                <div className="grid grid-cols-3 gap-y-4 gap-x-2">
-                  {ORDERED_CATS.map((catId) => {
-                    const c = CATEGORIES.find((x) => x.id === catId)!;
-                    const active = selectedCategory === catId;
-                    return (
-                      <button key={catId} onClick={() => setSelectedCategory(catId)} className={`flex flex-col items-center gap-1 py-1 rounded-2xl transition ${active ? "bg-blue-50/80 scale-105" : ""}`}>
-                        <Category3DIcon category={catId} />
-                        <span className={`text-xs font-semibold ${active ? "text-blue-600 font-extrabold" : "text-slate-800"}`}>{c.label}</span>
-                      </button>
-                    );
-                  })}
-                             <div className="bg-white rounded-3xl p-4 shadow-[0_6px_20px_rgba(15,23,42,0.06)]">
-                
-                  {ORDERED_CATS.map((catId) => {
-                    const c = CATEGORIES.find((x) => x.id === catId)!;
-                    const active = selectedCategory === catId;
-                    return (
-                      <button key={catId} onClick={() => setSelectedCategory(catId)} className={`flex flex-col items-center gap-1 py-1 rounded-2xl transition ${active ? "bg-blue-50/80 scale-105" : ""}`}>
-                        <Category3DIcon category={catId} />
-                        <span className={`text-xs font-semibold ${active ? "text-blue-600 font-extrabold" : "text-slate-800"}`}>{c.label}</span>
-                      </button>
-                    );
-                  })}
+                  {ORDERED_CATS.map((c) => (
+                    <button key={c.id} onClick={() => setSelectedCategory(c.id)} className={`flex flex-col items-center gap-1 py-1 rounded-2xl transition ${selectedCategory === c.id ? "bg-blue-50/80 scale-105" : ""}`}>
+                      <Category3DIcon category={c.id} />
+                      <span className={`text-xs font-semibold ${selectedCategory === c.id ? "text-blue-600 font-extrabold" : "text-slate-800"}`}>{c.label}</span>
+                    </button>
+                  ))}
                 </div>
               </div>
 
-              {/* GRID 2 KOLOM KARTU PRODUK PUTIH PERSIS LAMPIRAN */}
               <div className="grid grid-cols-2 gap-3">
-                               {filteredAds.map((ad) => (
+                {filteredAds.map((ad) => (
                   <div key={ad.id} onClick={() => { setSelectedAd(ad); setActiveImgIdx(0); }} className="bg-white rounded-2xl p-2.5 shadow-sm border border-slate-100 cursor-pointer space-y-2">
                     <div className="relative h-28 rounded-xl bg-slate-100 overflow-hidden flex items-center justify-center">
                       {ad.image.startsWith("/") ? <img src={ad.image} alt={ad.title} className="w-full h-full object-cover" /> : <Category3DIcon category={ad.category} />}
@@ -343,387 +206,121 @@ export default function BatamGoApp() {
                     </div>
                   </div>
                 ))}
-
-                      </div>                      
-                    </div>           
-                  );
-                        )}
-          {activeTab === "radar" && (
-            <div className="p-4 space-y-3.5">
-              <div className="bg-white p-4 rounded-2xl border border-slate-200 space-y-2.5">
-                <h2 className="font-extrabold text-sm text-slate-900">🧭 Batam Radar (Smart Wanted)</h2>
-                <p className="text-xs text-slate-500">Daftarkan barang yang Anda cari. Sistem otomatis mencocokkan dengan iklan aktif di Batam.</p>
-                <input type="text" value={radarKeyword} onChange={(e) => setRadarKeyword(e.target.value)} placeholder="Barang dicari (misal: Honda Vario 125 / Kulkas)" className="w-full border border-slate-300 rounded-xl p-2.5 text-xs" />
-                <div className="grid grid-cols-2 gap-2">
-                  <select value={radarDistrict} onChange={(e) => setRadarDistrict(e.target.value)} className="border border-slate-300 rounded-xl p-2 text-xs bg-white">
-                    {BATAM_DISTRICTS.map((d) => <option key={d} value={d}>{d}</option>)}
-                  </select>
-                  <input type="text" value={radarBudget} onChange={(e) => setRadarBudget(e.target.value)} placeholder="Budget Maks (Rp)" className="border border-slate-300 rounded-xl p-2 text-xs" />
-                </div>
-                <button onClick={() => { if (!radarKeyword.trim()) return; setRadars([{ id: Date.now().toString(), keyword: radarKeyword.trim(), category: "semua", district: radarDistrict, maxBudget: Number(radarBudget.replace(/\D/g, "") || "0") }, ...radars]); setRadarKeyword(""); setRadarBudget(""); }} className="w-full py-2.5 rounded-xl bg-[#0194F3] text-white font-bold text-xs">Aktifkan Radar Pencarian</button>
               </div>
-              {radars.map((r) => {
-                const matched = ads.filter((a) => a.title.toLowerCase().includes(r.keyword.toLowerCase()) && (!r.maxBudget || a.price <= r.maxBudget));
-                return (
-                  <div key={r.id} className="bg-white p-3.5 rounded-2xl border border-slate-200 space-y-2">
-                    <div className="flex justify-between items-start">
-                      <div>
-                        <div className="font-bold text-xs text-slate-900">{r.keyword}</div>
-                        <div className="text-[11px] text-slate-500">{r.district} {r.maxBudget ? `• Maks ${fmtRp(r.maxBudget)}` : ""}</div>
-                      </div>
-                      <span className="bg-emerald-50 text-emerald-700 text-[10px] font-extrabold px-2 py-0.5 rounded-full">{matched.length} Instant Match</span>
-                    </div>
-                    {matched.length > 0 && (
-                      <button onClick={() => { setSearchQuery(r.keyword); setActiveTab("home"); }} className="w-full py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">Lihat {matched.length} Barang Cocok</button>
-                    )}
-                  </div>
-                );
-              })}
             </div>
           )}
+          {activeTab === "radar" && (
+            <div className="p-4 space-y-3">
+              <div className="bg-white p-4 rounded-2xl border border-slate-200 space-y-2.5">
+                <h2 className="font-extrabold text-sm">🧭 Cabuci Radar (Smart Wanted)</h2>
+                <input type="text" value={radarKeyword} onChange={(e) => setRadarKeyword(e.target.value)} placeholder="Barang dicari (misal: Honda Vario / Kost)" className="w-full border rounded-xl p-2.5 text-xs" />
+                <div className="grid grid-cols-2 gap-2">
+                  <select value={radarDistrict} onChange={(e) => setRadarDistrict(e.target.value)} className="border rounded-xl p-2 text-xs bg-white">{BATAM_DISTRICTS.map((d) => <option key={d} value={d}>{d}</option>)}</select>
+                  <input type="text" value={radarBudget} onChange={(e) => setRadarBudget(e.target.value)} placeholder="Budget Maks (Rp)" className="border rounded-xl p-2 text-xs" />
+                </div>
+                <button onClick={() => { if (!radarKeyword.trim()) return; setRadars([{ id: Date.now().toString(), keyword: radarKeyword.trim(), category: "semua", district: radarDistrict, maxBudget: Number(radarBudget.replace(/\D/g, "") || "0") }, ...radars]); setRadarKeyword(""); setRadarBudget(""); }} className="w-full py-2.5 rounded-xl bg-blue-600 text-white font-bold text-xs">Aktifkan Radar</button>
+              </div>
+              {radars.map((r) => (
+                <div key={r.id} className="bg-white p-3.5 rounded-2xl border border-slate-200 flex justify-between items-center text-xs">
+                  <div><div className="font-bold">{r.keyword}</div><div className="text-[11px] text-slate-500">{r.district}</div></div>
+                  <button onClick={() => { setSearchQuery(r.keyword); setActiveTab("home"); }} className="px-3 py-1.5 rounded-xl bg-slate-900 text-white font-bold">Cari</button>
+                </div>
+              ))}
+            </div>
+          )}
+
           {activeTab === "sell" && (
             <div className="p-4">
               {verifyStatus !== "Verified" ? (
-                <div className="bg-white p-5 rounded-2xl shadow-sm space-y-3 border border-blue-100">
-                  <div className="flex justify-between items-center">
-                    <h2 className="font-extrabold text-sm text-slate-800">🛡️ Verifikasi Identitas Penjual</h2>
-                    <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">Status: {verifyStatus}</span>
-                  </div>
-                  <p className="text-xs text-slate-600 leading-relaxed">Sesuai kebijakan <b>CABUCI</b> & <b>UU PDP</b>, penjual wajib terverifikasi satu kali sebelum menayangkan iklan.</p>
+                <div className="bg-white p-4 rounded-2xl border space-y-3 text-xs">
+                  <h2 className="font-extrabold text-sm">🛡️ Verifikasi Penjual CABUCI</h2>
                   {verifyStatus === "Pending" ? (
-                    <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-2">
-                    <div className="font-bold">⏳ Pengajuan Sedang Ditinjau Tim Verifikasi CABUCI</div>
-                      <button type="button" onClick={() => setVerifyStatus("Verified")} className="w-full py-2 rounded-lg bg-emerald-600 text-white font-bold text-xs">✔️ Simulasi Approval Admin (Ubah ke Verified)</button>
-                    </div>
+                    <button type="button" onClick={() => setVerifyStatus("Verified")} className="w-full py-2.5 rounded-xl bg-emerald-600 text-white font-bold">✔️ Simulasi Approval Tim Verifikasi CABUCI</button>
                   ) : (
-                    <div className="space-y-2.5 text-xs">
+                    <div className="space-y-2.5">
                       <div className="flex gap-2">
-                        <input type="text" value={regContact} onChange={(e) => setRegContact(e.target.value)} placeholder="0812xxxxxxxx / email" className="flex-1 border border-slate-300 rounded-xl p-2.5" />
-                        <button type="button" onClick={async () => { const res = await fetch("/api/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "request_otp", contact: regContact }) }); const d = await res.json(); if (!res.ok) return alert(d.error); setOtpSent(true); alert(`Kode OTP terkirim! (Kode uji coba: ${d.demoOtp})`); }} className="px-3 rounded-xl bg-[#0194F3] text-white font-bold">Kirim OTP</button>
+                        <input type="text" value={regContact} onChange={(e) => setRegContact(e.target.value)} placeholder="0812xxxxxxxx" className="flex-1 border rounded-xl p-2.5" />
+                        <button type="button" onClick={() => { setOtpSent(true); alert("OTP uji coba: 884210"); }} className="px-3 rounded-xl bg-blue-600 text-white font-bold">Kirim OTP</button>
                       </div>
                       {otpSent && (
                         <>
-                          <input type="text" maxLength={6} value={otpInput} onChange={(e) => setOtpInput(e.target.value)} placeholder="Kode OTP (884210)" className="w-full border border-slate-300 rounded-xl p-2.5 font-bold tracking-widest" />
-                          <select value={kycDocType} onChange={(e) => setKycDocType(e.target.value)} className="w-full border border-slate-300 rounded-xl p-2.5 bg-white">
-                            <option>KTP Domisili Batam</option><option>SIM A / SIM C</option><option>NIB / Surat Usaha UMKM Batam</option>
-                          </select>
-                          <label className="flex items-start gap-2 p-2.5 rounded-xl bg-blue-50 text-[11px] text-blue-900">
-                            <input type="checkbox" checked={pdpConsent} onChange={(e) => setPdpConsent(e.target.checked)} className="mt-0.5" />
-                            <span>Saya menyetujui pemrosesan data terenkripsi sesuai <b>UU PDP</b> BATAM GO.</span>
-                          </label>
-                          <button type="button" onClick={async () => { if (otpInput !== "884210") return alert("Gunakan OTP 884210."); const res = await fetch("/api/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "submit_kyc", contact: regContact, docType: kycDocType, consent: pdpConsent }) }); const d = await res.json(); if (!res.ok) return alert(d.error); setVerifyStatus("Pending"); }} className="w-full py-3 rounded-xl bg-[#FF5722] text-white font-bold">Ajukan Verifikasi</button>
+                          <input type="text" value={otpInput} onChange={(e) => setOtpInput(e.target.value)} placeholder="Masukkan OTP (884210)" className="w-full border rounded-xl p-2.5" />
+                          <label className="flex items-center gap-2"><input type="checkbox" checked={pdpConsent} onChange={(e) => setPdpConsent(e.target.checked)} /><span>Setuju pemrosesan data sesuai UU PDP CABUCI</span></label>
+                          <button type="button" onClick={() => { if (otpInput === "884210" && pdpConsent) setVerifyStatus("Pending"); else alert("Isi OTP 884210 & centang persetujuan."); }} className="w-full py-2.5 rounded-xl bg-[#FF5722] text-white font-bold">Ajukan Verifikasi</button>
                         </>
                       )}
                     </div>
                   )}
                 </div>
               ) : (
-                <form onSubmit={publishAd} className="bg-white p-4 rounded-2xl border border-slate-200 space-y-3 text-xs">
+                <form onSubmit={publishAd} className="bg-white p-4 rounded-2xl border space-y-3 text-xs">
                   <div className="flex justify-between items-center">
-                    <h2 className="text-base font-extrabold text-slate-900">{editingAdId ? "✏️ Edit Iklan" : "📸 Pasang Iklan"}</h2>
-                    {editingAdId && <button type="button" onClick={() => setEditingAdId(null)} className="text-red-600 font-bold">Batal</button>}
+                    <h2 className="font-extrabold text-sm">📸 Pasang Iklan CABUCI</h2>
+                    <button type="button" disabled={aiGenerating} onClick={async () => { setAiGenerating(true); try { const r = await fetch("/api/snap-sell", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fileName: newTitle, hint: newTitle, existingListings: ads }) }); const d = await r.json(); if (r.ok && d.draft) { setNewCategory(d.draft.category); setNewTitle(d.draft.title); setNewDesc(d.draft.description); setAiPriceNote(d.priceEstimate?.message || ""); setAiConfirmed(false); } } finally { setAiGenerating(false); } }} className="px-2.5 py-1 rounded-lg bg-purple-600 text-white font-bold text-[11px]">✨ Snap & Sell AI</button>
                   </div>
-                  <div>
-                    <div className="flex justify-between mb-1"><span className="font-bold">Foto Aktual (Maks 4)</span><span className="text-[#0194F3] font-bold">{previews.length}/4</span></div>
-                                        {previews.length < 4 && <input type="file" accept="image/*" multiple onChange={handleFiles} className="w-full border border-slate-300 rounded-xl p-2" />}
-                  </div>
-                 <div className="p-3 rounded-xl bg-purple-50 border border-purple-200 space-y-2">
-                 <div className="flex justify-between items-center">
-                   <span className="font-bold text-purple-900">✨ SNAP & SELL — AI Listing Generator</span>
-                   <button type="button" disabled={aiGenerating} onClick={async () => { setAiGenerating(true); try { const res = await fetch("/api/snap-sell", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fileName: previews.length ? "foto-produk" : newTitle, hint: newTitle, existingListings: ads }) }); const data = await res.json(); if (res.ok && data.draft) { setNewCategory(data.draft.category); setNewTitle(data.draft.title); setNewDesc(data.draft.description); setAiPriceNote(data.priceEstimate?.message || ""); setAiConfirmed(false); } else { alert(data.error || "Mode manual aktif — silakan isi form secara manual."); } } catch { alert("AI tidak merespons — lanjutkan pengisian manual."); } finally { setAiGenerating(false); } }} className="px-2.5 py-1 rounded-lg bg-purple-600 text-white font-bold text-[11px]">
-                     {aiGenerating ? "Memproses..." : "✨ Isi Draf Otomatis"}
-                   </button>
-                 </div>
-                 {aiPriceNote && <div className="text-[11px] text-purple-800 bg-white p-2 rounded-lg border border-purple-100">{aiPriceNote}</div>}
-                 {!aiConfirmed && (
-                   <label className="flex items-start gap-2 text-[11px] text-purple-950 font-semibold">
-                     <input type="checkbox" checked={aiConfirmed} onChange={(e) => setAiConfirmed(e.target.checked)} className="mt-0.5" />
-                     <span>Saya telah memeriksa & mengonfirmasi seluruh draf AI di bawah ini sesuai kondisi fisik asli barang.</span>
-                   </label>
-                 )}
-               </div>
-                   <div className="grid grid-cols-2 gap-2">
-                    <select value={newCategory} onChange={(e) => setNewCategory(e.target.value as Exclude<Category, "semua">)} className="border border-slate-300 rounded-xl p-2.5 bg-white"><option value="properti">Properti</option><option value="otomotif">Otomotif</option><option value="elektronik">Elektronik</option><option value="perkakas">Perkakas</option><option value="lainnya">Lainnya</option></select>
-                    <select value={newCondition} onChange={(e) => setNewCondition(e.target.value as typeof newCondition)} className="border border-slate-300 rounded-xl p-2.5 bg-white"><option value="Bekas Mulus">Bekas Mulus</option><option value="Baru">Baru</option><option value="Bekas Normal">Bekas Normal</option></select>
-                  </div>
-                  {(newCategory === "otomotif" || newCategory === "elektronik") && (
-                    <select value={ftzStatus} onChange={(e) => setFtzStatus(e.target.value)} className="w-full border border-blue-200 rounded-xl p-2.5 bg-blue-50 font-semibold"><option value="Resmi Nasional / Non-FTZ">Resmi Nasional / Non-FTZ</option><option value="Khusus Kawasan FTZ Batam">Khusus Kawasan FTZ Batam</option></select>
-                  )}
-                  <input type="text" required maxLength={70} value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder="Judul Iklan (maks 70 karakter)" className="w-full border border-slate-300 rounded-xl p-2.5" />
+                  {aiPriceNote && <div className="p-2 rounded-lg bg-purple-50 text-purple-900 text-[11px]">{aiPriceNote}</div>}
+                  {!aiConfirmed && <label className="flex items-center gap-2 text-[11px] font-bold text-purple-900"><input type="checkbox" checked={aiConfirmed} onChange={(e) => setAiConfirmed(e.target.checked)} /><span>Saya konfirmasi draf AI sesuai kondisi asli barang.</span></label>}
+                  <input type="file" accept="image/*" multiple onChange={handleFiles} className="w-full border rounded-xl p-2" />
+                  <input type="text" required value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder="Judul Iklan" className="w-full border rounded-xl p-2.5" />
                   <div className="grid grid-cols-2 gap-2">
-                    <input type="text" required value={newPrice} onChange={(e) => setNewPrice(e.target.value)} placeholder="Harga (Rp)" className="border border-slate-300 rounded-xl p-2.5" />
-                    <input type="number" min={1} value={newQuantity} onChange={(e) => setNewQuantity(e.target.value)} placeholder="Stok" className="border border-slate-300 rounded-xl p-2.5" />
+                    <input type="text" required value={newPrice} onChange={(e) => setNewPrice(e.target.value)} placeholder="Harga (Rp)" className="border rounded-xl p-2.5" />
+                    <select value={newDistrict} onChange={(e) => setNewDistrict(e.target.value)} className="border rounded-xl p-2.5 bg-white">{BATAM_DISTRICTS.filter((d) => d !== "Semua Batam").map((d) => <option key={d} value={d}>{d}</option>)}</select>
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <select value={newDistrict} onChange={(e) => setNewDistrict(e.target.value)} className="border border-slate-300 rounded-xl p-2.5 bg-white">{BATAM_DISTRICTS.filter((d) => d !== "Semua Batam").map((d) => <option key={d} value={d}>{d}</option>)}</select>
-                    <select value={expiryDays} onChange={(e) => setExpiryDays(e.target.value)} className="border border-slate-300 rounded-xl p-2.5 bg-white"><option value="14">Tayang 14 Hari</option><option value="30">Tayang 30 Hari</option><option value="60">Tayang 60 Hari</option></select>
+                  <div className="flex gap-2">
+                    <button type="button" onClick={async () => { const r = await fetch(`/api/ownership?category=${newCategory}`); const d = await r.json(); setChallengeCode(d.challengeCode); setChallengeExpiresAt(d.expiresAt); alert(`Kode Live: ${d.challengeCode}`); }} className="px-3 py-2 rounded-xl bg-blue-600 text-white font-bold">Buat Kode Live</button>
+                    <input type="file" accept="image/*" onChange={(e) => { const f = e.target.files?.item(0); if (!f) return; const rd = new FileReader(); rd.onload = () => setLiveCapturePreview(String(rd.result || "")); rd.readAsDataURL(f); }} className="flex-1 text-[10px]" />
                   </div>
-                  <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 space-y-2">
-                    <div className="flex justify-between items-center">
-                      <span className="font-bold text-blue-900">📸 Live Object Verification</span>
-                      <button type="button" onClick={async () => { const r = await fetch(`/api/ownership?category=${newCategory}`); const d = await r.json(); setChallengeCode(d.challengeCode); setChallengeExpiresAt(d.expiresAt); alert(`Kode: ${d.challengeCode} (10 menit). Wajib: ${d.requiredDocument}`); }} className="px-2.5 py-1 rounded-lg bg-[#0194F3] text-white font-bold text-[11px]">Buat Kode</button>
-                    </div>
-                    {challengeCode && <div className="p-1.5 rounded bg-white text-center font-mono font-black text-[#FF5722]">KODE: {challengeCode}</div>}
-                    <div className="grid grid-cols-2 gap-2">
-                      <div><span className="block font-bold mb-1">Foto Live *</span><input type="file" accept="image/*" capture="environment" onChange={(e) => { const f = e.target.files?.item(0); if (!f) return; const rd = new FileReader(); rd.onload = () => setLiveCapturePreview(String(rd.result || "")); rd.readAsDataURL(f); }} className="w-full text-[10px]" /></div>
-                      <div><span className="block font-bold mb-1">Dokumen Privat</span><input type="file" accept="image/*,.pdf" onChange={(e) => { const f = e.target.files?.item(0); if (f) setPrivateDocFile(f.name); }} className="w-full text-[10px]" /></div>
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <input type="text" required value={ownershipProof} onChange={(e) => setOwnershipProof(e.target.value)} placeholder="Bukti Penguasaan (STNK/SHM/Nota) *" className="border border-slate-300 rounded-xl p-2.5" />
-                    <select value={customTag} onChange={(e) => setCustomTag(e.target.value)} className="border border-slate-300 rounded-xl p-2.5 bg-white"><option value="">Tag Otomatis</option><option value="MULUS 99%">MULUS 99%</option><option value="NEGO HALUS">NEGO HALUS</option><option value="SHM / LENGKAP">SHM / LENGKAP</option><option value="QUICK SALE / BU">QUICK SALE / BU</option></select>
-                  </div>
-                  <input type="text" value={serialNumber} onChange={(e) => setSerialNumber(e.target.value)} placeholder="Nomor Seri / Rangka / IMEI (Opsional - Object DNA)" className="w-full border border-slate-300 rounded-xl p-2.5" />
-                  {dnaHoldInfo && (
-                    <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-red-900 space-y-1.5">
-                      <div className="font-bold">⚠️ Object DNA Hold ({dnaHoldInfo.score}%) • {dnaHoldInfo.dnaFingerprint}</div>
-                      <div className="flex gap-1"><input type="text" value={appealText} onChange={(e) => setAppealText(e.target.value)} placeholder="Alasan banding unit berbeda..." className="flex-1 border rounded p-1.5 bg-white" /><button type="button" onClick={() => { alert("Banding terkirim ke Admin!"); setDnaHoldInfo(null); }} className="px-2.5 rounded bg-red-600 text-white font-bold">Banding</button></div>
-                    </div>
-                  )}
-                  <textarea rows={3} required maxLength={600} value={newDesc} onChange={(e) => setNewDesc(e.target.value)} placeholder="Deskripsi lengkap barang..." className="w-full border border-slate-300 rounded-xl p-2.5" />
-                  <label className="flex items-start gap-2 p-2.5 bg-amber-50 rounded-xl text-[11px] text-amber-900">
-                    <input type="checkbox" checked={agreedTerms} onChange={(e) => setAgreedTerms(e.target.checked)} className="mt-0.5" />
-                    <span>Barang halal/legal sesuai hukum RI & FTZ Batam, serta menyetujui <b>Syarat & Ketentuan BATAM GO</b>.</span>
-                  </label>
-                  <button type="button" onClick={() => setShowPreviewModal(true)} className="w-full py-2.5 rounded-xl border border-[#0194F3] text-[#0194F3] font-bold">👁️ Preview Iklan</button>
-                  <button type="submit" className="w-full py-3 rounded-xl bg-[#FF5722] text-white font-bold text-sm">Tayangkan Iklan</button>
+                  <input type="text" required value={ownershipProof} onChange={(e) => setOwnershipProof(e.target.value)} placeholder="Bukti Penguasaan (STNK/SHM/Nota) *" className="w-full border rounded-xl p-2.5" />
+                  <textarea rows={2} required value={newDesc} onChange={(e) => setNewDesc(e.target.value)} placeholder="Deskripsi lengkap..." className="w-full border rounded-xl p-2.5" />
+                  <label className="flex items-center gap-2"><input type="checkbox" checked={agreedTerms} onChange={(e) => setAgreedTerms(e.target.checked)} /><span>Setuju Syarat & Ketentuan CABUCI</span></label>
+                  <button type="submit" className="w-full py-3 rounded-xl bg-[#FF5722] text-white font-bold">Tayangkan Iklan</button>
                 </form>
               )}
             </div>
           )}
 
           {activeTab === "chat" && (
-            <div className="p-4 space-y-3">
-              <h2 className="font-extrabold text-sm text-slate-900">💬 Chat & Negosiasi ({Object.keys(chats).length})</h2>
-              {Object.keys(chats).length === 0 ? (
-                <div className="bg-white p-6 rounded-2xl border border-slate-200 text-center space-y-2">
-                  <div className="text-2xl">💬</div>
-                  <div className="font-bold text-xs text-slate-800">Belum Ada Percakapan</div>
-                  <p className="text-[11px] text-slate-500">Buka iklan di <b>Home</b> lalu tekan tombol <b>Chat In-App</b> untuk mulai negosiasi aman di dalam aplikasi.</p>
-                </div>
-              ) : (
-                Object.entries(chats).map(([id, msgs]) => {
-                  const ad = ads.find((a) => a.id === id);
-                  if (!ad) return null;
-                  return (
-                    <div key={id} onClick={() => setChatAd(ad)} className="bg-white p-3 rounded-2xl border border-slate-200 flex items-center gap-3 cursor-pointer">
-                      <img src={ad.image} alt={ad.title} className="w-12 h-12 rounded-xl object-cover" />
-                      <div className="flex-1 min-w-0">
-                        <div className="font-bold text-xs text-slate-900 truncate">{ad.title}</div>
-                        <div className="text-[11px] text-slate-500 truncate">{msgs.at(-1)?.text}</div>
-                      </div>
-                      <span className="text-[10px] font-bold text-[#0194F3]">{msgs.length} pesan</span>
-                    </div>
-                  );
-                })
-              )}
+            <div className="p-4 space-y-2.5">
+              <h2 className="font-extrabold text-sm">💬 Pesan & Negosiasi</h2>
+              {Object.entries(chats).map(([id, msgs]) => {
+                const ad = ads.find((a) => a.id === id);
+                if (!ad) return null;
+                return <div key={id} onClick={() => setChatAd(ad)} className="bg-white p-3 rounded-2xl border flex justify-between items-center text-xs cursor-pointer"><span className="font-bold truncate">{ad.title}</span><span className="text-blue-600 font-bold">{msgs.length} pesan</span></div>;
+              })}
             </div>
           )}
 
           {activeTab === "account" && (
-            <div className="p-4 space-y-3.5">
-              <div className="bg-white p-4 rounded-2xl border border-slate-200 flex items-center justify-between">
-                <div>
-                  <div className="font-extrabold text-sm text-slate-900">Akun Warga Batam</div>
-                  <div className="text-[11px] text-slate-500">Status KYC: <b>{verifyStatus}</b></div>
-                </div>
-                <button onClick={() => setShowLegal(true)} className="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">⚖️ Legal & S&K</button>
+            <div className="p-4 space-y-3 text-xs">
+              <div className="bg-white p-4 rounded-2xl border flex justify-between items-center">
+                <div><div className="font-extrabold text-sm">Profil Pengguna CABUCI</div><div className="text-slate-500">Status Verifikasi: <b>{verifyStatus}</b></div></div>
+                <button onClick={() => setShowLegal(true)} className="px-3 py-1.5 rounded-xl bg-slate-100 font-bold">⚖️ Pusat Bantuan</button>
               </div>
-              <h3 className="text-xs font-extrabold text-slate-800">Kelola Iklan Saya & Promosi</h3>
-              {ads.slice(0, 5).map((ad) => {
-                const avail = ad.availability || "Available";
-                const mod = ad.moderationStatus || "approved";
-                const updateAd = (patch: Partial<AdItem>) => {
-                  const next = ads.map((item) => (item.id === ad.id ? { ...item, ...patch } : item));
-                  setAds(next);
-                  try { localStorage.setItem("batamgo_ads_v3", JSON.stringify(next)); } catch {}
-                };
-                return (
-                  <div key={ad.id} className="bg-white p-3 rounded-2xl border border-slate-200 space-y-2 text-xs">
-                    <div className="flex gap-2.5">
-                      <img src={ad.image} alt={ad.title} className="w-14 h-14 rounded-xl object-cover" />
-                      <div className="flex-1 min-w-0">
-                        <div className="font-bold text-slate-900 truncate">{ad.title}</div>
-                        <div className="font-extrabold text-[#FF5722]">{fmtRp(ad.price)}</div>
-                        <div className="text-[10px] text-slate-500">Status: {mod} • {avail}</div>
-                      </div>
-                    </div>
-                    <div className="flex items-center justify-between pt-1.5 border-t border-slate-100">
-                      <span className="text-[11px] font-bold text-slate-600">Ketersediaan:</span>
-                      <select value={avail} onChange={(e) => updateAd({ availability: e.target.value as AdItem["availability"] })} className="border border-slate-300 rounded-lg px-2 py-1 text-[11px] bg-white">
-                        <option value="Available">Available</option><option value="Negotiation">Negotiation</option><option value="Reserved">Reserved</option><option value="Sold">Sold</option><option value="Expired">Expired</option>
-                      </select>
-                    </div>
-                    <div className="grid grid-cols-4 gap-1 text-[10px] font-bold">
-                      <button onClick={() => { setEditingAdId(ad.id); setNewTitle(ad.title); setNewPrice(String(ad.price)); setNewDesc(ad.description); setNewCategory(ad.category); setNewDistrict(ad.district); setOwnershipProof(ad.ownershipProof || "Terlampir"); setVerifyStatus("Verified"); setActiveTab("sell"); }} className="py-1.5 rounded bg-slate-100">✏️ Edit</button>
-                      <button onClick={() => updateAd({ moderationStatus: mod === "paused" ? "approved" : "paused" })} className="py-1.5 rounded bg-amber-50 text-amber-800">{mod === "paused" ? "▶️ Aktif" : "⏸️ Pause"}</button>
-                      <button onClick={() => updateAd({ moderationStatus: "approved", availability: "Available" })} className="py-1.5 rounded bg-blue-50 text-[#0194F3]">🔄 Renew</button>
-                      <button onClick={() => updateAd({ moderationStatus: mod === "deleted" ? "approved" : "deleted" })} className="py-1.5 rounded bg-red-50 text-red-600">{mod === "deleted" ? "♻️ Restore" : "🗑️ Hapus"}</button>
-                    </div>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <button onClick={() => setPromoModal({ ad, type: "Sundul Iklan", price: 35000 + Math.floor(100 + Math.random() * 899) })} className="py-2 rounded-xl border border-[#0194F3] text-[#0194F3] text-[10px] font-bold">⬆️ Sundul 7Hr (35rb)</button>
-                      <button onClick={() => setPromoModal({ ad, type: "Highlight Prioritas", price: 150000 + Math.floor(100 + Math.random() * 899) })} className="py-2 rounded-xl bg-[#FF5722] text-white text-[10px] font-bold">⚡ Highlight 30Hr (150rb)</button>
-                    </div>
-                  </div>
-                );
-              })}
             </div>
           )}
         </main>
-        <nav aria-label="Navigasi Utama" className="fixed bottom-0 w-full max-w-md bg-white border-t border-slate-200/80 grid grid-cols-5 items-center py-2 z-30 shadow-[0_-4px_12px_rgba(0,0,0,0.04)]">
-          <button onClick={() => { setOnlyFavorites(false); setActiveTab("home"); }} className={`flex flex-col items-center gap-0.5 text-[10px] font-bold ${activeTab === "home" && !onlyFavorites ? "text-blue-600" : "text-slate-500"}`}>
-            <span className="text-lg">🏠</span><span>Beranda</span>
-          </button>
-          <button onClick={() => { setOnlyFavorites(true); setActiveTab("home"); }} className={`flex flex-col items-center gap-0.5 text-[10px] font-bold ${activeTab === "home" && onlyFavorites ? "text-rose-500" : "text-slate-500"}`}>
-            <span className="text-lg">🤍</span><span>Favorit</span>
-          </button>
-          <div className="flex justify-center">
-            <button onClick={() => setActiveTab("sell")} aria-label="Pasang Iklan" className="w-13 h-13 -mt-7 rounded-full bg-gradient-to-tr from-[#2DD4BF] via-[#3B82F6] to-[#8B5CF6] text-white text-2xl font-light flex items-center justify-center shadow-lg ring-4 ring-white active:scale-95 transition">
-              +
-            </button>
-          </div>
-          <button onClick={() => setActiveTab("chat")} className={`flex flex-col items-center gap-0.5 text-[10px] font-bold ${activeTab === "chat" ? "text-blue-600" : "text-slate-500"}`}>
-            <span className="text-lg">💬</span><span>Pesan</span>
-          </button>
-          <button onClick={() => setActiveTab("account")} className={`flex flex-col items-center gap-0.5 text-[10px] font-bold ${activeTab === "account" ? "text-blue-600" : "text-slate-500"}`}>
-            <span className="text-lg">👤</span><span>Profil</span>
-          </button>
-        </nav>
-        
-        {selectedAd && (
-          <div className="fixed inset-0 bg-black/60 z-50 flex items-end justify-center">
-            <div className="bg-white w-full max-w-md rounded-t-3xl max-h-[90vh] overflow-y-auto p-4 space-y-3">
-              <div className="flex justify-between items-center">
-                <span className="text-xs font-extrabold text-slate-500">{selectedAd.district} • {selectedAd.distanceKm} km</span>
-                <button onClick={() => setSelectedAd(null)} className="w-8 h-8 rounded-full bg-slate-100 font-bold text-slate-700">✕</button>
-              </div>
-              <img src={(selectedAd.images || [selectedAd.image])[activeImgIdx] || selectedAd.image} alt={selectedAd.title} className="w-full h-56 object-cover rounded-2xl" />
-              <div>
-                <div className="font-black text-xl text-[#FF5722]">{fmtRp(selectedAd.price)}{selectedAd.priceUnit || ""}</div>
-                <h2 className="font-extrabold text-base text-slate-900 mt-0.5">{selectedAd.title}</h2>
-              </div>
-              <div className="flex flex-wrap gap-1.5 text-[10px] font-bold">
-                <span className="px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700">✔️ Verified Identity</span>
-                {selectedAd.objectChecked && <span className="px-2 py-1 rounded-lg bg-blue-50 text-[#0194F3]">📸 Object Checked</span>}
-                {selectedAd.ownershipDocsReviewed && <span className="px-2 py-1 rounded-lg bg-amber-50 text-amber-800">📄 Docs Reviewed</span>}
-              </div>
-              <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-line">{selectedAd.description}</p>
-              <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[10px] text-slate-500">
-                🛡️ Verifikasi membuktikan keberadaan objek & tinjauan dokumen awal, bukan pengesahan hak milik legal mutlak. Selalu COD di tempat ramai Batam.
-              </div>
-              <div className="grid grid-cols-2 gap-2 pt-1">
-                <button onClick={() => { setChatAd(selectedAd); setSelectedAd(null); }} className="py-3 rounded-xl bg-[#0194F3] text-white font-bold text-xs">💬 Chat In-App</button>
-                {blockedWaList.includes(selectedAd.whatsapp) ? (
-                  <button disabled className="py-3 rounded-xl bg-slate-200 text-slate-500 font-bold text-xs">🚫 Kontak Diblokir</button>
-                ) : (
-                  <a href={`https://wa.me{selectedAd.whatsapp}?text=${encodeURIComponent(`Halo, saya tertarik iklan "${selectedAd.title}" di BATAM GO.`)}`} target="_blank" rel="noreferrer" className="py-3 rounded-xl bg-[#25D366] text-white font-bold text-xs text-center">📱 WhatsApp</a>
-                )}
-              </div>
-              <button onClick={() => setReportModal(selectedAd)} className="w-full py-2 text-[11px] font-bold text-red-600">🚩 Laporkan Iklan Ini</button>
-            </div>
-          </div>
-        )}
-        {chatAd && (
-          <div className="fixed inset-0 bg-black/60 z-50 flex items-end justify-center">
-            <div className="bg-white w-full max-w-md rounded-t-3xl p-4 space-y-2.5 max-h-[90vh] overflow-y-auto">
-              <div className="flex justify-between items-center border-b pb-2">
-                <div className="min-w-0 pr-2">
-                  <div className="font-bold text-xs truncate">💬 {chatAd.title}</div>
-                  <div className="text-[10px] text-slate-500">⭐ {sellerReputation.score} • Respons {sellerReputation.responseRate} • Akun {sellerReputation.accountAge} ({sellerReputation.verifiedReviews} ulasan sah)</div>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <button onClick={() => { setBlockedWaList([...blockedWaList, chatAd.whatsapp]); alert("Kontak penjual diblokir."); setChatAd(null); }} className="px-2 py-1 rounded bg-slate-100 text-[10px] font-bold text-slate-700">🚫 Blokir</button>
-                  <button onClick={() => { setReportModal(chatAd); setChatAd(null); }} className="px-2 py-1 rounded bg-red-50 text-[10px] font-bold text-red-600">🚩 Lapor</button>
-                  <button onClick={() => setChatAd(null)} className="font-bold text-slate-500 pl-1">✕</button>
-                </div>
-              </div>
-              <div className="p-2 rounded-xl bg-amber-50 border border-amber-200 text-[10px] text-amber-900">
-                🛡️ <b>Peringatan Keamanan CABUCI:</b> Jangan pernah transfer uang muka (DP) sebelum cek fisik barang & surat asli saat COD di Batam.
-              </div>
-              <div className="h-44 overflow-y-auto space-y-2 bg-slate-50 p-3 rounded-xl">
-                {(chats[chatAd.id] || []).map((m, i) => (
-                  <div key={i} className="bg-[#0194F3] text-white text-xs p-2.5 rounded-2xl ml-auto max-w-[85%] space-y-1">
-                    {m.image && <img src={m.image} alt="Lampiran inspeksi" className="w-full h-28 object-cover rounded-lg" />}
-                    <div>{m.text}</div>
-                    {m.offer && m.offer.status === "pending" && (
-                      <div className="flex gap-1 pt-1">
-                        <button onClick={() => handleOfferAction("accept", m.offer?.amount)} className="px-2 py-0.5 rounded bg-emerald-500 text-white text-[10px] font-bold">Accept</button>
-                        <button onClick={() => handleOfferAction("counter", Math.round((m.offer?.amount || 0) * 1.05))} className="px-2 py-0.5 rounded bg-amber-400 text-slate-900 text-[10px] font-bold">Counter</button>
-                        <button onClick={() => handleOfferAction("reject", m.offer?.amount)} className="px-2 py-0.5 rounded bg-red-500 text-white text-[10px] font-bold">Reject</button>
-                      </div>
-                    )}
-                    {m.offer && m.offer.status === "accepted" && (
-                      <button onClick={() => handleOfferAction("reserve", m.offer?.amount)} className="mt-1 w-full py-1 rounded bg-slate-900 text-white text-[10px] font-bold">🔒 Reserve Barang (Tanpa Transfer)</button>
-                    )}
-                    <div className="text-[9px] text-blue-100 text-right">{m.time}</div>
-                  </div>
-                ))}
-              </div>
-              <div className="flex gap-1.5 items-center bg-slate-50 p-2 rounded-xl border border-slate-200">
-                <input type="text" value={offerInput} onChange={(e) => setOfferInput(e.target.value)} placeholder={`Tawar harga (Asli: ${fmtRp(chatAd.price)})`} className="flex-1 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs" />
-                <button onClick={() => handleOfferAction("offer")} className="px-3 py-1.5 rounded-lg bg-[#FF5722] text-white font-bold text-xs">Make Offer</button>
-              </div>
-              <div className="flex gap-1.5 overflow-x-auto text-[10px]">
-                {["Barang masih tersedia?", "Bisa nego tipis?", "Bisa COD hari ini?"].map((q) => (
-                  <button key={q} onClick={() => sendMsg(q)} className="px-2.5 py-1 rounded-full bg-slate-100 font-bold whitespace-nowrap">{q}</button>
-                ))}
-              </div>
-              <div className="flex gap-1.5 items-center">
-                <label className="px-2.5 py-2 rounded-xl bg-slate-100 text-xs font-bold cursor-pointer" title="Lampirkan Foto Aman">
-                  📷
-                  <input type="file" accept="image/*" onChange={(e) => { const f = e.target.files?.item(0); if (!f || !chatAd) return; const rd = new FileReader(); rd.onload = () => { const time = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }); const updated = { ...chats, [chatAd.id]: [...(chats[chatAd.id] || []), { sender: "buyer" as const, text: "📷 Lampiran foto inspeksi", image: String(rd.result || ""), time }] }; setChats(updated); }; rd.readAsDataURL(f); }} className="hidden" />
-                </label>
-                <input type="text" value={chatInput} onChange={(e) => setChatInput(e.target.value)} placeholder="Tulis pesan..." className="flex-1 border border-slate-300 rounded-xl px-3 py-2 text-xs" />
-                <button onClick={() => sendMsg()} className="px-4 py-2 rounded-xl bg-[#0194F3] text-white font-bold text-xs">Kirim</button>
-              </div>
-            </div>
-          </div>
-        )}
-      
-        {showPreviewModal && (
-          <div className="fixed inset-0 bg-black/50 z-50 flex items-end justify-center">
-            <div className="bg-white w-full max-w-md rounded-t-2xl p-5 space-y-3">
-              <div className="flex justify-between items-center"><h3 className="font-bold text-sm">👁️ Preview Iklan</h3><button onClick={() => setShowPreviewModal(false)} className="font-bold">✕</button></div>
-              <img src={previews.at(0) || "/kost.jpg"} alt="Preview" className="w-full h-44 object-cover rounded-xl" />
-              <div className="font-bold text-sm">{newTitle || "Judul Iklan Anda"}</div>
-              <div className="font-black text-base text-[#FF5722]">{fmtRp(Number(newPrice.replace(/\D/g, "") || "0"))}</div>
-              <button onClick={() => setShowPreviewModal(false)} className="w-full py-2.5 rounded-xl bg-slate-900 text-white font-bold text-xs">Tutup Preview</button>
-            </div>
-          </div>
-        )}
 
-        {promoModal && (
-          <div className="fixed inset-0 bg-black/60 z-50 flex items-end justify-center">
-            <div className="bg-white w-full max-w-md rounded-t-3xl p-5 space-y-3 text-center">
-              <div className="flex justify-between items-center"><h3 className="font-extrabold text-sm">{promoModal.type}</h3><button onClick={() => setPromoModal(null)} className="font-bold">✕</button></div>
-              <img src="/qris.png" alt="QRIS Toko Bang Pardede" className="w-48 mx-auto rounded-xl border p-1" />
-              <div className="font-black text-lg text-[#FF5722]">{fmtRp(promoModal.price)}</div>
-              <button onClick={() => { const isHl = promoModal.type === "Highlight Prioritas"; const target = ads.find((a) => a.id === promoModal.ad.id); const others = ads.filter((a) => a.id !== promoModal.ad.id); const updated = target ? [{ ...target, isPriority: isHl, distanceKm: isHl ? target.distanceKm : 0.1 }, ...others] : ads; setAds(updated); try { localStorage.setItem("batamgo_ads_v3", JSON.stringify(updated)); } catch {} setPromoModal(null); alert(`✅ Pembayaran ${fmtRp(promoModal.price)} diterima!`); }} className="w-full py-3 rounded-xl bg-[#25D366] text-white font-bold text-xs">✔️ Saya Sudah Transfer</button>
-            </div>
-          </div>
-        )}
-
+        <nav aria-label="Navigasi Utama" className="fixed bottom-0 w-full max-w-md bg-white border-t border-slate-200 grid grid-cols-5 items-center py-2 z-30 shadow-sm">
+          <button onClick={() => { setOnlyFavorites(false); setActiveTab("home"); }} className={`flex flex-col items-center gap-0.5 text-[10px] font-bold ${activeTab === "home" && !onlyFavorites ? "text-blue-600" : "text-slate-500"}`}><span className="text-lg">🏠</span><span>Beranda</span></button>
+          <button onClick={() => { setOnlyFavorites(true); setActiveTab("home"); }} className={`flex flex-col items-center gap-0.5 text-[10px] font-bold ${activeTab === "home" && onlyFavorites ? "text-rose-500" : "text-slate-500"}`}><span className="text-lg">🤍</span><span>Favorit</span></button>
         {reportModal && (
           <div className="fixed inset-0 bg-black/60 z-50 flex items-end justify-center">
-            <div className="bg-white w-full max-w-md rounded-t-3xl p-5 space-y-3">
-              <div className="flex justify-between items-center"><h3 className="font-extrabold text-sm">🚩 Laporkan Iklan</h3><button onClick={() => setReportModal(null)} className="font-bold">✕</button></div>
-              <select value={reportReason} onChange={(e) => setReportReason(e.target.value)} className="w-full border rounded-xl p-2.5 text-xs bg-white"><option>Indikasi Penipuan / Iklan Fiktif</option><option>Barang Ilegal / Melanggar Aturan FTZ</option><option>Duplikasi Objek Lintas Akun</option></select>
-               <button onClick={() => { alert("Laporan Anda telah diterima oleh Tim Keamanan & Moderasi CABUCI."); setReportModal(null); }} className="w-full py-2.5 rounded-xl bg-red-600 text-white font-bold text-xs">Kirim Laporan</button>
+            <div className="bg-white w-full max-w-md rounded-t-3xl p-4 space-y-3 text-xs">
+              <div className="flex justify-between items-center"><h3 className="font-extrabold">🚩 Laporkan Iklan</h3><button onClick={() => setReportModal(null)}>✕</button></div>
+              <button onClick={() => { alert("Laporan diterima Tim Keamanan CABUCI."); setReportModal(null); }} className="w-full py-2.5 rounded-xl bg-red-600 text-white font-bold">Kirim Laporan</button>
             </div>
           </div>
         )}
-     {showLegal && (
-       <div className="fixed inset-0 bg-black/60 z-50 flex items-end justify-center">
-         <div className="bg-white w-full max-w-md rounded-t-3xl p-5 space-y-3 text-xs">
-           <div className="flex justify-between items-center"><h3 className="font-extrabold text-sm">⚖️ Ketentuan Layanan & Pusat Bantuan</h3><button onClick={() => setShowLegal(false)} className="font-bold">✕</button></div>
-           <p className="text-slate-600 leading-relaxed"><b>CABUCI</b> adalah platform direktori iklan baris digital hyperlocal wilayah Kota Batam (non-transaksional, tanpa layanan checkout, rekening bersama, maupun pengiriman). Seluruh transaksi dilakukan langsung secara sadar antar pengguna sesuai hukum RI & ketentuan FTZ Batam.</p>
-           <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600">
-             <b>Pusat Bantuan Resmi:</b> Gunakan tombol <i>Laporkan Iklan</i> pada halaman produk untuk penanganan moderasi 24/7 oleh Tim Keamanan CABUCI.
-           </div>
-           <button onClick={() => setShowLegal(false)} className="w-full py-2.5 rounded-xl bg-slate-900 text-white font-bold">Mengerti</button>
-         </div>
-       </div>
-     )}
+
+        {showLegal && (
+          <div className="fixed inset-0 bg-black/60 z-50 flex items-end justify-center">
+            <div className="bg-white w-full max-w-md rounded-t-3xl p-4 space-y-3 text-xs">
+              <div className="flex justify-between items-center"><h3 className="font-extrabold">⚖️ Ketentuan Layanan &amp; Pusat Bantuan</h3><button onClick={() => setShowLegal(false)}>✕</button></div>
+              <p className="text-slate-600"><b>CABUCI</b> adalah direktori iklan baris hyperlocal wilayah Kota Batam (non-transaksional, tanpa checkout/escrow/kurir). Gunakan fitur <i>Laporkan Iklan</i> untuk bantuan moderasi 24/7.</p>
+              <button onClick={() => setShowLegal(false)} className="w-full py-2.5 rounded-xl bg-slate-900 text-white font-bold">Mengerti</button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
