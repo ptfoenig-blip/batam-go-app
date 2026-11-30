@@ -347,8 +347,7 @@ export default function BatamGoApp() {
                       </div>                      
                     </div>           
                   );
-              </div>
-          )}
+                        )}
           {activeTab === "radar" && (
             <div className="p-4 space-y-3.5">
               <div className="bg-white p-4 rounded-2xl border border-slate-200 space-y-2.5">
