@@ -299,80 +299,10 @@ export default function CabuciApp() {
             </div>
           )}
         </main>
+              <nav aria-label="Navigasi Utama" className="fixed bottom-0 w-full max-w-md bg-white border-t border-slate-200 grid grid-cols-5 items-center py-2 z-30 shadow-sm">
+          <button onClick={() => { setOnlyFavorites(false); setActiveTab("home"); }} className={`flex flex-col items-center gap-0.5 text-[10px] font-bold ${activeTab === "home" && !onlyFavorites ? "text-blue-600" : "text-slate-500"}`}><span className="text-lg">🏠</span><span>Beranda</span></button>
+          <button onClick={() => { setOnlyFavorites(true); setActiveTab("home"); }} className={`flex flex-col items-center gap-0.5 text-[10px] font-bold ${activeTab === "home" && onlyFavorites ? "text-rose-500" : "text-slate-500"}`}><span className="text-lg">🤍</span><span>Favorit</span></button>
+          <div className="flex justify-center"><button onClick={() => setActiveTab("sell")} className="w-12 h-12 -mt-7 rounded-full bg-gradient-to-tr from-[#2DD4BF] via-[#3B82F6] to-[#8B5CF6] text-white text-2xl flex items-center justify-center shadow-lg ring-4 ring-white">+</button></div>
+          <button onClick={() => setActiveTab("chat")} className={`flex flex-col items-center gap-0.5 text-[10px] font-bold ${activeTab === "chat" ? "text-blue-600" : "text-slate-500"}`}><span className="text-lg">💬</span><span>Pesan</span></button>
+          <button onClick={() => setActiveTab("account")} className={`flex flex-col items-center gap-0.5 text-[10px] font-bold ${activeTab === "account" ? "text-blue-600" : "text-slate-500"}`}><span className="text-lg">👤</span><span>Profil</span></button>
         </nav>
-
-        {selectedAd && (
-          <div className="fixed inset-0 bg-black/60 z-50 flex items-end justify-center">
-            <div className="bg-white w-full max-w-md rounded-t-3xl p-4 space-y-3 max-h-[90vh] overflow-y-auto">
-              <div className="flex justify-between items-center">
-                <span className="text-xs font-bold text-slate-500">{selectedAd.district} · {selectedAd.distanceKm} km</span>
-                <button onClick={() => setSelectedAd(null)} className="w-8 h-8 rounded-full bg-slate-100 font-bold">✕</button>
-              </div>
-              <div className="h-44 rounded-2xl bg-slate-100 flex items-center justify-center overflow-hidden">
-                {selectedAd.image.startsWith("/") ? <img src={selectedAd.image} alt={selectedAd.title} className="w-full h-full object-cover" /> : <Category3DIcon category={selectedAd.category} />}
-              </div>
-              <div className="font-black text-xl text-[#FF5722]">{fmtRp(selectedAd.price)}</div>
-              <h2 className="font-extrabold text-base">{selectedAd.title}</h2>
-              <p className="text-xs text-slate-600">{selectedAd.description}</p>
-              <div className="grid grid-cols-2 gap-2">
-                <button onClick={() => { setChatAd(selectedAd); setSelectedAd(null); }} className="py-3 rounded-xl bg-blue-600 text-white font-bold text-xs">💬 Chat &amp; Tawar</button>
-                <a href={`https://wa.me{selectedAd.whatsapp}`} target="_blank" rel="noreferrer" className="py-3 rounded-xl bg-[#25D366] text-white font-bold text-xs text-center">📱 WhatsApp</a>
-              </div>
-              <button onClick={() => { setReportModal(selectedAd); setSelectedAd(null); }} className="w-full py-1.5 text-[11px] font-bold text-red-600">🚩 Laporkan Iklan</button>
-            </div>
-          </div>
-        )}
-
-        {chatAd && (
-          <div className="fixed inset-0 bg-black/60 z-50 flex items-end justify-center">
-            <div className="bg-white w-full max-w-md rounded-t-3xl p-4 space-y-2.5">
-              <div className="flex justify-between items-center border-b pb-2">
-                <span className="font-bold text-xs truncate">💬 {chatAd.title}</span>
-                <button onClick={() => setChatAd(null)} className="font-bold">✕</button>
-              </div>
-              <div className="h-36 overflow-y-auto space-y-2 bg-slate-50 p-3 rounded-xl">
-                {(chats[chatAd.id] || []).map((m, i) => (
-                  <div key={i} className="bg-blue-600 text-white text-xs p-2 rounded-xl ml-auto max-w-[80%]">{m.text}</div>
-                ))}
-              </div>
-              <div className="flex gap-1.5">
-                <input type="text" value={offerInput} onChange={(e) => setOfferInput(e.target.value)} placeholder="Nominal tawar (Rp)" className="flex-1 border rounded-xl px-3 py-1.5 text-xs" />
-                <button onClick={() => { const p = Number(offerInput.replace(/\D/g, "") || "0"); if (p >= 1000) { sendMsg(`💰 Penawaran: ${fmtRp(p)}`); setOfferInput(""); } }} className="px-3 py-1.5 rounded-xl bg-[#FF5722] text-white font-bold text-xs">Make Offer</button>
-              </div>
-              <div className="flex gap-1.5">
-                <input type="text" value={chatInput} onChange={(e) => setChatInput(e.target.value)} placeholder="Tulis pesan..." className="flex-1 border rounded-xl px-3 py-2 text-xs" />
-                <button onClick={() => sendMsg()} className="px-4 py-2 rounded-xl bg-blue-600 text-white font-bold text-xs">Kirim</button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {reportModal && (
-          <div className="fixed inset-0 bg-black/60 z-50 flex items-end justify-center">
-            <div className="bg-white w-full max-w-md rounded-t-3xl p-4 space-y-3 text-xs">
-              <div className="flex justify-between items-center">
-                <h3 className="font-extrabold">🚩 Laporkan Iklan</h3>
-                <button onClick={() => setReportModal(null)}>✕</button>
-              </div>
-              <button onClick={() => { alert("Laporan diterima Tim Keamanan CABUCI."); setReportModal(null); }} className="w-full py-2.5 rounded-xl bg-red-600 text-white font-bold">Kirim Laporan</button>
-            </div>
-          </div>
-        )}
-
-        {showLegal && (
-          <div className="fixed inset-0 bg-black/60 z-50 flex items-end justify-center">
-            <div className="bg-white w-full max-w-md rounded-t-3xl p-4 space-y-3 text-xs">
-              <div className="flex justify-between items-center">
-                <h3 className="font-extrabold">⚖️ Pusat Bantuan CABUCI</h3>
-                <button onClick={() => setShowLegal(false)}>✕</button>
-              </div>
-              <p className="text-slate-600">CABUCI adalah direktori iklan baris Kota Batam (non-transaksional).</p>
-              <button onClick={() => setShowLegal(false)} className="w-full py-2.5 rounded-xl bg-slate-900 text-white font-bold">Mengerti</button>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-       
