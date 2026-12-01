@@ -588,74 +588,71 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
 }
 
 const CABUCI_CSS = `
-.cabuci-shell { background:#edf0f6; color:#131313; }
-.cabuci-app { width:100%; max-width:448px; background:#e9edf5; padding-bottom:calc(90px + env(safe-area-inset-bottom, 0px)); box-shadow:0 4px 26px #33415518; }
+.cabuci-shell { background:#edf0f6; color:#101114; }
+.cabuci-app { width:100%; max-width:448px; background:#e9edf5; padding-bottom:calc(78px + env(safe-area-inset-bottom, 0px)); box-shadow:0 4px 26px #33415518; font-family:Arial, Helvetica, sans-serif; }
 .cabuci-app *, .cabuci-app *::before, .cabuci-app *::after { box-sizing:border-box; }
-.cabuci-header { display:flex; flex-direction:column; align-items:stretch; gap:12px; padding:16px 20px 20px; border-radius:0 0 40px 40px; background:linear-gradient(110deg,#30dec2 0%,#0ba9ec 47%,#9372f0 100%); }
-.cabuci-brand-row { display:flex; align-items:center; justify-content:space-between; gap:13px; min-height:48px; }
-.cabuci-brand-logo { display:block; width:32%; max-width:132px; height:auto; aspect-ratio:1323/575; object-fit:contain; filter:drop-shadow(0 3px 3px #17314b40); flex-shrink:0; }
-.cabuci-location { display:flex; align-items:center; justify-content:flex-end; gap:6px; min-width:0; flex:1; color:#fff; padding-left:12px; border-left:1px solid #ffffffb3; }
-.cabuci-location svg { flex-shrink:0; width:17px; height:20px; }
-.cabuci-location select { color:#fff; background:transparent; border:0; outline:none; font-size:14px; font-weight:600; width:100%; min-width:0; text-overflow:ellipsis; cursor:pointer; }
-.cabuci-location option { color:#172033; background:#fff; }
-.cabuci-search-row { display:flex; align-items:center; gap:15px; }
-.cabuci-profile-brand { display:flex; align-items:center; justify-content:center; padding:12px; border-radius:16px; background:linear-gradient(110deg,#30dec2 0%,#0ba9ec 47%,#9372f0 100%); }
-.cabuci-profile-logo { display:block; width:180px; max-width:100%; height:auto; aspect-ratio:1323/575; object-fit:contain; }
-.cabuci-search { display:flex; flex:1; min-width:0; align-items:center; height:41px; border-radius:999px; background:#fff; padding:0 13px 0 16px; box-shadow:0 4px 9px #1b536a24; }
-.cabuci-search input { width:100%; min-width:0; flex:1; border:0; outline:0; background:transparent; font-size:16px; font-weight:400; color:#222; }
-.cabuci-search input::placeholder { color:#999; opacity:1; }
+.cabuci-header { display:flex; flex-direction:column; align-items:stretch; gap:5px; padding:8px 4.3% 13px; border-radius:0 0 38px 38px; background:linear-gradient(108deg,#05e5c3 0%,#009de9 51%,#8c50f6 100%); }
+.cabuci-brand-row { display:flex; align-items:center; justify-content:flex-start; min-height:0; }
+.cabuci-brand-logo { display:block; width:32%; max-width:124px; height:auto; object-fit:contain; flex-shrink:0; }
+.cabuci-search-row { display:flex; align-items:center; gap:clamp(10px,3vw,17px); }
+.cabuci-profile-brand { display:flex; align-items:center; justify-content:center; padding:12px; border-radius:16px; background:linear-gradient(108deg,#05e5c3,#009de9,#8c50f6); }
+.cabuci-profile-logo { display:block; width:180px; max-width:100%; height:auto; object-fit:contain; }
+.cabuci-search { display:flex; flex:1; min-width:0; align-items:center; height:35px; border-radius:999px; background:#fff; padding:0 13px 0 16px; box-shadow:0 4px 9px #1b536a24; }
+.cabuci-search input { width:100%; min-width:0; flex:1; border:0; outline:0; background:transparent; font-size:14px; font-weight:400; color:#222; }
+.cabuci-search input::placeholder { color:#85878b; opacity:1; }
 .cabuci-search input::-webkit-search-cancel-button { display:none; }
 .cabuci-search button, .cabuci-header-action { display:grid; place-items:center; flex-shrink:0; border:0; background:transparent; padding:0; }
-.cabuci-search button { color:#999; width:23px; height:28px; }
-.cabuci-header-action { color:white; width:26px; height:33px; }
-.cabuci-header-action svg { width:26px; height:26px; }
-.cabuci-main { display:flex; flex-direction:column; gap:16px; padding:16px 29px 15px; }
-.cabuci-promo { display:block; position:relative; overflow:hidden; width:100%; border:0; border-radius:16px; background:#27cfc5; padding:0; }
-.cabuci-promo-art { display:block; width:100%; height:auto; aspect-ratio:666/150; object-fit:cover; }
-.cabuci-promo-note { position:absolute; right:5px; bottom:4px; color:#fff; background:#111827b3; font-size:8px; line-height:1.2; padding:2px 4px; border-radius:4px; }
-.cabuci-categories { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px 8px; padding:9px 7px 10px; background:#fff; border-radius:17px; box-shadow:0 7px 17px #33415524; }
-.cabuci-category { display:flex; flex-direction:column; align-items:center; justify-content:center; min-width:0; padding:2px 0 3px; gap:2px; color:#111; background:white; border:1px solid transparent; border-radius:12px; font-size:14px; line-height:1.15; font-weight:500; }
+.cabuci-search button { color:#85878b; width:23px; height:28px; }
+.cabuci-header-action { color:white; width:30px; height:36px; }
+.cabuci-header-action svg { width:28px; height:28px; }
+.cabuci-main { display:flex; flex-direction:column; gap:12px; padding:8px 3% 14px; }
+.cabuci-promo { display:block; position:relative; overflow:hidden; width:100%; border:0; border-radius:15px; background:#27cfc5; padding:0; }
+.cabuci-promo-art { display:block; width:100%; height:auto; aspect-ratio:666/150; object-fit:contain; }
+.cabuci-promo-note { position:absolute; right:5px; bottom:3px; color:#fff; background:#111827c9; font-size:8px; line-height:1.2; padding:2px 4px; border-radius:4px; }
+.cabuci-categories { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px 8px; padding:8px 7px 9px; background:#fff; border-radius:15px; box-shadow:0 6px 13px #33415525; }
+.cabuci-category { display:flex; flex-direction:column; align-items:center; justify-content:center; min-width:0; padding:2px 0 4px; gap:3px; color:#111; background:white; border:1px solid transparent; border-radius:12px; font-size:14px; line-height:1.15; font-weight:500; }
 .cabuci-category-active { border-color:#42c4e7; background:#effaff; }
-.cabuci-category-art { width:62px; height:48px; object-fit:contain; mix-blend-mode:multiply; }
-.cabuci-listings { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:15px; align-items:start; }
-.cabuci-listing { min-width:0; position:relative; overflow:hidden; padding:7px; border-radius:17px; background:#fff; box-shadow:0 6px 13px #33415520; }
+.cabuci-category-art { display:block; width:74px; height:49px; object-fit:contain; mix-blend-mode:multiply; }
+.cabuci-listings { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:11px; align-items:start; }
+.cabuci-listing { min-width:0; position:relative; overflow:hidden; padding:5px; border-radius:14px; background:#fff; box-shadow:0 5px 10px #33415522; }
 .cabuci-listing-open { display:block; text-align:left; width:100%; border:0; padding:0; color:inherit; background:none; }
-.cabuci-listing-photo { display:block; width:100%; height:auto; aspect-ratio:296/180; border-radius:11px; background:#e9edf5; object-fit:cover; }
-.cabuci-listing-copy { padding:6px 6px 2px; min-width:0; }
-.cabuci-listing-copy h3 { font-size:14px; line-height:1.25; font-weight:500; margin:0 0 3px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.cabuci-listing-copy p { color:#101010; font-size:16px; line-height:1.2; font-weight:800; margin:0; overflow-wrap:anywhere; }
-.cabuci-heart { position:absolute; top:12px; right:12px; display:grid; place-items:center; width:27px; height:27px; border:0; background:#fff; border-radius:50%; color:#555; box-shadow:0 1px 4px #00000012; }
-.cabuci-heart svg { width:18px; height:18px; }
+.cabuci-listing-media { position:relative; }
+.cabuci-listing-photo { display:block; width:100%; height:auto; aspect-ratio:1.64; border-radius:11px; background:#e9edf5; object-fit:cover; }
+.cabuci-listing-photo[aria-label] { display:grid; place-items:center; }
+.cabuci-listing-copy { padding:4px 7px 3px; min-width:0; }
+.cabuci-listing-copy h3 { font-size:14px; line-height:1.22; font-weight:500; margin:0 0 3px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.cabuci-listing-copy p { color:#101010; font-size:16px; line-height:1.16; font-weight:800; margin:0; overflow-wrap:anywhere; }
+.cabuci-heart { position:absolute; top:9px; right:9px; display:grid; place-items:center; width:27px; height:27px; border:0; background:#fff; border-radius:50%; color:#191c21; box-shadow:0 1px 4px #00000012; }
+.cabuci-heart svg { width:19px; height:19px; }
 .cabuci-heart-active { color:#e84c66; }
 .cabuci-section-title { font-size:19px; font-weight:700; }
 .cabuci-demo-switch { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 10px; border-radius:12px; background:#fff; color:#475569; font-size:11px; }
 .cabuci-demo-switch button { flex-shrink:0; background:#e0f2fe; color:#075985; border-radius:9px; padding:6px 9px; font-weight:600; }
-.cabuci-demo-tag { display:inline-block; font-size:9px; font-weight:700; line-height:1.3; color:#92400e; background:#fef3c7; padding:2px 5px; border-radius:4px; }
-.cabuci-listing-location { display:block; color:#64748b; font-size:10px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; margin-top:4px; }
-.cabuci-catalog-note { font-size:10px; line-height:1.3; color:#556478; margin:-5px 0 -6px; }
-.cabuci-nav { position:fixed; bottom:0; left:50%; transform:translateX(-50%); z-index:30; width:100%; max-width:448px; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); align-items:start; background:white; border-radius:18px 18px 0 0; padding:10px 12px calc(10px + env(safe-area-inset-bottom, 0px)); box-shadow:0 -3px 18px #47556915; }
-.cabuci-nav-item { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; min-width:0; padding:0; border:0; color:#74777c; background:none; font-size:12px; line-height:1.2; font-weight:500; }
-.cabuci-nav-active { color:#111; }
-.cabuci-nav-icon { display:grid; place-items:center; width:26px; height:26px; }
+.cabuci-demo-tag { display:inline-block; position:absolute; left:5px; bottom:5px; font-size:9px; font-weight:700; line-height:1.3; color:#78350f; background:#fef3c7; padding:2px 5px; border-radius:4px; }
+.cabuci-listing-location { display:block; color:#64748b; font-size:10px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; margin-top:3px; }
+.cabuci-catalog-note { font-size:10px; line-height:1.3; color:#556478; margin:0; }
+.cabuci-nav { position:fixed; bottom:0; left:50%; transform:translateX(-50%); z-index:30; width:100%; max-width:448px; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); align-items:start; background:white; border-radius:18px 18px 0 0; padding:9px 3% calc(10px + env(safe-area-inset-bottom, 0px)); box-shadow:0 -3px 18px #47556915; }
+.cabuci-nav-item { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; min-width:0; padding:0; border:0; color:#74777c; background:none; font-size:12px; line-height:1.2; font-weight:500; }
+.cabuci-nav-active { color:#111; font-weight:700; }
+.cabuci-nav-icon { display:grid; place-items:center; width:25px; height:25px; }
 .cabuci-nav-icon svg { width:23px; height:23px; }
 .cabuci-nav-sell { position:relative; height:38px; }
-.cabuci-sell-circle { position:absolute; top:-23px; display:grid; place-items:center; width:64px; height:64px; border:5px solid white; border-radius:50%; color:#fff; background:linear-gradient(135deg,#30dfb9,#07a9ed 53%,#c96de1); box-shadow:0 6px 13px #5363a84a; }
+.cabuci-sell-circle { position:absolute; top:-26px; display:grid; place-items:center; width:64px; height:64px; border:5px solid white; border-radius:50%; color:#fff; background:linear-gradient(135deg,#05e5c3,#009de9 53%,#b155ef); box-shadow:0 6px 13px #5363a84a; }
 .cabuci-sell-circle svg { width:31px; height:31px; stroke-width:1.8; }
 .cabuci-app button:focus-visible, .cabuci-app input:focus-visible, .cabuci-app select:focus-visible { outline:2px solid #2563eb; outline-offset:2px; }
 .cabuci-app button:disabled { opacity:.55; cursor:not-allowed; }
-@media(max-width:390px) {
-  .cabuci-header { padding:12px 17px 18px; gap:10px; border-radius:0 0 34px 34px; }
-  .cabuci-brand-row { min-height:42px; gap:9px; }
-  .cabuci-location { gap:4px; padding-left:8px; }
-  .cabuci-location select { font-size:12px; }
-  .cabuci-search-row { gap:11px; }
-  .cabuci-search input { font-size:14px; }
-  .cabuci-main { padding:14px 22px; gap:14px; }
-  .cabuci-listings { gap:12px; }
-  .cabuci-category-art { width:55px; height:42px; }
-  .cabuci-category { font-size:13px; }
-  .cabuci-listing-copy h3 { font-size:13px; }
+@media(max-width:350px) {
+  .cabuci-header { padding:6px 4% 11px; border-radius:0 0 28px 28px; }
+  .cabuci-search-row { gap:8px; }
+  .cabuci-header-action { width:26px; }
+  .cabuci-header-action svg { width:25px; height:25px; }
+  .cabuci-main { gap:9px; }
+  .cabuci-category-art { width:62px; height:42px; }
+  .cabuci-category, .cabuci-listing-copy h3 { font-size:13px; }
   .cabuci-listing-copy p { font-size:15px; }
+  .cabuci-listings { gap:8px; }
+  .cabuci-nav-item { font-size:11px; }
+  .cabuci-sell-circle { width:58px; height:58px; }
 }
 `;
 
@@ -861,12 +858,6 @@ export default function CabuciApp() {
         <header className="cabuci-header">
           <div className="cabuci-brand-row">
             <Photo src={CABUCI_LOGO} alt="CABUCI" className="cabuci-brand-logo" />
-            <div className="cabuci-location">
-              <svg viewBox="0 0 24 28" fill="none" aria-hidden="true"><path d="M12 26S3 16.5 3 10a9 9 0 0 1 18 0c0 6.5-9 16-9 16Z" fill="#ffac42" stroke="#18243a" strokeWidth="1.6" /><circle cx="12" cy="10" r="3.5" fill="#fff" stroke="#18243a" strokeWidth="1.6" /></svg>
-              <select aria-label="Lokasi pencarian" value={selectedDistrict} disabled={busy !== null} onChange={(e) => { setSelectedDistrict(e.target.value); setSelectedCategory("semua"); setSearchQuery(""); changeTab("home"); }}>
-                {DISTRICTS.map((d) => <option key={d} value={d}>{d}</option>)}
-              </select>
-            </div>
           </div>
           <div className="cabuci-search-row">
           <div className="cabuci-search">
@@ -892,16 +883,16 @@ export default function CabuciApp() {
             </section>}
             {activeTab === "favorites" && <h2 className="cabuci-section-title">Favorit</h2>}
             {selectedDistrict !== "Semua Batam" && <button type="button" className={secondary} onClick={() => setSelectedDistrict("Semua Batam")}>{selectedDistrict} · Hapus filter ×</button>}
-            <div className="cabuci-demo-switch"><span>{demoMode ? "Katalog demo · bukan iklan sungguhan" : "Katalog iklan sungguhan"}</span><button type="button" onClick={() => { setDemoMode((v) => !v); setSelectedAd(null); setNotice(null); }}>{demoMode ? "Lihat iklan asli" : "Lihat demo"}</button></div>
             {!demoMode && catalogNote && <p className="cabuci-catalog-note">{catalogNote}</p>}
-            {demoMode && <p className="cabuci-catalog-note">{filteredAds.length} contoh unik · foto stok Pexels, harga dan lokasi simulasi. {DEMO_DISTRICTS.length > DEMO_PHOTOS.length && "Wilayah melebihi jumlah foto unik; perlu menambah foto baru."}</p>}
             {filteredAds.length === 0 ? <p className={panel}>Belum ada iklan unik yang sesuai. Coba wilayah atau kategori lain.</p> : <div className="cabuci-listings" aria-label={onlyFavorites ? "Iklan favorit" : "Iklan di Batam"}>{filteredAds.map((ad) => <article key={ad.id} className="cabuci-listing">
               <button type="button" className="cabuci-listing-open" onClick={() => setSelectedAd(ad)}>
-                <Photo key={ad.image} src={ad.image} alt={ad.title} className="cabuci-listing-photo" />
-                <div className="cabuci-listing-copy"><h3 title={ad.title}>{ad.title}</h3><p title={fmtRp(ad.price)}>{compactRp(ad.price)}</p><span className="cabuci-listing-location">{ad.district}</span>{isDemoListing(ad) && <span className="cabuci-demo-tag">DEMO</span>}</div>
+                <div className="cabuci-listing-media"><Photo key={ad.image} src={ad.image} alt={ad.title} className="cabuci-listing-photo" />{isDemoListing(ad) && <span className="cabuci-demo-tag" title={`Lokasi simulasi: ${ad.district}`}>DEMO</span>}</div>
+                <div className="cabuci-listing-copy"><h3 title={ad.title}>{ad.title}</h3><p title={fmtRp(ad.price)}>{compactRp(ad.price)}</p>{!isDemoListing(ad) && <span className="cabuci-listing-location">{ad.district}</span>}</div>
               </button>
               <button type="button" aria-label={`Favorit ${ad.title}`} aria-pressed={favorites.includes(ad.id)} onClick={() => toggleFavorite(ad.id)} className={`cabuci-heart ${favorites.includes(ad.id) ? "cabuci-heart-active" : ""}`}><UIIcon name="heart" filled={favorites.includes(ad.id)} /></button>
             </article>)}</div>}
+            <div className="cabuci-demo-switch"><span>{demoMode ? "Katalog demo · bukan iklan sungguhan" : "Katalog iklan sungguhan"}</span><button type="button" onClick={() => { setDemoMode((v) => !v); setSelectedAd(null); setNotice(null); }}>{demoMode ? "Lihat iklan asli" : "Lihat demo"}</button></div>
+            {demoMode && <p className="cabuci-catalog-note">{filteredAds.length} contoh unik · foto stok Pexels, harga dan lokasi simulasi. {DEMO_DISTRICTS.length > DEMO_PHOTOS.length && "Wilayah melebihi jumlah foto unik; perlu menambah foto baru."}</p>}
           </>}
           {activeTab === "radar" && <>
             <form onSubmit={addRadar} className={panel}><h2 className="font-extrabold">Radar pencarian</h2><p className="text-xs text-slate-500">Simpan pencarian favorit pada perangkat ini. Notifikasi otomatis belum terhubung.</p><label className="block text-xs">Kata kunci<input className={field} value={radarKeyword} onChange={(e) => setRadarKeyword(e.target.value)} required maxLength={100} /></label><label className="block text-xs">Lokasi<select className={field} value={radarDistrict} onChange={(e) => setRadarDistrict(e.target.value)}>{DISTRICTS.map((d) => <option key={d}>{d}</option>)}</select></label><button className={primary}>Simpan radar</button></form>
@@ -929,7 +920,7 @@ export default function CabuciApp() {
             </fieldset>
           </form>}
           {activeTab === "chat" && <section className={panel}><h2 className="font-extrabold">Chat</h2>{!chatAd ? <p className="text-sm text-slate-500">Pilih iklan dan buka Chat Penjual.</p> : <><p className="text-sm font-bold">{chatAd.title} · {chatAd.sellerName}</p><div className="min-h-28 space-y-2 rounded-xl bg-slate-50 p-3">{messages.length === 0 && <p className="text-xs text-slate-500">Belum ada pesan yang dimuat.</p>}{messages.map((m, i) => <div key={`${m.time}-${i}`} className={`flex ${m.sender === "buyer" ? "justify-end" : "justify-start"}`}><div className={`max-w-[85%] break-words rounded-xl p-2 text-sm ${m.sender === "buyer" ? "bg-blue-100" : "bg-white"}`}><p>{m.text}</p><p className="text-xs text-slate-500">{m.time}</p></div></div>)}</div><form onSubmit={(e) => { e.preventDefault(); sendMsg(); }} className="flex gap-2"><input aria-label="Pesan" className={field} value={chatInput} onChange={(e) => setChatInput(e.target.value)} maxLength={2000} placeholder="Tulis pesan…" /><button disabled={busy !== null || !chatInput.trim()} className={secondary}>Kirim</button></form><form onSubmit={(e) => { e.preventDefault(); const amount = Number(offerInput); if (Number.isSafeInteger(amount) && amount >= 1000) sendMsg(`Penawaran: ${fmtRp(amount)}`); else tell("Masukkan nilai penawaran yang valid.", true); }} className="flex gap-2"><input aria-label="Penawaran rupiah" className={field} inputMode="numeric" value={offerInput} onChange={(e) => setOfferInput(e.target.value.replace(/\D/g, ""))} placeholder="Tawar harga (Rp)" /><button className={secondary} disabled={busy !== null || !offerInput}>Tawar</button></form></>}</section>}
-          {activeTab === "account" && <section className={panel}><div className="cabuci-profile-brand"><Photo src={CABUCI_LOGO} alt="Logo CABUCI" className="cabuci-profile-logo" /></div><h2 className="font-extrabold">Profil & verifikasi</h2><label className="block text-xs">Lokasi pencarian<select className={field} value={selectedDistrict} onChange={(e) => setSelectedDistrict(e.target.value)}>{DISTRICTS.map((d) => <option key={d} value={d}>{d}</option>)}</select></label><button type="button" className={secondary} onClick={() => changeTab("home")}>Lihat iklan di lokasi ini</button><p className="text-sm">Status: <strong>{verifyStatus}</strong></p><p className="text-xs text-slate-500">OTP membuktikan akses kontak, bukan otomatis membuktikan identitas. Status identitas ditentukan server.</p><form onSubmit={verifyOtp} className="space-y-3"><label className="block text-xs">Nomor telepon atau email<input className={field} required autoComplete="username" value={regContact} disabled={otpSent || busy !== null} onChange={(e) => setRegContact(e.target.value)} /></label><label className="flex gap-2 text-xs"><input type="checkbox" checked={pdpConsent} onChange={(e) => setPdpConsent(e.target.checked)} />Saya menyetujui pemrosesan data untuk verifikasi sesuai kebijakan privasi.</label><button type="button" className={primary} onClick={sendOtp} disabled={busy !== null || !pdpConsent || !regContact.trim() || otpSent}>Kirim OTP</button>{otpSent && <><label className="block text-xs">Kode OTP<input className={field} inputMode="numeric" autoComplete="one-time-code" maxLength={8} value={otpInput} onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, ""))} required /></label><button className={primary} disabled={busy !== null}>Konfirmasi OTP</button><button type="button" className={secondary} disabled={busy !== null} onClick={() => { setOtpSent(false); setOtpInput(""); }}>Ubah kontak / kirim ulang</button></>}</form><button type="button" className={secondary} onClick={refreshVerification} disabled={busy !== null}>Perbarui status identitas</button><button type="button" className={secondary} onClick={() => setShowLegal(true)}>Pusat bantuan & ketentuan</button></section>}
+          {activeTab === "account" && <section className={panel}><div className="cabuci-profile-brand"><Photo src={CABUCI_LOGO} alt="Logo CABUCI" className="cabuci-profile-logo" /></div><h2 className="font-extrabold">Profil & verifikasi</h2><label className="block text-xs">Lokasi pencarian<select className={field} value={selectedDistrict} onChange={(e) => setSelectedDistrict(e.target.value)}>{DISTRICTS.map((d) => <option key={d} value={d}>{d}</option>)}</select></label><button type="button" className={secondary} onClick={() => { setSelectedCategory("semua"); setSearchQuery(""); changeTab("home"); }}>Lihat iklan di lokasi ini</button><div className="cabuci-demo-switch"><span>{demoMode ? "Katalog demo · bukan iklan sungguhan" : "Katalog iklan sungguhan"}</span><button type="button" onClick={() => { setDemoMode((v) => !v); changeTab("home"); }}>{demoMode ? "Lihat iklan asli" : "Lihat demo"}</button></div><p className="text-sm">Status: <strong>{verifyStatus}</strong></p><p className="text-xs text-slate-500">OTP membuktikan akses kontak, bukan otomatis membuktikan identitas. Status identitas ditentukan server.</p><form onSubmit={verifyOtp} className="space-y-3"><label className="block text-xs">Nomor telepon atau email<input className={field} required autoComplete="username" value={regContact} disabled={otpSent || busy !== null} onChange={(e) => setRegContact(e.target.value)} /></label><label className="flex gap-2 text-xs"><input type="checkbox" checked={pdpConsent} onChange={(e) => setPdpConsent(e.target.checked)} />Saya menyetujui pemrosesan data untuk verifikasi sesuai kebijakan privasi.</label><button type="button" className={primary} onClick={sendOtp} disabled={busy !== null || !pdpConsent || !regContact.trim() || otpSent}>Kirim OTP</button>{otpSent && <><label className="block text-xs">Kode OTP<input className={field} inputMode="numeric" autoComplete="one-time-code" maxLength={8} value={otpInput} onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, ""))} required /></label><button className={primary} disabled={busy !== null}>Konfirmasi OTP</button><button type="button" className={secondary} disabled={busy !== null} onClick={() => { setOtpSent(false); setOtpInput(""); }}>Ubah kontak / kirim ulang</button></>}</form><button type="button" className={secondary} onClick={refreshVerification} disabled={busy !== null}>Perbarui status identitas</button><button type="button" className={secondary} onClick={() => setShowLegal(true)}>Pusat bantuan & ketentuan</button></section>}
         </main>
         <nav aria-label="Navigasi utama" className="cabuci-nav">{TABS.map((t) => <button type="button" key={t.id} aria-label={t.label} aria-current={activeTab === t.id ? "page" : undefined} onClick={() => changeTab(t.id)} disabled={busy !== null} className={`cabuci-nav-item ${t.id === "sell" ? "cabuci-nav-sell" : ""} ${activeTab === t.id ? "cabuci-nav-active" : ""}`}>
           <span className={t.id === "sell" ? "cabuci-sell-circle" : "cabuci-nav-icon"}><UIIcon name={t.icon} /></span>{t.id !== "sell" && <span>{t.label}</span>}
