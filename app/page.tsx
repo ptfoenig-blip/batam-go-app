@@ -413,6 +413,73 @@ function filterDemoAds(query: string, district: string, category: Category, favo
     words.every((word) => `${ad.title} ${ad.category} ${ad.district} ${ad.description}`.toLocaleLowerCase("id-ID").includes(word)));
 }
 
+// V11 — independent CABUCI house campaigns, never duplicate product listings.
+// Replace campaign copy/targets with approved sponsor creative only after commercial approval.
+type PromoFormat = "strip" | "tile" | "feature" | "portrait" | "compact";
+type PromoTarget = { tab: "home"; category: Category } | { tab: "sell" | "radar" | "favorites" };
+type FeedPromo = { id: string; format: PromoFormat; theme: string; title: string; description: string; cta: string; target: PromoTarget };
+const FEED_PROMOS: readonly FeedPromo[] = [
+  { id: "local-property", format: "strip", theme: "aqua", title: "Temukan hunianmu", description: "Jelajahi properti di Batam", cta: "Lihat properti", target: { tab: "home", category: "properti" } },
+  { id: "local-auto", format: "tile", theme: "sunset", title: "Saatnya upgrade kendaraan", description: "Pilihan otomotif lokal", cta: "Jelajahi", target: { tab: "home", category: "otomotif" } },
+  { id: "local-sell", format: "feature", theme: "violet", title: "Barang tak terpakai?", description: "Pasang iklan dan temukan calon pembeli di Batam.", cta: "Pasang iklan", target: { tab: "sell" } },
+  { id: "local-radar", format: "portrait", theme: "ocean", title: "Cari barang incaran", description: "Simpan kata kunci di Radar CABUCI.", cta: "Buka Radar", target: { tab: "radar" } },
+  { id: "local-favorites", format: "compact", theme: "rose", title: "Simpan yang kamu suka", description: "Koleksi pilihanmu di satu tempat.", cta: "Lihat favorit", target: { tab: "favorites" } },
+];
+type FeedEntry = { kind: "listing"; ad: AdItem } | { kind: "promo"; promo: FeedPromo };
+function feedRandom(seed: number) {
+  let state = seed >>> 0;
+  return () => { state = (Math.imul(state, 1664525) + 1013904223) >>> 0; return state / 4294967296; };
+}
+function buildHomeFeed(listings: readonly AdItem[], enabled: boolean, seed: number): FeedEntry[] {
+  if (!enabled || listings.length < 6) return listings.map((ad) => ({ kind: "listing", ad }));
+  const random = feedRandom(seed);
+  const campaigns = [...FEED_PROMOS];
+  for (let i = campaigns.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [campaigns[i], campaigns[j]] = [campaigns[j], campaigns[i]];
+  }
+  const count = Math.min(campaigns.length, Math.floor(listings.length / 6));
+  const output: FeedEntry[] = [];
+  let cursor = 0, column = 0;
+  const pushListing = () => {
+    const ad = listings[cursor++];
+    if (ad) { output.push({ kind: "listing", ad }); column = 1 - column; }
+  };
+  for (let i = 0; i < count; i++) {
+    const promo = campaigns[i];
+    const center = Math.floor((i + 1) * listings.length / (count + 1));
+    const anchor = Math.min(listings.length - 2, Math.max(cursor + 2, center + Math.floor(random() * 3) - 1));
+    while (cursor < anchor) pushListing();
+    if (column === 1) pushListing();
+    if (cursor >= listings.length - 1) break;
+    output.push({ kind: "promo", promo });
+    // A half-width campaign shares a row with one organic listing. Full-width campaigns start on a clean row.
+    if (promo.format !== "strip" && promo.format !== "feature") { column = 1; pushListing(); }
+  }
+  while (cursor < listings.length) pushListing();
+  return output;
+}
+function PromoArtwork({ format }: { format: PromoFormat }) {
+  // Original lightweight vector creative; not a recycled seller photo or externally hosted image.
+  const art: Record<PromoFormat, ReactNode> = {
+    strip: <><path d="M18 47 58 13l40 34v50H18z" fill="#e0fffb"/><path d="m8 48 50-42 50 42" stroke="#ffdf8d" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round"/><path d="M48 97V64h20v33M29 55h13v14H29zM75 55h13v14H75z" fill="#187a86"/><path d="M13 98h91" stroke="#a9f8df" strokeWidth="5" strokeLinecap="round"/></>,
+    tile: <><path d="m16 62 12-25q4-8 15-8h35q12 0 16 10l10 23 7 7v17H9V73z" fill="#fff4da"/><path d="m35 39-9 20h70l-8-20z" fill="#255277"/><path d="M17 70h20m46 0h20" stroke="#f2a737" strokeWidth="6" strokeLinecap="round"/><circle cx="29" cy="88" r="11" fill="#27354d"/><circle cx="91" cy="88" r="11" fill="#27354d"/><circle cx="29" cy="88" r="4" fill="#d8e3eb"/><circle cx="91" cy="88" r="4" fill="#d8e3eb"/></>,
+    feature: <><path d="M12 48 60 25l48 23-48 24z" fill="#ffdc86"/><path d="M12 48v45l48 22V72z" fill="#f6a84a"/><path d="M108 48v45l-48 22V72z" fill="#ffe0a3"/><path d="m36 37 48 23" stroke="#fff3ce" strokeWidth="10"/><circle cx="94" cy="19" r="17" fill="#fff"/><path d="M94 11v16m-8-8h16" stroke="#7052d2" strokeWidth="4" strokeLinecap="round"/></>,
+    portrait: <><circle cx="60" cy="60" r="48" fill="#c6f4ff" fillOpacity=".18" stroke="#a1f2ff" strokeWidth="2"/><circle cx="60" cy="60" r="33" fill="none" stroke="#a1f2ff" strokeWidth="2"/><circle cx="60" cy="60" r="17" fill="none" stroke="#a1f2ff" strokeWidth="2"/><path d="M60 12v48l37-31" fill="#adfff0" fillOpacity=".4" stroke="#d8fff5" strokeWidth="3"/><circle cx="79" cy="41" r="6" fill="#ffdc83"/><circle cx="42" cy="76" r="4" fill="#fff"/><circle cx="60" cy="60" r="5" fill="#fff"/></>,
+    compact: <><rect x="27" y="12" width="66" height="96" rx="13" fill="#fff5f8"/><path d="M43 23h34M50 97h20" stroke="#d98bae" strokeWidth="4" strokeLinecap="round"/><path d="M60 82 39 62c-14-14 5-29 21-13 16-16 35-1 21 13z" fill="#e95083"/><path d="M101 13v18m-9-9h18M13 81v16m-8-8h16" stroke="#ffde9b" strokeWidth="4" strokeLinecap="round"/></>,
+  };
+  return <svg viewBox="0 0 120 120" className="cabuci-feed-promo-art" aria-hidden="true" focusable="false">{art[format]}</svg>;
+}
+function FeedPromoCard({ promo, onActivate }: { promo: FeedPromo; onActivate: (target: PromoTarget) => void }) {
+  return <aside className={`cabuci-feed-promo cabuci-feed-${promo.format} cabuci-theme-${promo.theme}`} aria-label={`Promo CABUCI: ${promo.title}`}>
+    <button type="button" onClick={() => onActivate(promo.target)} className="cabuci-feed-promo-button">
+      <span className="cabuci-feed-promo-badge">PROMO CABUCI</span>
+      <PromoArtwork format={promo.format} />
+      <span className="cabuci-feed-promo-copy"><strong>{promo.title}</strong><span>{promo.description}</span><span className="cabuci-feed-promo-cta">{promo.cta} <span aria-hidden="true">›</span></span></span>
+    </button>
+  </aside>;
+}
+
 type IconName = "home" | "heart" | "plus" | "chat" | "user" | "search" | "bell" | "cart" | "close" | "pin";
 const TABS: { id: TabType; label: string; icon: IconName }[] = [
   { id: "home", label: "Beranda", icon: "home" },
@@ -615,6 +682,35 @@ const CABUCI_CSS = `
 .cabuci-category-active { border-color:#42c4e7; background:#effaff; }
 .cabuci-category-art { display:block; width:74px; height:49px; object-fit:contain; mix-blend-mode:multiply; }
 .cabuci-listings { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:11px; align-items:start; }
+/* V11 native promotional placements: styles isolated from the approved header and listing cards. */
+.cabuci-feed-promo { position:relative; min-width:0; overflow:hidden; border-radius:14px; color:#fff; box-shadow:0 5px 10px #33415522; isolation:isolate; align-self:stretch; }
+.cabuci-feed-strip,.cabuci-feed-feature { grid-column:1 / -1; }
+.cabuci-theme-aqua { background:linear-gradient(120deg,#087c82,#10a9af 60%,#42d4c2); }
+.cabuci-theme-sunset { background:linear-gradient(150deg,#a73b20,#db643b 58%,#ed9251); }
+.cabuci-theme-violet { background:linear-gradient(120deg,#473ba4,#7051cf 62%,#9c73e7); }
+.cabuci-theme-ocean { background:linear-gradient(155deg,#135488,#087fa6 62%,#20adc1); }
+.cabuci-theme-rose { background:linear-gradient(155deg,#93355d,#c74b79 65%,#e589a6); }
+.cabuci-feed-promo-button { position:relative; display:flex; flex-direction:column; justify-content:flex-end; align-items:flex-start; width:100%; height:100%; min-height:150px; padding:12px; border:0; color:inherit; background:transparent; text-align:left; overflow:hidden; cursor:pointer; }
+.cabuci-feed-promo-button::before { content:""; pointer-events:none; position:absolute; width:125px; height:125px; border:1px solid #ffffff40; border-radius:50%; top:-42px; right:-39px; box-shadow:0 0 0 15px #ffffff0e,0 0 0 30px #ffffff09; z-index:-1; }
+.cabuci-feed-promo-badge { position:relative; align-self:flex-start; z-index:1; font-size:8px; font-weight:700; letter-spacing:.07em; line-height:1.2; padding:4px 6px; background:#0003; border-radius:5px; }
+.cabuci-feed-promo-art { flex-shrink:0; display:block; width:76px; height:76px; align-self:center; filter:drop-shadow(0 4px 5px #10253b30); pointer-events:none; }
+.cabuci-feed-promo-copy { display:flex; flex-direction:column; align-items:flex-start; gap:4px; min-width:0; width:100%; position:relative; z-index:1; }
+.cabuci-feed-promo-copy strong { font-size:clamp(13px,3.7vw,17px); line-height:1.13; font-weight:800; overflow-wrap:anywhere; }
+.cabuci-feed-promo-copy > span:not(.cabuci-feed-promo-cta) { font-size:11px; line-height:1.3; color:#fff; overflow-wrap:anywhere; }
+.cabuci-feed-promo-cta { display:inline-flex; align-items:center; gap:5px; max-width:100%; font-size:10px; font-weight:800; line-height:1.2; color:#172940; background:#fff; padding:6px 9px; border-radius:999px; margin-top:4px; }
+.cabuci-feed-strip .cabuci-feed-promo-button,.cabuci-feed-feature .cabuci-feed-promo-button { justify-content:center; padding:12px 38% 12px 14px; gap:7px; min-height:112px; }
+.cabuci-feed-strip .cabuci-feed-promo-art,.cabuci-feed-feature .cabuci-feed-promo-art { position:absolute; right:4%; top:50%; transform:translateY(-50%); width:29%; height:auto; max-height:100%; }
+.cabuci-feed-strip .cabuci-feed-promo-copy strong,.cabuci-feed-feature .cabuci-feed-promo-copy strong { font-size:clamp(17px,4.5vw,23px); }
+.cabuci-feed-feature .cabuci-feed-promo-button { min-height:154px; }
+.cabuci-feed-feature .cabuci-feed-promo-copy { gap:6px; }
+.cabuci-feed-tile .cabuci-feed-promo-button { justify-content:space-between; gap:4px; }
+.cabuci-feed-tile .cabuci-feed-promo-art { width:88px; height:58px; }
+.cabuci-feed-portrait .cabuci-feed-promo-button { min-height:185px; justify-content:space-between; gap:5px; }
+.cabuci-feed-portrait .cabuci-feed-promo-art { width:80px; height:66px; }
+.cabuci-feed-compact .cabuci-feed-promo-button { justify-content:space-between; gap:4px; }
+.cabuci-feed-compact .cabuci-feed-promo-art { width:58px; height:56px; align-self:flex-end; }
+.cabuci-feed-compact .cabuci-feed-promo-copy strong { font-size:clamp(13px,3.6vw,16px); }
+@media(max-width:350px) { .cabuci-feed-promo-button { padding:9px; } .cabuci-feed-promo-copy > span:not(.cabuci-feed-promo-cta) { font-size:10px; } .cabuci-feed-promo-cta { padding:5px 7px; } }
 .cabuci-listing { min-width:0; position:relative; overflow:hidden; padding:5px; border-radius:14px; background:#fff; box-shadow:0 5px 10px #33415522; }
 .cabuci-listing-open { display:block; text-align:left; width:100%; border:0; padding:0; color:inherit; background:none; }
 .cabuci-listing-media { position:relative; }
@@ -673,6 +769,7 @@ export default function CabuciApp() {
   const [radars, saveRadars] = useLocalData("cabuci_radars_v1", emptyRadars, isRadars);
   const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [spotlightIdx, setSpotlightIdx] = useState(0);
+  const [feedSeed, setFeedSeed] = useState(0);
   const [selectedCategory, setSelectedCategory] = useState<Category>("semua");
   const [selectedDistrict, setSelectedDistrict] = useState("Semua Batam");
   const [searchQuery, setSearchQuery] = useState("");
@@ -710,6 +807,8 @@ export default function CabuciApp() {
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
+    // Hydration-safe: initialize once per mount, never reroll on scrolling or favorite changes.
+    setFeedSeed(Math.floor(Math.random() * 4294967296));
     void api("/api/listings", undefined, signal).then((data) => {
       if (signal.aborted) return;
       if (!Array.isArray(data.listings) || !data.listings.every(isListing)) throw new Error("Format katalog tidak valid.");
@@ -738,6 +837,8 @@ export default function CabuciApp() {
   }, []);
 
   const filteredAds = useMemo(() => demoMode ? filterDemoAds(searchQuery, selectedDistrict, selectedCategory, onlyFavorites, favorites) : dedupeListings(searchHyperlocalBatam({ ads, query: searchQuery, district: selectedDistrict, radiusKm: 0, category: selectedCategory, condition: "semua", maxPrice: 0, sortBy: "nearest", onlyFavorites, favorites })), [demoMode, ads, searchQuery, selectedDistrict, selectedCategory, onlyFavorites, favorites]);
+  const showFeedPromos = activeTab === "home" && !onlyFavorites && !searchQuery.trim() && selectedCategory === "semua" && selectedDistrict === ALL_DISTRICT;
+  const homeFeed = useMemo(() => buildHomeFeed(filteredAds, showFeedPromos, feedSeed), [filteredAds, showFeedPromos, feedSeed]);
   const prios = (demoMode ? DEMO_ADS : ads).filter((a) => a.isPriority);
   const spot = prios.length ? prios[spotlightIdx % prios.length] : null;
   const tell = (text: string, error = false) => setNotice({ text, error });
@@ -745,6 +846,11 @@ export default function CabuciApp() {
     if (busy) return;
     setBusy(name); setNotice(null);
     try { await action(); } catch (error) { tell(errorText(error), true); } finally { setBusy(null); }
+  }
+  function activateFeedPromo(target: PromoTarget) {
+    if (busy) return;
+    if (target.tab === "home") { setSelectedCategory(target.category); setSearchQuery(""); changeTab("home"); window.scrollTo({ top: 0, behavior: "auto" }); }
+    else changeTab(target.tab);
   }
   function changeTab(tab: TabType) {
     if (busy) return;
@@ -899,13 +1005,16 @@ export default function CabuciApp() {
             {activeTab === "favorites" && <h2 className="cabuci-section-title">Favorit</h2>}
             {selectedDistrict !== "Semua Batam" && <button type="button" className={secondary} onClick={() => setSelectedDistrict("Semua Batam")}>{selectedDistrict} · Hapus filter ×</button>}
             {!demoMode && catalogNote && <p className="cabuci-catalog-note">{catalogNote}</p>}
-            {filteredAds.length === 0 ? <p className={panel}>Belum ada iklan unik yang sesuai. Coba wilayah atau kategori lain.</p> : <div className="cabuci-listings" aria-label={onlyFavorites ? "Iklan favorit" : "Iklan di Batam"}>{filteredAds.map((ad) => <article key={ad.id} className="cabuci-listing">
+            {filteredAds.length === 0 ? <p className={panel}>Belum ada iklan unik yang sesuai. Coba wilayah atau kategori lain.</p> : <div className="cabuci-listings" aria-label={onlyFavorites ? "Iklan favorit" : "Iklan di Batam"}>{homeFeed.map((entry) => {
+              if (entry.kind === "promo") return <FeedPromoCard key={`promo:${entry.promo.id}`} promo={entry.promo} onActivate={activateFeedPromo} />;
+              const ad = entry.ad;
+              return <article key={`listing:${ad.id}`} className="cabuci-listing">
               <button type="button" className="cabuci-listing-open" onClick={() => setSelectedAd(ad)}>
                 <div className="cabuci-listing-media"><Photo key={ad.image} src={ad.image} alt={ad.title} className="cabuci-listing-photo" />{isDemoListing(ad) && <span className="cabuci-demo-tag" title={`Lokasi simulasi: ${ad.district}`}>DEMO</span>}</div>
                 <div className="cabuci-listing-copy"><h3 title={ad.title}>{ad.title}</h3><p title={fmtRp(ad.price)}>{compactRp(ad.price)}</p>{!isDemoListing(ad) && <span className="cabuci-listing-location">{ad.district}</span>}</div>
               </button>
               <button type="button" aria-label={`Favorit ${ad.title}`} aria-pressed={favorites.includes(ad.id)} onClick={() => toggleFavorite(ad.id)} className={`cabuci-heart ${favorites.includes(ad.id) ? "cabuci-heart-active" : ""}`}><UIIcon name="heart" filled={favorites.includes(ad.id)} /></button>
-            </article>)}</div>}
+            </article>; })}</div>}
             <div className="cabuci-demo-switch"><span>{demoMode ? "Katalog demo · bukan iklan sungguhan" : "Katalog iklan sungguhan"}</span><button type="button" onClick={() => { setDemoMode((v) => !v); setSelectedAd(null); setNotice(null); }}>{demoMode ? "Lihat iklan asli" : "Lihat demo"}</button></div>
             {demoMode && <p className="cabuci-catalog-note">{filteredAds.length} contoh unik · foto stok Pexels, harga dan lokasi simulasi. {DEMO_DISTRICTS.length > DEMO_PHOTOS.length && "Wilayah melebihi jumlah foto unik; perlu menambah foto baru."}</p>}
           </>}
