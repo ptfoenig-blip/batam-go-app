@@ -6,8 +6,8 @@ import Image from "next/image";
 import { BATAM_DISTRICTS } from "./data";
 import type { AdItem, Category } from "./data";
 import { searchHyperlocalBatam } from "./hyperlocal";
-import { activeCampaign, campaignImage, validCampaign } from "./cabuci-advertising";
-import type { Campaign } from "./cabuci-advertising";
+import { activeCampaign, campaignImage, validCampaign, chooseCampaigns, validSlotPolicy, DEFAULT_SLOT_POLICY } from "./cabuci-advertising";
+import type { Campaign, SlotPolicy } from "./cabuci-advertising";
 
 type TabType = "home" | "favorites" | "radar" | "sell" | "chat" | "account";
 type ChatMsg = { sender: "buyer" | "seller"; text: string; time: string };
@@ -429,15 +429,12 @@ function feedRandom(seed: number) {
   let state = seed >>> 0;
   return () => { state = (Math.imul(state, 1664525) + 1013904223) >>> 0; return state / 4294967296; };
 }
-function rotateCampaigns<T extends { priority:number }>(items: readonly T[], seed: number): T[] {
-  const random = feedRandom(seed);
-  return items.map(item=>({item,shuffle:random()})).sort((a,b)=>b.item.priority-a.item.priority || a.shuffle-b.shuffle).map(x=>x.item);
-}
-function buildHomeFeed(listings: readonly AdItem[], enabled: boolean, seed: number, source: readonly FeedPromo[]): FeedEntry[] {
+function buildHomeFeed(listings: readonly AdItem[], enabled: boolean, seed: number, source: readonly FeedPromo[], policy: Readonly<SlotPolicy> = DEFAULT_SLOT_POLICY): FeedEntry[] {
   if (!enabled || listings.length < 6) return listings.map((ad) => ({ kind: "listing", ad }));
   const random = feedRandom(seed);
-  const count = Math.min(5, source.length, Math.floor(listings.length / 6));
-  const campaigns = rotateCampaigns(source, seed).slice(0,count).map((promo,i)=>({promo, anchor: promo.placement === "early" ? .22 : promo.placement === "middle" ? .50 : promo.placement === "late" ? .78 : (i+1)/(count+1)})).sort((a,b)=>a.anchor-b.anchor);
+  const selected = chooseCampaigns(source, Math.min(5, Math.floor(listings.length / 6)), feedRandom(seed ^ 0x6ac813), policy);
+  const count = selected.length;
+  const campaigns = selected.map((promo,i)=>({promo, anchor: promo.placement === "early" ? .22 : promo.placement === "middle" ? .50 : promo.placement === "late" ? .78 : (i+1)/(count+1)})).sort((a,b)=>a.anchor-b.anchor);
   const output: FeedEntry[] = [];
   let cursor = 0, column = 0;
   const pushListing = () => {
@@ -775,6 +772,7 @@ export default function CabuciApp() {
   const [spotlightIdx, setSpotlightIdx] = useState(0);
   const [feedSeed, setFeedSeed] = useState(0);
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
+  const [slotPolicy, setSlotPolicy] = useState<Readonly<SlotPolicy>>(DEFAULT_SLOT_POLICY);
   const [selectedCategory, setSelectedCategory] = useState<Category>("semua");
   const [selectedDistrict, setSelectedDistrict] = useState("Semua Batam");
   const [searchQuery, setSearchQuery] = useState("");
@@ -816,7 +814,10 @@ export default function CabuciApp() {
     setFeedSeed(Math.floor(Math.random() * 4294967296));
     // Server is authoritative: paused/archived promos never fall back to static V11 campaigns.
     void api("/api/cabuci-ads", undefined, signal).then(data=>{
-      if (!signal.aborted && Array.isArray(data.campaigns) && data.campaigns.every(validCampaign)) setCampaigns(data.campaigns.filter(c=>activeCampaign(c)));
+      if (!signal.aborted && Array.isArray(data.campaigns) && data.campaigns.every(validCampaign)) {
+        setCampaigns(data.campaigns.filter(c=>activeCampaign(c)));
+        if(validSlotPolicy(data.slot_policy)) setSlotPolicy(data.slot_policy);
+      }
     }).catch(()=>{ /* catalog remains available; advertising fails closed */ });
     void api("/api/listings", undefined, signal).then((data) => {
       if (signal.aborted) return;
@@ -855,8 +856,8 @@ export default function CabuciApp() {
   const filteredAds = useMemo(() => demoMode ? filterDemoAds(searchQuery, selectedDistrict, selectedCategory, onlyFavorites, favorites) : dedupeListings(searchHyperlocalBatam({ ads, query: searchQuery, district: selectedDistrict, radiusKm: 0, category: selectedCategory, condition: "semua", maxPrice: 0, sortBy: "nearest", onlyFavorites, favorites })), [demoMode, ads, searchQuery, selectedDistrict, selectedCategory, onlyFavorites, favorites]);
   const showFeedPromos = activeTab === "home" && !onlyFavorites && !searchQuery.trim() && selectedCategory === "semua" && selectedDistrict === ALL_DISTRICT;
   const feedCampaigns = useMemo(()=>campaigns.filter(c=>c.format!=="top").map(asPromo),[campaigns]);
-  const topCampaign = useMemo(()=>rotateCampaigns(campaigns.filter(c=>c.format==="top"), feedSeed ^ 0x35a827)[0], [campaigns,feedSeed]);
-  const homeFeed = useMemo(() => buildHomeFeed(filteredAds, showFeedPromos, feedSeed, feedCampaigns), [filteredAds, showFeedPromos, feedSeed, feedCampaigns]);
+  const topCampaign = useMemo(()=>chooseCampaigns(campaigns.filter(c=>c.format==="top"), 1, feedRandom(feedSeed ^ 0x35a827))[0], [campaigns,feedSeed]);
+  const homeFeed = useMemo(() => buildHomeFeed(filteredAds, showFeedPromos, feedSeed, feedCampaigns, slotPolicy), [filteredAds, showFeedPromos, feedSeed, feedCampaigns, slotPolicy]);
   const prios = (demoMode ? DEMO_ADS : ads).filter((a) => a.isPriority);
   const spot = prios.length ? prios[spotlightIdx % prios.length] : null;
   const tell = (text: string, error = false) => setNotice({ text, error });
