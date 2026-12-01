@@ -27,7 +27,7 @@ const CATS: { id: Category; label: string; icon: string }[] = [
   { id: "lainnya", label: "Lainnya", icon: "data:image/webp;base64,UklGRnwFAABXRUJQVlA4IHAFAADwHACdASpeAFAAPiUQhkIhoQ0VDroMASJZgDOZrX+JPsvVp+o/eD9zP8J015MuvX9Z/UP2k+O/919W/mAfq3+p3Wy8wH8p/qv7ge7d/lv2V91/+F9QD9oOtf9BfpjPKKrK22JKXLc2qeAIJ+ao3gCn8RrNVSeFjwfsjYiVexEjrSIfjO7pFwEb7fhC3GUoLZxOHAl0VdY8Ge742+FstnQWtJ032iAcR13s41MvZlza/AnQ/qMIK9j7WnC+uJrjXjddUAHM07UcG+XhGwtmtXHzlCVn+s5oYH5OeIVdnJV8ajoEyRBOUhPH0S/PBxin0wAA/v89W/Obd+R26o922GHSz5w3oH87WFmL8tBpVMi4o0oqokIinJcc98n9JW8DGLYcO7wPOJcJpExQ6xA1XXjJBO23e5nCpqLC8Q3yrchxWW9yEmc47MRzsuAH6eyZkURnkyCsA6tpYry235Hnf9TxayJoKamH6Zer3IMlk6bU4b/LP0pZ5cV3Zk2FOIPwVhg4WE7NMYOykIf3KYVzyB7+RXDemB9zvPksv8kQxx+IMqqoBA99D4lNxBeNmPFf4DgDxUBM1dBa4A2JCJJgELChxwrcZ8PjiYwLOpSvQEiroo1JizpymM31WvVlbWSByDm37bMKdnHKkXRoUHA4jLiFlACSj0xpqmy7urFJUQRiXM+Qusuw6Yznx0Uu1Zs9f5PldOfcg6YLuHayBdHm8UOnz8wSiyklhtjWbzMHzJ4/rLTxXL3xksPxhsJCh1Mg/5mjJVI5maYPREivyzrQHCBLrIFu8uwpiv071qr5q8q95kpTMfm7S45fnTycfiqQlNKeRQwFdv20jgbcTr+z8UZmrQPaxXh2ILm69PfgNnd4GWZa76a/iqDOBulRgCmUCIv53/M1VtLyvzF0QGdkEwIpGx4yDu98e4eKy2S8OIEMK1vjqIEcT0K/3IJL0kV4+Qzb/24Xmz4I7cQtkfmmVjjtpakbm0HrH/LEXUmHgA6B0sEDXN9FHHO3h6YrTlL04M4B01cClxd94oT01WvHt8UD8Q4935hFA09Jb61bd7qzdHQpeomkJlWt9sBXeSC/PNgmTvaDtYCv9UB9rb4/GC8KKK90YH0/IjeWrsAo62wbYoUtpvVVziWL++FwSE2h7Q87WP2iOEsRvnLTyXwmWTu8Xc+8A88lXi/F45/iD2dkfqIDPA/0rV9EWZbME3YR42ASlTTMzL3MtZbkFXE0M4dvYfYAUYdQTqN6pFmioU0knGApuoZQMJJrizMK39n43UhFsYZJrYyr9DkcTcMtpeOAekTuVGYbI7fUtQAv2ZJfVa9NuMnZtzoA29KsHYkVcnDVhg4abCJBuM8EhLr6RbhbjoyvM2N+Dt0nWnI6Sj2HqshUuM2jnbmZEZpNOKWkDUcTGKP9iCdhF4GMpUR1rfTJxNhNbEsjed8bFKTGvGcQJW80nQGaBSbR46aLczBejQ4CbL6FWfLKt0TnmJs65nljGIFMb3O2v3oofve5YlFSN+Cfjg19kEp5d50/4z6J/2ZJnufsU2O/gwwEYb91X+7snXcaWfFyCO1N6yZHAy/NcBwpfo/ZNeR7U27Fi6qXeyDVfvvvdwg8MxfMJYqW4FGAGW8+51u/K89p/N0uIk0Xc/wV8xLOEB00YDXyuR9j713oqK8UNEENB0MciJ+75kNDaNkCU9Dh0pRSM1H7NBvyHeOeD3fAZ6PpvsOzBRefZi8hiceP2qDb1SmZIosNjm9VK+cwDFUTn7hUZmf3LYJ9+mKCkyN8z2WJSqLLKj0qevO92bgb5/zTMs+Te8be1e0Gl3p9WFa6oVw+CkX2QeOUNtCZpzCTn6oDlJUnTAAAAAA=" },
   { id: "semua", label: "Semua", icon: "data:image/webp;base64,UklGRsAEAABXRUJQVlA4ILQEAADQGgCdASpVAFAAPiUQhUIhoQ2ckuIMASJZgDLJFFMN6r5rNT/oH4v/IDL2+hP8X9mHah8RP+zdW7zX+UB1B3+A6oD0h/LN/0f8A+J/7M/ZArKzest9cj03jURNWuZTX3Z2KG7Qmy4BZN2TsPgnLTq95z9lESNEwM/K7bQGsrvYHYl/WjO45TPN8nh195rYDOBqRnO2KQkRpfh4HC9URMl/R1NTtgQmm09ZIe42ykNXHQCUpBc3H0yOvkHUQf5/WKqC+rbck6Oey65zhNOGfBT13iS9JzD6+q+hfRmFZ1CAAP7//lophIHqa19tj+Og1kmIA0P94YDicyS7lanyaJXH/JJiNWq6uR1T6A+0sLkdAGBDSTTRSqD6OMgo2RCqYoa3GXbMk3uOciyLEpMGGzK4ta6B4tRFHcEk8NvtofRplxxSNJQM8+AUo07QuRbLMwJ/20l5iMExzLPfv4KDM/sWLaNzuLfcanTU+7+2IX4NKlLzM1ApFEBmbZzcTnCC2468XBu5tlSqsepjvTBPDm1i6z6w0Y8hLbIUq3ZP7wYBpwTnVL++X0ykXD7stuCTR18NcrlAmR/u8niIiAR/ToBry7KzOfOmhAnAQYHJmh5qpDunC066IJ+SXOMO8a0wqfpVS6hBhf5WRAGe7VgxOxOeje0IUV+Dp9Edcf0K+MWKIAd3UCO1/3cp5IgYAwxQaDreTePWnvbBoU0bjZPnN8FVGtscZD9nNL8iuEGrRqMzrvNulqlTtlYSkg0si3pd0TGRXJ4Qrux6kzcoD+br3s020gygotzOoY87OBGwJL+DOUgWy/Kciji400lIgQ8VTr8EoTYRX2a2AYkiydEDHX2t1l1GPUH0GY9csys65xvNYKg8uCN5ySwSOQDIjAx4VW9x9I1Zvc5wf0HWFp2YgmpR38ODiIlIKQy+vEDCMozEcOwxHYUlv9RwEHpxvO3Xjrcqw4N3MeTMSZfS/dx46dPquT7FMI9S7z2toj1qNjxU+hp6WXWhJdJBpOhCETmjJVDsHDCKXDBe9LjSEMVSMtM4TDlbClbPbChfoK49EanHvI47XTXHG0UFAiCZhfH3DPs+TaiCXkF7dqY7RqGF2kdO3H/ddJThyjpMs5mlsi3V7zq3Hxs9tvUqXSc74FOVbI3uK+zsNQOqATOlUCgb/9x6ZAHB1WyhvZS+xa6i+pg4mws16fD3KWops2U4AlreGUsUMzX9FxXhKaPDqNr59eYCzM37y1vwF8uczBuktJLywkgrFXKGlB20yM5gs1fApKKr8lCSb7fSGzM4XQAezH8KlE/7ku5JJHtw5PHfbDAnXHDn7WOh2R/LBSjfJseowlTG8WDrs490gIeuG9ldr2NVi6qtHdlhaghNlAQzk4TwpeRWoOIpVFyYfh5iJFPjF0A4myMMj1KZbtAJT6dQ5shXQ5+5rNiUJEd0AgdbrnroniJ6zzshqSlJPbApG0qC7BZ0asCSLt0EWXF1sb6S749pA480T14OaIZlSzdnxlUHthdHvefSWxqTSfDVUNswqbmZEQ2FbZm2avEniZ+Ed8JeEe2UDVNmWiXQl0fDXQSyim27DBgrWpZru5P+EZsGO3cgAAAA" },
 ];
-// BEGIN CABUCI LOCAL DEMO ASSETS — replace via tools/embed_photos.py.
+// BEGIN CABUCI LOCAL DEMO ASSETS — add only distinct objects with unique local images.
 type DemoPhoto = { slug: string; title: string; category: Exclude<Category, "semua">; price: number; image: string; origin: string };
 const DEMO_PHOTOS: DemoPhoto[] = [
   {
@@ -69,33 +69,83 @@ const DEMO_PHOTOS: DemoPhoto[] = [
     "price": 1200000,
     "image": "data:image/webp;base64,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",
     "origin": "Potongan gambar dari screenshot katalog V1; asal foto belum diverifikasi"
-  },
-  {
-    "slug": "kost",
-    "title": "Kamar Kost",
-    "category": "properti",
-    "price": 1500000,
-    "image": "data:image/webp;base64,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",
-    "origin": "Potongan gambar dari screenshot katalog V1; asal foto belum diverifikasi"
   }
 ];
 // END CABUCI LOCAL DEMO ASSETS
 const ALL_DISTRICT = "Semua Batam";
 const DISTRICTS = Array.from(new Set<string>([ALL_DISTRICT, ...BATAM_DISTRICTS]));
 const DEMO_DISTRICTS = DISTRICTS.filter((d) => d !== ALL_DISTRICT);
-const DEMO_PREFIX = "cabuci-demo-v5:";
-const DEMO_ADS: AdItem[] = DEMO_DISTRICTS.flatMap((district, i) => DEMO_PHOTOS.map((photo, j): AdItem => ({
-  id: `${DEMO_PREFIX}${i}:${photo.slug}`,
-  title: photo.title, price: photo.price, category: photo.category, district,
-  distanceKm: 0, sellerName: "Katalog demo CABUCI", isVerified: false, whatsapp: "",
-  description: `Contoh tampilan kategori ${photo.category} untuk filter ${district}. Bukan penawaran jual beli atau bukti lokasi objek. Sumber gambar: ${photo.origin}. Harga hanya ilustrasi.`,
-  image: photo.image, images: [photo.image], moderationStatus: "approved", availability: "Available",
-  objectChecked: false, ownershipDocsReviewed: false, isPriority: j === 0,
-})));
-const isDemoListing = (ad: AdItem) => ad.id.startsWith(DEMO_PREFIX);
+const DEMO_PREFIX = "cabuci-demo-v6:";
+// Demo objects are assigned ONCE. Never clone a listing for another district.
+const DEMO_ADS: AdItem[] = DEMO_PHOTOS.flatMap((photo, i): AdItem[] => {
+  const district = DEMO_DISTRICTS[i % DEMO_DISTRICTS.length];
+  if (!district) return [];
+  return [{
+    id: `${DEMO_PREFIX}${photo.slug}`,
+    title: photo.title, price: photo.price, category: photo.category, district,
+    distanceKm: 0, sellerName: "Katalog demo CABUCI", isVerified: false, whatsapp: "",
+    description: `Contoh tampilan kategori ${photo.category}. Bukan penawaran jual beli atau bukti lokasi objek. Sumber gambar: ${photo.origin}. Harga hanya ilustrasi.`,
+    image: photo.image, images: [photo.image], moderationStatus: "approved", availability: "Available",
+    objectChecked: false, ownershipDocsReviewed: false, isPriority: i === 0,
+  }];
+});
+const isDemoListing = (ad: AdItem) => /^cabuci-demo(?:-v\d+)?:/i.test(ad.id);
+const normalizeText = (value: string) => value.normalize("NFKC").toLocaleLowerCase("id-ID").replace(/[^\w\u00C0-\u024F]+/g, " ").trim();
+function imageKey(src: string): string {
+  const trimmed = src.trim();
+  const data = /^data:image\/(?:jpeg|png|webp);base64,([\s\S]*)$/i.exec(trimmed);
+  if (data) return `bytes:${data[1].replace(/\s/g, "").replace(/=+$/, "")}`;
+  try {
+    const url = new URL(trimmed, "https://cabuci.invalid");
+    url.hash = "";
+    // Common resize and signed URL parameters do not identify a different object.
+    for (const key of ["w", "h", "width", "height", "q", "quality", "fit", "format", "token", "signature", "expires", "X-Amz-Signature", "X-Amz-Date", "X-Amz-Expires"]) url.searchParams.delete(key);
+    url.searchParams.sort();
+    return url.href;
+  } catch { return trimmed; }
+}
+function uniqueImages(sources: string[]): string[] {
+  const seen = new Set<string>();
+  return sources.filter((src) => {
+    if (!src.trim()) return false;
+    const key = imageKey(src);
+    if (seen.has(key)) return false;
+    seen.add(key); return true;
+  });
+}
+function listingImages(ad: AdItem): string[] {
+  return uniqueImages([ad.image, ...(ad.images ?? [])]);
+}
+function objectKey(ad: AdItem): string {
+  // Cross-account / cross-district metadata supplied by the server, if available.
+  const record = ad as unknown as Record<string, unknown>;
+  for (const key of ["objectId", "objectFingerprint", "objectDna", "objectDNA", "objectHash"]) {
+    const value = record[key];
+    if (typeof value === "string" && value.trim()) return normalizeText(value);
+  }
+  return "";
+}
+function textKey(ad: Pick<AdItem, "title" | "description" | "category">): string {
+  const title = normalizeText(ad.title), desc = normalizeText(ad.description);
+  // Generic titles alone are not sufficient evidence of duplication.
+  return title && desc ? `${ad.category}|${title}|${desc}` : "";
+}
+function dedupeListings(input: AdItem[]): AdItem[] {
+  const ids = new Set<string>(), objects = new Set<string>(), texts = new Set<string>(), photos = new Set<string>();
+  const output: AdItem[] = [];
+  for (const ad of input) {
+    const images = listingImages(ad), object = objectKey(ad), text = textKey(ad);
+    const keys = images.map(imageKey);
+    if (!images.length || ids.has(ad.id) || (object && objects.has(object)) || (text && texts.has(text)) || keys.some((key) => photos.has(key))) continue;
+    ids.add(ad.id); if (object) objects.add(object); if (text) texts.add(text);
+    keys.forEach((key) => photos.add(key));
+    output.push({ ...ad, image: images[0], images });
+  }
+  return output;
+}
 function filterDemoAds(query: string, district: string, category: Category, favoritesOnly: boolean, favorites: string[]) {
   const words = query.trim().toLocaleLowerCase("id-ID").split(/\s+/).filter(Boolean);
-  return DEMO_ADS.filter((ad) => (district === ALL_DISTRICT || ad.district === district) &&
+  return dedupeListings(DEMO_ADS).filter((ad) => (district === ALL_DISTRICT || ad.district === district) &&
     (category === "semua" || ad.category === category) && (!favoritesOnly || favorites.includes(ad.id)) &&
     words.every((word) => `${ad.title} ${ad.category} ${ad.district}`.toLocaleLowerCase("id-ID").includes(word)));
 }
@@ -221,6 +271,43 @@ async function imageData(file: File): Promise<string> {
     if (result.length > 650000) throw new Error("Foto masih terlalu besar. Pilih foto dengan resolusi lebih kecil.");
     return result;
   } finally { URL.revokeObjectURL(url); }
+}
+// Browser-only heuristic. The backend must also inspect ALL original photos globally.
+async function photoFingerprint(src: string): Promise<string | null> {
+  try {
+    const img = new window.Image();
+    if (/^https:\/\//i.test(src)) img.crossOrigin = "anonymous";
+    img.src = src;
+    await img.decode();
+    const canvas = document.createElement("canvas"); canvas.width = 9; canvas.height = 8;
+    const ctx = canvas.getContext("2d"); if (!ctx) return null;
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, 9, 8); ctx.drawImage(img, 0, 0, 9, 8);
+    const pixels = ctx.getImageData(0, 0, 9, 8).data;
+    const luminance = (i: number) => 0.299 * pixels[i * 4] + 0.587 * pixels[i * 4 + 1] + 0.114 * pixels[i * 4 + 2];
+    let hash = "";
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) hash += luminance(y * 9 + x) > luminance(y * 9 + x + 1) ? "1" : "0";
+    return hash;
+  } catch { return null; }
+}
+function similarFingerprint(a: string, b: string): boolean {
+  return a.length === 64 && b.length === 64 && Array.from(a).filter((bit, i) => bit !== b[i]).length <= 3;
+}
+async function assertUniqueUploads(incoming: string[], existing: string[]) {
+  const seen = new Set(existing.map(imageKey));
+  for (const src of incoming) {
+    const key = imageKey(src);
+    if (seen.has(key)) throw new Error("Foto kembar terdeteksi. Gunakan foto objek yang berbeda.");
+    seen.add(key);
+  }
+  // Only decode local/embedded images; remote CORS and global matching are server responsibilities.
+  const comparable = existing.filter((src) => /^(data:image\/|\/[^/])/.test(src));
+  const hashes = (await Promise.all(comparable.map(photoFingerprint))).filter((v): v is string => v !== null);
+  for (const src of incoming) {
+    const fingerprint = await photoFingerprint(src);
+    if (!fingerprint) throw new Error("Foto tidak dapat diperiksa. Pilih foto lain.");
+    if (hashes.some((hash) => similarFingerprint(hash, fingerprint))) throw new Error("Foto sangat mirip dengan foto lain. Gunakan foto yang berbeda atau minta pemeriksaan admin.");
+    hashes.push(fingerprint);
+  }
 }
 function Photo({ src, alt, className }: { src: string; alt: string; className?: string }) {
   const [broken, setBroken] = useState(false);
@@ -358,7 +445,9 @@ export default function CabuciApp() {
     void api("/api/listings", undefined, signal).then((data) => {
       if (signal.aborted) return;
       if (!Array.isArray(data.listings) || !data.listings.every(isListing)) throw new Error("Format katalog tidak valid.");
-      setAds(data.listings.filter((ad) => !isDemoListing(ad))); setDemoMode(false); setCatalogNote("");
+      const live = data.listings.filter((ad) => !isDemoListing(ad));
+      const clean = dedupeListings(live);
+      setAds(clean); setDemoMode(false); setCatalogNote(clean.length < live.length ? `${live.length - clean.length} entri duplikat atau tanpa foto disembunyikan. Perlu pemeriksaan admin.` : "");
     }).catch(() => { if (!signal.aborted) setCatalogNote("Server katalog belum terhubung. Iklan sungguhan belum tersedia."); });
     void api("/api/verification", undefined, signal).then((data) => {
       if (!signal.aborted) setVerifyStatus(verificationFrom(data).status);
@@ -380,7 +469,7 @@ export default function CabuciApp() {
     return () => window.removeEventListener("keydown", handler);
   }, []);
 
-  const filteredAds = useMemo(() => demoMode ? filterDemoAds(searchQuery, selectedDistrict, selectedCategory, onlyFavorites, favorites) : searchHyperlocalBatam({ ads, query: searchQuery, district: selectedDistrict, radiusKm: 0, category: selectedCategory, condition: "semua", maxPrice: 0, sortBy: "nearest", onlyFavorites, favorites }), [demoMode, ads, searchQuery, selectedDistrict, selectedCategory, onlyFavorites, favorites]);
+  const filteredAds = useMemo(() => demoMode ? filterDemoAds(searchQuery, selectedDistrict, selectedCategory, onlyFavorites, favorites) : dedupeListings(searchHyperlocalBatam({ ads, query: searchQuery, district: selectedDistrict, radiusKm: 0, category: selectedCategory, condition: "semua", maxPrice: 0, sortBy: "nearest", onlyFavorites, favorites })), [demoMode, ads, searchQuery, selectedDistrict, selectedCategory, onlyFavorites, favorites]);
   const prios = (demoMode ? DEMO_ADS : ads).filter((a) => a.isPriority);
   const spot = prios.length ? prios[spotlightIdx % prios.length] : null;
   const tell = (text: string, error = false) => setNotice({ text, error });
@@ -442,6 +531,7 @@ export default function CabuciApp() {
     void run("images", async () => {
       if (live) { setLiveCapturePreview(await imageData(files[0])); return; }
       const images = await Promise.all(files.slice(0, Math.max(0, 4 - previews.length)).map(imageData));
+      await assertUniqueUploads(images, [...previews, ...ads.flatMap(listingImages), ...DEMO_ADS.flatMap(listingImages)]);
       setPreviews((current) => [...current, ...images].slice(0, 4));
     });
   }
@@ -463,10 +553,12 @@ export default function CabuciApp() {
       const price = Number(newPrice.replace(/\D/g, ""));
       if (!newTitle.trim() || !newDesc.trim() || !Number.isSafeInteger(price) || price < 1000 || !ownershipProof.trim() || !previews.length || !liveCapturePreview) throw new Error("Lengkapi judul, deskripsi, harga, foto dan bukti penguasaan.");
       if (!challenge || challenge.challengeExpiresAt <= Date.now()) throw new Error("Minta challenge baru dan ambil foto bukti.");
+      if (ads.some((ad) => textKey(ad) === textKey({ title: newTitle, description: newDesc, category: newCategory }))) throw new Error("Isi iklan identik dengan iklan yang sudah ada. Ajukan pemeriksaan admin jika objek memang berbeda.");
+      await assertUniqueUploads(previews, [...ads.flatMap(listingImages), ...DEMO_ADS.flatMap(listingImages)]);
       // Server must bind challenge, ownership and Object DNA to the authenticated account.
       const own = await api("/api/ownership", { category: newCategory, ...challenge, liveCaptureData: liveCapturePreview, ownershipDocText: ownershipProof });
       if (own.verified !== true || typeof own.ownershipToken !== "string" || !own.ownershipToken) throw new Error("Bukti penguasaan belum disetujui server.");
-      const dna = await api("/api/object-dna", { mode: "create", title: newTitle.trim(), description: newDesc.trim(), category: newCategory, imageData: previews[0], ownershipToken: own.ownershipToken });
+      const dna = await api("/api/object-dna", { mode: "create", title: newTitle.trim(), description: newDesc.trim(), category: newCategory, imageData: previews[0], images: previews, district: newDistrict, ownershipToken: own.ownershipToken });
       if (dna.decision === "DUPLICATE_HOLD") throw new Error(typeof dna.aiAdvisory === "string" ? dna.aiAdvisory : "Objek terindikasi duplikat.");
       if (dna.decision !== "CLEAR" || typeof dna.dnaToken !== "string" || !dna.dnaToken) throw new Error("Pemeriksaan Object DNA belum disetujui server.");
       // Only the server may create/approve a listing; it must recheck all tokens atomically.
@@ -474,10 +566,10 @@ export default function CabuciApp() {
       if (result.status !== "approved" && result.status !== "pending") throw new Error("Server belum mengonfirmasi status iklan.");
       if (result.status === "approved") {
         if (!isListing(result.listing)) throw new Error("Respons iklan tidak valid; muat ulang katalog sebelum mencoba lagi.");
-        const listing = result.listing; if (isDemoListing(listing)) throw new Error("ID iklan server tidak valid."); setAds((current) => [listing, ...current.filter((a) => a.id !== listing.id)]); setDemoMode(false); setCatalogNote("");
+        const listing = result.listing; if (isDemoListing(listing)) throw new Error("ID iklan server tidak valid."); setAds((current) => dedupeListings([...current.filter((a) => a.id !== listing.id), listing])); setDemoMode(false); setCatalogNote("");
       }
       setNewTitle(""); setNewPrice(""); setNewDesc(""); setOwnershipProof(""); setPreviews([]); setChallenge(null); setLiveCapturePreview(""); setAgreedTerms(false); setAiConfirmed(false); setAiPriceNote(""); setOnlyFavorites(false); setActiveTab("home");
-      tell(result.status === "pending" ? "Iklan diterima server dan menunggu moderasi." : "Iklan diterbitkan oleh server.");
+      tell(result.status === "pending" ? "Iklan diterima server dan menunggu moderasi." : "Server menyetujui iklan. Entri duplikat tetap disembunyikan dari katalog.");
     });
   }
   function sendMsg(text = chatInput) {
@@ -539,8 +631,8 @@ export default function CabuciApp() {
             {selectedDistrict !== "Semua Batam" && <button type="button" className={secondary} onClick={() => setSelectedDistrict("Semua Batam")}>{selectedDistrict} · Hapus filter ×</button>}
             <div className="cabuci-demo-switch"><span>{demoMode ? "Katalog demo · bukan iklan sungguhan" : "Katalog iklan sungguhan"}</span><button type="button" onClick={() => { setDemoMode((v) => !v); setSelectedAd(null); setNotice(null); }}>{demoMode ? "Lihat iklan asli" : "Lihat demo"}</button></div>
             {!demoMode && catalogNote && <p className="cabuci-catalog-note">{catalogNote}</p>}
-            {demoMode && <p className="cabuci-catalog-note">{filteredAds.length} contoh · semua wilayah dan kategori tersedia pada demo. Foto ilustrasi dan harga contoh.</p>}
-            {filteredAds.length === 0 ? <p className={panel}>Belum ada iklan yang sesuai.</p> : <div className="cabuci-listings" aria-label={onlyFavorites ? "Iklan favorit" : "Iklan di Batam"}>{filteredAds.map((ad) => <article key={ad.id} className="cabuci-listing">
+            {demoMode && <p className="cabuci-catalog-note">{filteredAds.length} contoh unik · foto ilustrasi dan harga contoh. Wilayah tanpa objek unik tidak diisi dengan salinan.</p>}
+            {filteredAds.length === 0 ? <p className={panel}>Belum ada iklan unik yang sesuai. Coba wilayah atau kategori lain.</p> : <div className="cabuci-listings" aria-label={onlyFavorites ? "Iklan favorit" : "Iklan di Batam"}>{filteredAds.map((ad) => <article key={ad.id} className="cabuci-listing">
               <button type="button" className="cabuci-listing-open" onClick={() => setSelectedAd(ad)}>
                 <Photo key={ad.image} src={ad.image} alt={ad.title} className="cabuci-listing-photo" />
                 <div className="cabuci-listing-copy"><h3 title={ad.title}>{ad.title}</h3><p title={fmtRp(ad.price)}>{compactRp(ad.price)}</p><span className="cabuci-listing-location">{ad.district}</span>{isDemoListing(ad) && <span className="cabuci-demo-tag">DEMO</span>}</div>
@@ -579,7 +671,7 @@ export default function CabuciApp() {
         <nav aria-label="Navigasi utama" className="cabuci-nav">{TABS.map((t) => <button type="button" key={t.id} aria-label={t.label} aria-current={activeTab === t.id ? "page" : undefined} onClick={() => changeTab(t.id)} disabled={busy !== null} className={`cabuci-nav-item ${t.id === "sell" ? "cabuci-nav-sell" : ""} ${activeTab === t.id ? "cabuci-nav-active" : ""}`}>
           <span className={t.id === "sell" ? "cabuci-sell-circle" : "cabuci-nav-icon"}><UIIcon name={t.icon} /></span>{t.id !== "sell" && <span>{t.label}</span>}
         </button>)}</nav>
-        {selectedAd && <Modal title="Detail iklan" onClose={() => setSelectedAd(null)}><Photo key={selectedAd.image} src={selectedAd.image} alt={selectedAd.title} className="h-52 w-full rounded-xl object-cover" />{Array.isArray(selectedAd.images) && <div className="grid grid-cols-4 gap-2">{selectedAd.images.slice(0, 4).map((src, i) => <Photo key={i} src={src} alt={`Foto ${i + 1}`} className="h-16 w-full rounded-lg object-cover" />)}</div>}<h3 className="font-bold">{selectedAd.title}</h3><p className="text-lg font-extrabold text-blue-700">{fmtRp(selectedAd.price)}</p><p className="text-xs text-slate-500">{selectedAd.district} · {selectedAd.sellerName}</p><p className="whitespace-pre-wrap break-words text-sm">{selectedAd.description}</p>{isDemoListing(selectedAd) ? <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-900">Contoh katalog, bukan barang yang ditawarkan penjual. Chat dan transaksi tidak tersedia.</p> : <button type="button" className={primary} onClick={() => openChat(selectedAd)}>Chat penjual</button>}<div className="flex gap-2"><button type="button" className={secondary} onClick={() => toggleFavorite(selectedAd.id)}>{favorites.includes(selectedAd.id) ? "Hapus favorit" : "Simpan favorit"}</button>{!isDemoListing(selectedAd) && <button type="button" className={secondary} onClick={() => { setReportModal(selectedAd); setSelectedAd(null); setReportReason(""); }}>Laporkan</button>}</div></Modal>}
+        {selectedAd && <Modal title="Detail iklan" onClose={() => setSelectedAd(null)}><Photo key={selectedAd.image} src={selectedAd.image} alt={selectedAd.title} className="h-52 w-full rounded-xl object-cover" />{Array.isArray(selectedAd.images) && <div className="grid grid-cols-4 gap-2">{listingImages(selectedAd).filter((src) => imageKey(src) !== imageKey(selectedAd.image)).slice(0, 3).map((src, i) => <Photo key={i} src={src} alt={`Foto ${i + 1}`} className="h-16 w-full rounded-lg object-cover" />)}</div>}<h3 className="font-bold">{selectedAd.title}</h3><p className="text-lg font-extrabold text-blue-700">{fmtRp(selectedAd.price)}</p><p className="text-xs text-slate-500">{selectedAd.district} · {selectedAd.sellerName}</p><p className="whitespace-pre-wrap break-words text-sm">{selectedAd.description}</p>{isDemoListing(selectedAd) ? <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-900">Contoh katalog, bukan barang yang ditawarkan penjual. Chat dan transaksi tidak tersedia.</p> : <button type="button" className={primary} onClick={() => openChat(selectedAd)}>Chat penjual</button>}<div className="flex gap-2"><button type="button" className={secondary} onClick={() => toggleFavorite(selectedAd.id)}>{favorites.includes(selectedAd.id) ? "Hapus favorit" : "Simpan favorit"}</button>{!isDemoListing(selectedAd) && <button type="button" className={secondary} onClick={() => { setReportModal(selectedAd); setSelectedAd(null); setReportReason(""); }}>Laporkan</button>}</div></Modal>}
         {reportModal && <Modal title="Laporkan iklan" onClose={() => setReportModal(null)}><p className="text-sm">{reportModal.title}</p><textarea aria-label="Alasan laporan" className={field} maxLength={500} value={reportReason} onChange={(e) => setReportReason(e.target.value)} placeholder="Jelaskan alasan laporan" /><button type="button" className={primary} disabled={busy !== null || !reportReason.trim()} onClick={sendReport}>Kirim laporan</button></Modal>}
         {showLegal && <Modal title="Pusat Bantuan CABUCI" onClose={() => setShowLegal(false)}><p className="text-sm">CABUCI adalah direktori iklan baris Kota Batam, bukan penyedia transaksi atau pembayaran. Iklan wajib benar, penjual wajib terverifikasi dan satu objek fisik tidak boleh diiklankan berulang. Periksa objek sebelum melakukan kesepakatan.</p><p className="text-xs text-slate-500">Ringkasan ini bukan pengganti kebijakan privasi dan syarat layanan resmi yang wajib disediakan pengelola sebelum peluncuran.</p><button type="button" className={primary} onClick={() => setShowLegal(false)}>Mengerti</button></Modal>}
       </div>
