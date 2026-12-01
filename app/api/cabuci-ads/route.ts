@@ -8,9 +8,55 @@ const TABLE = "cabuci_ad_campaigns";
 const headers = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
 const reply = (data: unknown, status = 200) => Response.json(data, { status, headers });
 class ApiError extends Error { constructor(message: string, public status = 400) { super(message); } }
-function env(name: string, fallback?: string) { const v = process.env[name] || (fallback ? process.env[fallback] : undefined); if (!v) throw new ApiError(`Konfigurasi V12 ${name} belum tersedia.`, 503); return v; }
-function db() { return createClient(env("CABUCI_ADS_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_URL"), env("CABUCI_ADS_SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }); }
-function authClient() { return createClient(env("CABUCI_ADS_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_URL"), env("CABUCI_ADS_SUPABASE_ANON_KEY", "NEXT_PUBLIC_SUPABASE_ANON_KEY"), { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }); }
+// V12.2: explicit Supabase gateway credentials; never forward caller JWT to the privileged client.
+function env(name: string) {
+ const v = process.env[name]?.trim();
+ if (!v) throw new ApiError(`Konfigurasi V12 ${name} belum tersedia.`, 503);
+ return v;
+}
+function keyKind(key: string): "SECRET" | "PUBLISHABLE" | "LEGACY_SERVICE_ROLE" | "LEGACY_ANON" | "UNKNOWN" {
+ if (key.startsWith("sb_secret_") && key.length > 10) return "SECRET";
+ if (key.startsWith("sb_publishable_") && key.length > 15) return "PUBLISHABLE";
+ try {
+  const parts = key.split(".");
+  if (parts.length === 3) {
+   const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+   if (payload.role === "service_role") return "LEGACY_SERVICE_ROLE";
+   if (payload.role === "anon") return "LEGACY_ANON";
+  }
+ } catch { /* format check only; Supabase verifies credentials */ }
+ return "UNKNOWN";
+}
+function gatewayClient(privileged: boolean) {
+ const url = env("CABUCI_ADS_SUPABASE_URL");
+ const key = env(privileged ? "CABUCI_ADS_SUPABASE_SERVICE_ROLE_KEY" : "CABUCI_ADS_SUPABASE_ANON_KEY");
+ const kind = keyKind(key);
+ if (privileged ? kind !== "SECRET" && kind !== "LEGACY_SERVICE_ROLE" : kind !== "PUBLISHABLE" && kind !== "LEGACY_ANON") {
+  throw new ApiError(privileged ? "Konfigurasi SERVICE_ROLE_KEY bukan Secret Key/service_role yang valid." : "Konfigurasi ANON_KEY bukan Publishable Key/anon yang valid.", 503);
+ }
+ let base: URL;
+ try { base = new URL(url); } catch { throw new ApiError("URL Supabase tidak valid.", 503); }
+ if (base.protocol !== "https:" || base.username || base.password || base.search || base.hash || base.pathname !== "/") throw new ApiError("URL Supabase harus berupa HTTPS Project URL tanpa path tambahan.", 503);
+ const opaque = kind === "SECRET" || kind === "PUBLISHABLE";
+ const gatewayFetch: typeof fetch = async (input, init) => {
+  const target = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+  if (target.origin !== base.origin) throw new Error("Unexpected Supabase request origin");
+  const h = new Headers(input instanceof Request ? input.headers : undefined);
+  new Headers(init?.headers).forEach((v,k) => h.set(k,v));
+  h.set("apikey", key);
+  if (privileged) {
+   if (opaque) h.delete("Authorization");
+   else h.set("Authorization", `Bearer ${key}`);
+  } else if (opaque && h.get("Authorization")?.replace(/^Bearer\s+/i, "") === key) {
+   // Remove only SDK's API-key-as-Bearer fallback; keep real user JWTs.
+   h.delete("Authorization");
+  }
+  return fetch(input, { ...init, headers: h, redirect: "error" });
+ };
+ return createClient(base.origin, key, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }, global: { fetch: gatewayFetch } });
+}
+function db() { return gatewayClient(true); }
+function authClient() { return gatewayClient(false); }
 function permitted(id: string) { return env("CABUCI_ADS_ADMIN_IDS").split(",").map(x => x.trim().toLowerCase()).includes(id.toLowerCase()); }
 async function adminId(req: Request) {
  const token = req.headers.get("authorization")?.match(/^Bearer (\S+)$/i)?.[1];
@@ -48,11 +94,12 @@ export async function GET(req: Request) {
    const httpStatus = Number.isInteger(status) && status >= 100 && status <= 599 ? status : 0;
    const msg = typeof error.message === "string" ? error.message.toLowerCase() : "";
    const category = /invalid api key|no api key|unauthorized|invalid jwt|jwt.*invalid/.test(msg) ? "AUTH_OR_KEY" : /fetch failed|failed to fetch|network|enotfound|getaddrinfo|econnrefused|timeout/.test(msg) ? "NETWORK" : code === "PGRST205" || code === "PGRST204" || code === "42P01" || code === "42703" ? "SCHEMA" : code === "42501" ? "PERMISSION" : httpStatus === 401 || httpStatus === 403 ? "AUTH_OR_PERMISSION" : "OTHER";
-   const diagnostic = { code, upstream_status: httpStatus, category };
+   const permission_target = code === "42501" ? (/schema/.test(msg) ? "SCHEMA" : /column/.test(msg) ? "COLUMN" : /table|relation/.test(msg) ? "TABLE" : /row.level security/.test(msg) ? "RLS" : "UNSPECIFIED") : undefined;
+   const diagnostic = { revision: "V12.2", code, upstream_status: httpStatus, category, key_kind: keyKind(env("CABUCI_ADS_SUPABASE_SERVICE_ROLE_KEY")), permission_target };
    console.error("CABUCI V12 campaign read failed", diagnostic);
    return reply({ error: "Database advertising belum dapat diakses.", ...(process.env.VERCEL_ENV === "preview" ? { diagnostic } : {}) }, 503);
   }
-  return reply({ campaigns: ((data ?? []) as Campaign[]).filter(c=>activeCampaign(c)) });
+  return reply({ campaigns: ((data ?? []) as Campaign[]).filter(c=>activeCampaign(c)), ...(process.env.VERCEL_ENV === "preview" ? { revision: "V12.2" } : {}) });
  } catch(e) { return fail(e); }
 }
 export async function POST(req: Request) {
