@@ -41,8 +41,17 @@ export async function GET(req: Request) {
    if (!data || !activeCampaign(data) || !data.image_data) throw new ApiError("Foto tidak ditemukan.", 404);
    return new Response(new Uint8Array(Buffer.from(data.image_data, "base64")), { headers: { ...headers, "Content-Type": "image/jpeg", "Content-Disposition": 'inline; filename="campaign.jpg"' } });
   }
-  const { data, error } = await client.from(TABLE).select(CAMPAIGN_FIELDS).eq("enabled", true).eq("archived", false).order("priority", { ascending: false }).order("id").limit(MAX_CAMPAIGNS);
-  if (error) throw new ApiError("Database advertising belum siap. Jalankan SQL V12.", 503);
+  const { data, error, status } = await client.from(TABLE).select(CAMPAIGN_FIELDS).eq("enabled", true).eq("archived", false).order("priority", { ascending: false }).order("id").limit(MAX_CAMPAIGNS);
+  if (error) {
+   const rawCode = typeof error.code === "string" ? error.code : "";
+   const code = /^(?:PGRST[0-9]{3}|[0-9A-Z]{5})$/.test(rawCode) ? rawCode : "UNKNOWN";
+   const httpStatus = Number.isInteger(status) && status >= 100 && status <= 599 ? status : 0;
+   const msg = typeof error.message === "string" ? error.message.toLowerCase() : "";
+   const category = /invalid api key|no api key|unauthorized|invalid jwt|jwt.*invalid/.test(msg) ? "AUTH_OR_KEY" : /fetch failed|failed to fetch|network|enotfound|getaddrinfo|econnrefused|timeout/.test(msg) ? "NETWORK" : code === "PGRST205" || code === "PGRST204" || code === "42P01" || code === "42703" ? "SCHEMA" : code === "42501" ? "PERMISSION" : httpStatus === 401 || httpStatus === 403 ? "AUTH_OR_PERMISSION" : "OTHER";
+   const diagnostic = { code, upstream_status: httpStatus, category };
+   console.error("CABUCI V12 campaign read failed", diagnostic);
+   return reply({ error: "Database advertising belum dapat diakses.", ...(process.env.VERCEL_ENV === "preview" ? { diagnostic } : {}) }, 503);
+  }
   return reply({ campaigns: ((data ?? []) as Campaign[]).filter(c=>activeCampaign(c)) });
  } catch(e) { return fail(e); }
 }
