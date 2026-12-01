@@ -1,10 +1,11 @@
 import { createClient } from "@supabase/supabase-js";
 import { createHash, randomUUID } from "node:crypto";
-import { activeCampaign, CAMPAIGN_FIELDS, FORMATS, THEMES, PLACEMENTS, TARGETS, MAX_IMAGE_BYTES, MAX_CAMPAIGNS } from "../../cabuci-advertising";
+import { activeCampaign, CAMPAIGN_FIELDS, FORMATS, THEMES, PLACEMENTS, TARGETS, MAX_IMAGE_BYTES, MAX_CAMPAIGNS, SLOT_POLICY_FIELDS, DEFAULT_SLOT_POLICY, validSlotPolicy } from "../../cabuci-advertising";
 import type { Campaign } from "../../cabuci-advertising";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const TABLE = "cabuci_ad_campaigns";
+const POLICY_TABLE = "cabuci_ad_slot_policy";
 const headers = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
 const reply = (data: unknown, status = 200) => Response.json(data, { status, headers });
 class ApiError extends Error { constructor(message: string, public status = 400) { super(message); } }
@@ -95,11 +96,13 @@ export async function GET(req: Request) {
    const msg = typeof error.message === "string" ? error.message.toLowerCase() : "";
    const category = /invalid api key|no api key|unauthorized|invalid jwt|jwt.*invalid/.test(msg) ? "AUTH_OR_KEY" : /fetch failed|failed to fetch|network|enotfound|getaddrinfo|econnrefused|timeout/.test(msg) ? "NETWORK" : code === "PGRST205" || code === "PGRST204" || code === "42P01" || code === "42703" ? "SCHEMA" : code === "42501" ? "PERMISSION" : httpStatus === 401 || httpStatus === 403 ? "AUTH_OR_PERMISSION" : "OTHER";
    const permission_target = code === "42501" ? (/schema/.test(msg) ? "SCHEMA" : /column/.test(msg) ? "COLUMN" : /table|relation/.test(msg) ? "TABLE" : /row.level security/.test(msg) ? "RLS" : "UNSPECIFIED") : undefined;
-   const diagnostic = { revision: "V12.2", code, upstream_status: httpStatus, category, key_kind: keyKind(env("CABUCI_ADS_SUPABASE_SERVICE_ROLE_KEY")), permission_target };
+   const diagnostic = { revision: "V12.4", code, upstream_status: httpStatus, category, key_kind: keyKind(env("CABUCI_ADS_SUPABASE_SERVICE_ROLE_KEY")), permission_target };
    console.error("CABUCI V12 campaign read failed", diagnostic);
    return reply({ error: "Database advertising belum dapat diakses.", ...(process.env.VERCEL_ENV === "preview" ? { diagnostic } : {}) }, 503);
   }
-  return reply({ campaigns: ((data ?? []) as Campaign[]).filter(c=>activeCampaign(c)), ...(process.env.VERCEL_ENV === "preview" ? { revision: "V12.2" } : {}) });
+  const policyResult = await client.from(POLICY_TABLE).select(SLOT_POLICY_FIELDS).eq("id",1).maybeSingle();
+  const policy = policyResult.error || !validSlotPolicy(policyResult.data) ? DEFAULT_SLOT_POLICY : policyResult.data;
+  return reply({ slot_policy: {premium:policy.premium,regular:policy.regular,internal:policy.internal}, campaigns: ((data ?? []) as Campaign[]).filter(c=>activeCampaign(c)), ...(process.env.VERCEL_ENV === "preview" ? { revision: "V12.4" } : {}) });
  } catch(e) { return fail(e); }
 }
 export async function POST(req: Request) {
@@ -118,7 +121,17 @@ export async function POST(req: Request) {
    const [rows, audit] = await Promise.all([client.from(TABLE).select(CAMPAIGN_FIELDS).order("archived").order("updated_at", { ascending: false }).limit(MAX_CAMPAIGNS + 1), client.from("cabuci_ad_audit").select("id,campaign_id,action,actor,created_at").order("id", { ascending: false }).limit(30)]);
    if (rows.error || audit.error) throw new ApiError("Database advertising belum siap.", 503);
    if ((rows.data?.length ?? 0) > MAX_CAMPAIGNS) throw new ApiError("Jumlah campaign melebihi batas V12.", 409);
-   return reply({ campaigns: rows.data ?? [], audit: audit.data ?? [] });
+   const policy = await client.from(POLICY_TABLE).select(SLOT_POLICY_FIELDS).eq("id",1).maybeSingle();
+   return reply({ campaigns: rows.data ?? [], audit: audit.data ?? [], slot_policy: !policy.error && validSlotPolicy(policy.data) ? policy.data : null });
+  }
+  if (body.action === "save_policy") {
+   const policy = body.slot_policy;
+   if (!validSlotPolicy(policy)) throw new ApiError("Total slot harus 5, masing-masing kelompok minimal 1 dan maksimal 3.");
+   const version = text(body.version,80);
+   const result = await client.from(POLICY_TABLE).update({premium:policy.premium,regular:policy.regular,internal:policy.internal,updated_at:new Date().toISOString(),updated_by:actor}).eq("id",1).eq("updated_at",version).select(SLOT_POLICY_FIELDS).maybeSingle();
+   if(result.error) throw new ApiError("Pengaturan slot gagal disimpan. Periksa SQL V12.4.",503);
+   if(!result.data) throw new ApiError("Pengaturan slot berubah atau belum tersedia. Refresh daftar.",409);
+   return reply({slot_policy:result.data});
   }
   if (body.action === "preview") {
    const id = text(body.id,80);
