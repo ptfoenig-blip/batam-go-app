@@ -344,6 +344,7 @@ const DEMO_ADS: AdItem[] = DEMO_PHOTOS.flatMap((photo, i): AdItem[] => {
     id: `${DEMO_PREFIX}${photo.slug}`,
     title: photo.title, price: photo.price, category: photo.category, district,
     distanceKm: 0, sellerName: "Katalog demo CABUCI", isVerified: false, whatsapp: "",
+    views: 0, waClicks: 0,
     description: `${photo.description}
 
 Harga dan wilayah hanya simulasi. Foto stok Pexels, bukan foto objek penjual atau bukti lokasi. Sumber: ${photo.origin}`,
