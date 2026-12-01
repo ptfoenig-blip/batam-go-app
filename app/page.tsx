@@ -413,7 +413,7 @@ function filterDemoAds(query: string, district: string, category: Category, favo
     words.every((word) => `${ad.title} ${ad.category} ${ad.district} ${ad.description}`.toLocaleLowerCase("id-ID").includes(word)));
 }
 
-type IconName = "home" | "heart" | "plus" | "chat" | "user" | "search" | "bell" | "cart" | "close";
+type IconName = "home" | "heart" | "plus" | "chat" | "user" | "search" | "bell" | "cart" | "close" | "pin";
 const TABS: { id: TabType; label: string; icon: IconName }[] = [
   { id: "home", label: "Beranda", icon: "home" },
   { id: "favorites", label: "Favorit", icon: "heart" },
@@ -432,6 +432,7 @@ function UIIcon({ name, filled = false }: { name: IconName; filled?: boolean }) 
     bell: <><path d="M18 8a6 6 0 0 0-12 0c0 6-3 7-3 9h18c0-2-3-3-3-9M10 21h4M12 2V1" /></>,
     cart: <><path d="M2 3h3l3.2 13h11l3-10H6" /><circle cx="9" cy="21" r="1" /><circle cx="19" cy="21" r="1" /></>,
     close: <path d="m6 6 12 12M18 6 6 18" />,
+    pin: <><path d="M12 21s-6-5.4-6-11a6 6 0 1 1 12 0c0 5.6-6 11-6 11Z" /><circle cx="12" cy="10" r="2.2" /></>,
   };
   return <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
 }
@@ -591,20 +592,20 @@ const CABUCI_CSS = `
 .cabuci-shell { background:#edf0f6; color:#101114; }
 .cabuci-app { width:100%; max-width:448px; background:#e9edf5; padding-bottom:calc(78px + env(safe-area-inset-bottom, 0px)); box-shadow:0 4px 26px #33415518; font-family:Arial, Helvetica, sans-serif; }
 .cabuci-app *, .cabuci-app *::before, .cabuci-app *::after { box-sizing:border-box; }
-.cabuci-header { display:flex; flex-direction:column; align-items:stretch; gap:5px; padding:8px 4.3% 13px; border-radius:0 0 38px 38px; background:linear-gradient(108deg,#05e5c3 0%,#009de9 51%,#8c50f6 100%); }
-.cabuci-brand-row { display:flex; align-items:center; justify-content:flex-start; min-height:0; }
-.cabuci-brand-logo { display:block; width:32%; max-width:124px; height:auto; object-fit:contain; flex-shrink:0; }
-.cabuci-search-row { display:flex; align-items:center; gap:clamp(10px,3vw,17px); }
+.cabuci-header { display:flex; flex-direction:column; align-items:stretch; gap:8px; padding:10px 4.3% 14px; border-radius:0 0 38px 38px; background:linear-gradient(108deg,#05e5c3 0%,#009de9 51%,#8c50f6 100%); }
+.cabuci-brand-row { display:flex; align-items:flex-start; justify-content:space-between; min-height:28px; gap:12px; }
+.cabuci-brand-logo { display:block; width:24%; max-width:92px; height:auto; object-fit:contain; flex-shrink:0; margin-top:1px; }
+.cabuci-search-row { display:flex; align-items:center; gap:clamp(10px,3vw,14px); }
 .cabuci-profile-brand { display:flex; align-items:center; justify-content:center; padding:12px; border-radius:16px; background:linear-gradient(108deg,#05e5c3,#009de9,#8c50f6); }
 .cabuci-profile-logo { display:block; width:180px; max-width:100%; height:auto; object-fit:contain; }
-.cabuci-search { display:flex; flex:1; min-width:0; align-items:center; height:35px; border-radius:999px; background:#fff; padding:0 13px 0 16px; box-shadow:0 4px 9px #1b536a24; }
-.cabuci-search input { width:100%; min-width:0; flex:1; border:0; outline:0; background:transparent; font-size:14px; font-weight:400; color:#222; }
+.cabuci-search { display:flex; flex:1; min-width:0; align-items:center; height:44px; border-radius:999px; background:#fff; padding:0 13px 0 18px; box-shadow:0 4px 9px #1b536a24; }
+.cabuci-search input { width:100%; min-width:0; flex:1; border:0; outline:0; background:transparent; font-size:16px; font-weight:400; color:#222; }
 .cabuci-search input::placeholder { color:#85878b; opacity:1; }
 .cabuci-search input::-webkit-search-cancel-button { display:none; }
 .cabuci-search button, .cabuci-header-action { display:grid; place-items:center; flex-shrink:0; border:0; background:transparent; padding:0; }
-.cabuci-search button { color:#85878b; width:23px; height:28px; }
-.cabuci-header-action { color:white; width:30px; height:36px; }
-.cabuci-header-action svg { width:28px; height:28px; }
+.cabuci-search button { color:#85878b; width:28px; height:30px; }
+.cabuci-header-action { color:white; width:34px; height:40px; }
+.cabuci-header-action svg { width:29px; height:29px; }
 .cabuci-main { display:flex; flex-direction:column; gap:12px; padding:8px 3% 14px; }
 .cabuci-promo { display:block; position:relative; overflow:hidden; width:100%; border:0; border-radius:15px; background:#27cfc5; padding:0; }
 .cabuci-promo-art { display:block; width:100%; height:auto; aspect-ratio:666/150; object-fit:contain; }
@@ -627,6 +628,11 @@ const CABUCI_CSS = `
 .cabuci-heart-active { color:#e84c66; }
 .cabuci-section-title { font-size:19px; font-weight:700; }
 .cabuci-demo-switch { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 10px; border-radius:12px; background:#fff; color:#475569; font-size:11px; }
+.cabuci-location-pill { display:flex; align-items:center; justify-content:flex-end; gap:4px; color:#fff; padding:4px 0 0; flex-shrink:0; min-width:0; }
+.cabuci-location-pill svg { width:16px; height:16px; flex-shrink:0; }
+.cabuci-location-pill select { appearance:none; -webkit-appearance:none; border:0; background:transparent; color:#fff; font-size:14px; font-weight:700; line-height:1.1; max-width:118px; padding:0; margin:0; outline:0; }
+.cabuci-location-pill select option { color:#111; }
+.cabuci-location-pill em { font-style:normal; font-size:12px; margin-left:1px; }
 .cabuci-demo-switch button { flex-shrink:0; background:#e0f2fe; color:#075985; border-radius:9px; padding:6px 9px; font-weight:600; }
 .cabuci-demo-tag { display:inline-block; position:absolute; left:5px; bottom:5px; font-size:9px; font-weight:700; line-height:1.3; color:#78350f; background:#fef3c7; padding:2px 5px; border-radius:4px; }
 .cabuci-listing-location { display:block; color:#64748b; font-size:10px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; margin-top:3px; }
@@ -642,10 +648,12 @@ const CABUCI_CSS = `
 .cabuci-app button:focus-visible, .cabuci-app input:focus-visible, .cabuci-app select:focus-visible { outline:2px solid #2563eb; outline-offset:2px; }
 .cabuci-app button:disabled { opacity:.55; cursor:not-allowed; }
 @media(max-width:350px) {
-  .cabuci-header { padding:6px 4% 11px; border-radius:0 0 28px 28px; }
+  .cabuci-header { padding:8px 4% 12px; border-radius:0 0 28px 28px; }
   .cabuci-search-row { gap:8px; }
-  .cabuci-header-action { width:26px; }
-  .cabuci-header-action svg { width:25px; height:25px; }
+  .cabuci-brand-logo { width:25%; max-width:88px; }
+  .cabuci-location-pill select { font-size:13px; max-width:102px; }
+  .cabuci-header-action { width:30px; }
+  .cabuci-header-action svg { width:27px; height:27px; }
   .cabuci-main { gap:9px; }
   .cabuci-category-art { width:62px; height:42px; }
   .cabuci-category, .cabuci-listing-copy h3 { font-size:13px; }
@@ -858,6 +866,13 @@ export default function CabuciApp() {
         <header className="cabuci-header">
           <div className="cabuci-brand-row">
             <Photo src={CABUCI_LOGO} alt="CABUCI" className="cabuci-brand-logo" />
+            <label className="cabuci-location-pill" aria-label="Pilih lokasi pencarian">
+              <UIIcon name="pin" />
+              <select value={selectedDistrict} onChange={(e) => { setSelectedDistrict(e.target.value); changeTab("home"); }}>
+                {DISTRICTS.map((d) => <option key={d} value={d}>{d}</option>)}
+              </select>
+              <em>▾</em>
+            </label>
           </div>
           <div className="cabuci-search-row">
           <div className="cabuci-search">
