@@ -1,9 +1,12 @@
 import { createClient } from "@supabase/supabase-js";
 import { createHash, randomUUID } from "node:crypto";
-import { activeCampaign, TARGETING_FIELDS, DISTRICT_TARGETS, CATEGORY_TARGETS, FORMATS, THEMES, PLACEMENTS, TARGETS, MAX_IMAGE_BYTES, MAX_CAMPAIGNS, SLOT_POLICY_FIELDS, DEFAULT_SLOT_POLICY, validSlotPolicy } from "../../cabuci-advertising";
+import { activeCampaign, validCampaign, DISTRICT_TARGETS, CATEGORY_TARGETS, FORMATS, THEMES, PLACEMENTS, TARGETS, MAX_IMAGE_BYTES, MAX_CAMPAIGNS, SLOT_POLICY_FIELDS, DEFAULT_SLOT_POLICY, validSlotPolicy } from "../../cabuci-advertising";
 import type { Campaign } from "../../cabuci-advertising";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+// V12.7.1: a literal projection preserves Supabase select type inference.
+// Keep in sync with the shared TARGETING_FIELDS projection.
+const TARGETING_FIELDS = "id,format,theme,placement,title,description,cta,target,priority,enabled,archived,starts_at,ends_at,updated_at,image_hash,audience_district,audience_category,frequency_cap";
 const TABLE = "cabuci_ad_campaigns";
 const POLICY_TABLE = "cabuci_ad_slot_policy";
 const headers = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
@@ -68,6 +71,11 @@ async function adminId(req: Request) {
  return data.user.id;
 }
 function fail(e: unknown) { if (e instanceof ApiError) return reply({ error: e.message }, e.status); console.error("CABUCI V12 unexpected operation failure"); return reply({ error: "Operasi advertising gagal. Periksa konfigurasi dan log server." }, 500); }
+// Validate the returned shape rather than asserting SDK error types as campaigns.
+function checkedCampaigns(value: unknown): Campaign[] {
+ if (!Array.isArray(value) || !value.every(validCampaign)) throw new ApiError("Struktur data campaign tidak valid.", 503);
+ return value;
+}
 const record = (v: unknown): Record<string, unknown> => { if (!v || typeof v !== "object" || Array.isArray(v)) throw new ApiError("Data tidak valid."); return v as Record<string, unknown>; };
 function text(v: unknown, max: number, required = true) { if (typeof v !== "string" || v.trim().length > max || (required && !v.trim())) throw new ApiError("Panjang teks tidak valid."); return v.trim(); }
 function choice<T extends string>(v: unknown, values: readonly T[]): T { if (typeof v !== "string" || !values.includes(v as T)) throw new ApiError("Pilihan tidak valid."); return v as T; }
@@ -116,13 +124,13 @@ export async function GET(req: Request) {
    const msg = typeof error.message === "string" ? error.message.toLowerCase() : "";
    const category = /invalid api key|no api key|unauthorized|invalid jwt|jwt.*invalid/.test(msg) ? "AUTH_OR_KEY" : /fetch failed|failed to fetch|network|enotfound|getaddrinfo|econnrefused|timeout/.test(msg) ? "NETWORK" : code === "PGRST205" || code === "PGRST204" || code === "42P01" || code === "42703" ? "SCHEMA" : code === "42501" ? "PERMISSION" : httpStatus === 401 || httpStatus === 403 ? "AUTH_OR_PERMISSION" : "OTHER";
    const permission_target = code === "42501" ? (/schema/.test(msg) ? "SCHEMA" : /column/.test(msg) ? "COLUMN" : /table|relation/.test(msg) ? "TABLE" : /row.level security/.test(msg) ? "RLS" : "UNSPECIFIED") : undefined;
-   const diagnostic = { revision: "V12.7", code, upstream_status: httpStatus, category, key_kind: keyKind(env("CABUCI_ADS_SUPABASE_SERVICE_ROLE_KEY")), permission_target };
+   const diagnostic = { revision: "V12.7.1", code, upstream_status: httpStatus, category, key_kind: keyKind(env("CABUCI_ADS_SUPABASE_SERVICE_ROLE_KEY")), permission_target };
    console.error("CABUCI V12 campaign read failed", diagnostic);
    return reply({ error: "Database advertising belum dapat diakses.", ...(process.env.VERCEL_ENV === "preview" ? { diagnostic } : {}) }, 503);
   }
   const policyResult = await client.from(POLICY_TABLE).select(SLOT_POLICY_FIELDS).eq("id",1).maybeSingle();
   const policy = policyResult.error || !validSlotPolicy(policyResult.data) ? DEFAULT_SLOT_POLICY : policyResult.data;
-  return reply({ slot_policy: {premium:policy.premium,regular:policy.regular,internal:policy.internal}, campaigns: ((data ?? []) as Campaign[]).filter(c=>activeCampaign(c)), ...(process.env.VERCEL_ENV === "preview" ? { revision: "V12.7" } : {}) });
+  return reply({ slot_policy: {premium:policy.premium,regular:policy.regular,internal:policy.internal}, campaigns: checkedCampaigns(data ?? []).filter(c=>activeCampaign(c)), ...(process.env.VERCEL_ENV === "preview" ? { revision: "V12.7.1" } : {}) });
  } catch(e) { return fail(e); }
 }
 export async function POST(req: Request) {
