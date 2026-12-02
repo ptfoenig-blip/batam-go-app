@@ -78,6 +78,26 @@ function jpeg(v: unknown) {
  if (bytes.length < 10 || bytes.length > MAX_IMAGE_BYTES || bytes.toString("base64") !== v || bytes[0] !== 255 || bytes[1] !== 216 || bytes[2] !== 255 || bytes[bytes.length-2] !== 255 || bytes[bytes.length-1] !== 217) throw new ApiError("JPEG tidak valid atau terlalu besar.");
  return { image_data: v, image_hash: createHash("sha256").update(bytes).digest("hex") };
 }
+function analyticsScope() { return process.env.VERCEL_ENV === "production" ? "production" : process.env.VERCEL_ENV === "preview" ? "preview" : "development"; }
+function reportDate(v: unknown) {
+ if(typeof v!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new ApiError("Tanggal laporan tidak valid.");
+ const t=Date.parse(v+"T00:00:00Z"); if(!Number.isFinite(t)||new Date(t).toISOString().slice(0,10)!==v) throw new ApiError("Tanggal laporan tidak valid."); return v;
+}
+async function recordAnalytics(req: Request,body: Record<string,unknown>) {
+ if(req.headers.get("sec-fetch-site") && req.headers.get("sec-fetch-site")!=="same-origin") throw new ApiError("Origin tidak diizinkan.",403);
+ if(!req.headers.get("content-type")?.toLowerCase().startsWith("application/json")) throw new ApiError("Format request tidak valid.",415);
+ const origin=req.headers.get("origin");
+ if(origin) { let host:string; try { const parsed=new URL(origin); if(!["https:","http:"].includes(parsed.protocol)) throw new Error(); host=parsed.host; } catch {throw new ApiError("Origin tidak valid.",403);} if(host!==new URL(req.url).host && host!==req.headers.get("host")) throw new ApiError("Origin tidak diizinkan.",403); }
+ if(req.headers.get("sec-gpc")==="1"||req.headers.get("dnt")==="1") return reply({accepted:0});
+ const visitor=body.visitor;
+ if(typeof visitor!=="string"||! /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(visitor)) throw new ApiError("Visitor tidak valid.");
+ if(!Array.isArray(body.events)||body.events.length<1||body.events.length>12) throw new ApiError("Batch analytics tidak valid.");
+ const events=body.events.map(v=>{const e=record(v);return {id:text(e.id,80),kind:choice(e.kind,["impression","click"] as const)};});
+ const hash=createHash("sha256").update("cabuci-v125:"+analyticsScope()+":"+visitor.toLowerCase()).digest("hex");
+ const {data,error}=await db().rpc("cabuci_ad_record_events",{p_scope:analyticsScope(),p_visitor:hash,p_events:events});
+ if(error) throw new ApiError("Analytics belum tersedia.",503);
+ return reply({accepted:data});
+}
 export async function GET(req: Request) {
  try {
   const client = db(); const imageId = new URL(req.url).searchParams.get("image");
@@ -96,13 +116,13 @@ export async function GET(req: Request) {
    const msg = typeof error.message === "string" ? error.message.toLowerCase() : "";
    const category = /invalid api key|no api key|unauthorized|invalid jwt|jwt.*invalid/.test(msg) ? "AUTH_OR_KEY" : /fetch failed|failed to fetch|network|enotfound|getaddrinfo|econnrefused|timeout/.test(msg) ? "NETWORK" : code === "PGRST205" || code === "PGRST204" || code === "42P01" || code === "42703" ? "SCHEMA" : code === "42501" ? "PERMISSION" : httpStatus === 401 || httpStatus === 403 ? "AUTH_OR_PERMISSION" : "OTHER";
    const permission_target = code === "42501" ? (/schema/.test(msg) ? "SCHEMA" : /column/.test(msg) ? "COLUMN" : /table|relation/.test(msg) ? "TABLE" : /row.level security/.test(msg) ? "RLS" : "UNSPECIFIED") : undefined;
-   const diagnostic = { revision: "V12.4", code, upstream_status: httpStatus, category, key_kind: keyKind(env("CABUCI_ADS_SUPABASE_SERVICE_ROLE_KEY")), permission_target };
+   const diagnostic = { revision: "V12.5", code, upstream_status: httpStatus, category, key_kind: keyKind(env("CABUCI_ADS_SUPABASE_SERVICE_ROLE_KEY")), permission_target };
    console.error("CABUCI V12 campaign read failed", diagnostic);
    return reply({ error: "Database advertising belum dapat diakses.", ...(process.env.VERCEL_ENV === "preview" ? { diagnostic } : {}) }, 503);
   }
   const policyResult = await client.from(POLICY_TABLE).select(SLOT_POLICY_FIELDS).eq("id",1).maybeSingle();
   const policy = policyResult.error || !validSlotPolicy(policyResult.data) ? DEFAULT_SLOT_POLICY : policyResult.data;
-  return reply({ slot_policy: {premium:policy.premium,regular:policy.regular,internal:policy.internal}, campaigns: ((data ?? []) as Campaign[]).filter(c=>activeCampaign(c)), ...(process.env.VERCEL_ENV === "preview" ? { revision: "V12.4" } : {}) });
+  return reply({ slot_policy: {premium:policy.premium,regular:policy.regular,internal:policy.internal}, campaigns: ((data ?? []) as Campaign[]).filter(c=>activeCampaign(c)), ...(process.env.VERCEL_ENV === "preview" ? { revision: "V12.5" } : {}) });
  } catch(e) { return fail(e); }
 }
 export async function POST(req: Request) {
@@ -110,6 +130,7 @@ export async function POST(req: Request) {
   if (Number(req.headers.get("content-length") || 0) > 360000) throw new ApiError("Ukuran request terlalu besar.", 413);
   const raw = await req.text(); if (raw.length > 360000) throw new ApiError("Ukuran request terlalu besar.", 413);
   let body: Record<string, unknown>; try { body = record(JSON.parse(raw)); } catch { throw new ApiError("JSON tidak valid."); }
+  if (body.action === "analytics_event") { if(raw.length>4096) throw new ApiError("Batch terlalu besar.",413); return await recordAnalytics(req,body); }
   if (body.action === "login") {
    const email = text(body.email, 254); text(body.password, 1024);
    const { data, error } = await authClient().auth.signInWithPassword({ email, password: String(body.password) });
@@ -117,6 +138,14 @@ export async function POST(req: Request) {
    return reply({ token: data.session.access_token });
   }
   const actor = await adminId(req); const client = db();
+  if (body.action === "analytics_report") {
+   const start=reportDate(body.start),end=reportDate(body.end);
+   const today=new Date(Date.now()+7*3600000).toISOString().slice(0,10),earliest=new Date(Date.parse(today+"T00:00:00Z")-89*86400000).toISOString().slice(0,10);
+   if(start>end||end>today||start<earliest) throw new ApiError("Pilih periode dalam 90 hari terakhir (WIB).");
+   const {data,error}=await client.rpc("cabuci_ad_analytics",{p_scope:analyticsScope(),p_start:start,p_end:end});
+   if(error||!data) throw new ApiError("Laporan analytics belum tersedia. Periksa SQL V12.5.",503);
+   return reply({analytics:data});
+  }
   if (body.action === "list") {
    const [rows, audit] = await Promise.all([client.from(TABLE).select(CAMPAIGN_FIELDS).order("archived").order("updated_at", { ascending: false }).limit(MAX_CAMPAIGNS + 1), client.from("cabuci_ad_audit").select("id,campaign_id,action,actor,created_at").order("id", { ascending: false }).limit(30)]);
    if (rows.error || audit.error) throw new ApiError("Database advertising belum siap.", 503);
