@@ -1,254 +1,51 @@
 "use client";
-import React, { useState, useEffect } from "react";
-import { INITIAL_ADS, AdItem } from "../data";
-
-interface QrisTx {
-  id: string;
-  seller: string;
-  whatsapp: string;
-  adTitle: string;
-  packageType: string;
-  amount: number;
-  status: "Menunggu Verifikasi" | "Lunas / Aktif" | "Ditolak";
-  time: string;
+import {useEffect,useState,useRef} from 'react';
+import type {FormEvent} from 'react';
+import dynamic from 'next/dynamic';
+import {adminRequest,moduleRequest} from './_components/admin-client';
+const pending=()=> <p role="status" className="p-2">Memuat modul…</p>;
+const Advertising=dynamic(()=>import('./_components/advertising-panel'),{ssr:false,loading:pending});
+const Business=dynamic(()=>import('./_components/business-panel'),{ssr:false,loading:pending});
+const Reports=dynamic(()=>import('./_components/reports-panel'),{ssr:false,loading:pending});
+const Legacy=dynamic(()=>import('./_components/legacy-panel'),{ssr:false,loading:pending});
+const menu=[{group:'GENERAL',items:[['overview','Overview','◫']]},{group:'ADVERTISING',items:[['campaigns','Campaigns','▣'],['rotation','Rotation & targeting','↻'],['analytics','Analytics','▥'],['ad-audit','Advertising audit','≡']]},{group:'COMMERCIAL',items:[['business','Business summary','▤'],['advertisers','Advertisers','▧'],['packages','Packages','◇'],['contracts','Contracts','▱'],['payments','Payments & campaign','Rp'],['business-audit','Business audit','≡'],['reports','Performance reports','▥']]},{group:'MARKETPLACE',items:[['legacy','Legacy / demo','⚠']]}];
+const labels=Object.fromEntries(menu.flatMap(g=>g.items.map(([id,label])=>[id,label])));
+const businessTabs:Record<string,string>={business:'Ringkasan',advertisers:'Advertiser',packages:'Paket',contracts:'Kontrak',payments:'Pembayaran & Campaign','business-audit':'Audit'};
+const money=(n:number)=>new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(n);
+const day=(n=0)=>new Date(Date.now()+7*3600000+n*86400000).toISOString().slice(0,10);
+function Overview({go}:{go:(id:string)=>void}){
+ const [data,setData]=useState<{ads:any;biz:any;metrics:any}|null>(null);const [busy,setBusy]=useState(false);const [error,setError]=useState('');const lock=useRef(false);
+ async function load(){if(lock.current)return;lock.current=true;setBusy(true);setError('');try{const [a,b,c]=await Promise.allSettled([moduleRequest('ads',{action:'list'}),moduleRequest('business',{action:'list'}),moduleRequest('ads',{action:'analytics_report',start:day(-6),end:day()})]);const val=(p:PromiseSettledResult<any>)=>p.status==='fulfilled'?p.value:null;setData({ads:val(a),biz:val(b),metrics:val(c)});if([a,b,c].some(p=>p.status==='rejected'))setError('Sebagian data belum tersedia. Refresh untuk mencoba kembali.');}finally{setBusy(false);lock.current=false;}}
+ useEffect(()=>{void load();},[]);
+ const a=data?.ads,b=data?.biz,m=data?.metrics?.analytics?.summary;
+ const payments=Array.isArray(b?.payments)?b.payments:null,contracts=Array.isArray(b?.contracts)?b.contracts:null,advertisers=Array.isArray(b?.advertisers)?b.advertisers:null;
+ const paid=(id:string)=>payments?.filter((p:any)=>p.contract_id===id&&!p.voided_at).reduce((s:number,p:any)=>s+Number(p.amount),0)??0;
+ const today=b?.today??day();
+ const cash=payments?.filter((p:any)=>!p.voided_at&&String(p.paid_on).slice(0,7)===today.slice(0,7)).reduce((s:number,p:any)=>s+Number(p.amount),0);
+ const outstanding=payments&&contracts?contracts.filter((c:any)=>['active','completed'].includes(c.status)).reduce((s:number,c:any)=>s+Number(c.amount)-paid(c.id),0):null;
+ const stats=[['Campaigns',Array.isArray(a?.campaigns)?a.campaigns.length:'—','campaigns'],['Advertisers aktif',advertisers?advertisers.filter((v:any)=>!v.archived).length:'—','advertisers'],['Kontrak berjalan',contracts?contracts.filter((v:any)=>v.status==='active'&&v.starts_on<=today&&v.ends_on>=today).length:'—','contracts'],['Kas bulan ini',cash==null?'—':money(cash),'payments'],['Outstanding',outstanding==null?'—':money(outstanding),'payments'],['Impresi / 7 hari',m?.impressions??'—','analytics'],['Klik / 7 hari',m?.clicks??'—','analytics'],['CTR / 7 hari',m&&m.impressions>0?(100*m.clicks/m.impressions).toFixed(2)+'%':'—','analytics']];
+ return <section className="cabuci-module space-y-2"><div className="flex justify-between items-center"><p className="text-xs text-slate-600">Data server aktual · periode WIB · bukan data demo.</p><button className="cabuci-action" disabled={busy} onClick={()=>void load()}>{busy?'Memuat…':'Refresh'}</button></div>{error&&<p role="alert" className="bg-amber-50 p-2 text-amber-800">{error}</p>}
+ <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">{stats.map(([n,v,id])=><button key={String(n)} onClick={()=>go(String(id))} className="text-left bg-white border border-slate-200 rounded-lg p-3"><p className="text-xs text-slate-500">{n}</p><strong className="text-lg tabular-nums break-words">{v}</strong></button>)}</div>
+ <div className="grid lg:grid-cols-2 gap-2"><section className="bg-white border rounded-lg p-3"><h2 className="font-bold">Performa 7 hari (WIB)</h2><table className="w-full text-left"><thead><tr><th>Tanggal</th><th>Impresi</th><th>Klik</th></tr></thead><tbody>{(data?.metrics?.analytics?.daily??[]).map((d:any)=><tr key={d.day}><td>{d.day}</td><td>{d.impressions}</td><td>{d.clicks}</td></tr>)}</tbody></table>{!m&&<p>Belum ada respons analytics.</p>}</section><section className="bg-white border rounded-lg p-3"><h2 className="font-bold">Aktivitas bisnis terbaru</h2>{(b?.audit??[]).slice(0,6).map((x:any)=><div key={x.id} className="border-b py-1"><strong>{x.action}</strong><p className="text-xs text-slate-500">{new Date(x.created_at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})}</p></div>)}{!b&&<p>Data bisnis belum tersedia.</p>}<div className="flex flex-wrap gap-2 mt-2"><button className="cabuci-action" onClick={()=>go('campaigns')}>Campaign</button><button className="cabuci-action" onClick={()=>go('reports')}>Reports</button></div></section></div>
+ <p className="text-xs text-slate-500">Kas adalah penerimaan manual, bukan rekonsiliasi bank. Modul Marketplace lama masih simulasi lokal; tidak digabung ke statistik server.</p></section>;
 }
-
-interface AuditEntry {
-  id: string;
-  action: string;
-  target: string;
-  time: string;
-}
-
-export default function AdminDashboardPage() {
-  const [pin, setPin] = useState("");
-  const [authenticated, setAuthenticated] = useState(false);
-  const [tab, setTab] = useState<"overview" | "qris" | "users" | "banners" | "logs">("overview");
-  const [ads, setAds] = useState<AdItem[]>(INITIAL_ADS);
-  const [bannedWa, setBannedWa] = useState<string[]>(Array.of());
-  const [qrisList, setQrisList] = useState<QrisTx[]>(Array.of(
-    { id: "TRX-101", seller: "Budi Properti Batam", whatsapp: "6281270001111", adTitle: "Kost Eksklusif AC Batam Center", packageType: "Highlight 30 Hari", amount: 150142, status: "Lunas / Aktif", time: "Hari ini, 14:10" },
-    { id: "TRX-102", seller: "Showroom FTZ Nagoya", whatsapp: "6281270002222", adTitle: "Honda Vario 160 FTZ Batam", packageType: "Sundul 7 Hari", amount: 35289, status: "Menunggu Verifikasi", time: "Hari ini, 11:35" }
-  ));
-  const [logs, setLogs] = useState<AuditEntry[]>(Array.of(
-    { id: "LOG-1", action: "Sistem Keamanan Aktif", target: "PT. Mandiri Wahana Makmur", time: "Hari ini, 08:00" }
-  ));
-  const [searchUser, setSearchUser] = useState("");
-  const [priceSundul, setPriceSundul] = useState("35000");
-  const [priceHighlight, setPriceHighlight] = useState("150000");
-  const [broadcastMsg, setBroadcastMsg] = useState("");
-  const [apkVer, setApkVer] = useState("1.0.0");
-  const [apkLink, setApkLink] = useState("https://vercel.app");
-
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem("batamgo_ads_v3");
-      if (saved) { const parsed = JSON.parse(saved); if (Array.isArray(parsed) && parsed.length) setAds(parsed); }
-      const savedBan = localStorage.getItem("batamgo_banned_wa");
-      if (savedBan) setBannedWa(JSON.parse(savedBan));
-    } catch {}
-  }, []);
-
-  const addLog = (action: string, target: string) => {
-    const time = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
-    setLogs((prev) => Array.of({ id: "LOG-" + Date.now(), action, target, time }, ...prev));
-  };
-
-  const fmtRp = (n: number) => "Rp " + n.toLocaleString("id-ID");
-  const totalRevenue = qrisList.filter((q) => q.status === "Lunas / Aktif").reduce((acc, q) => acc + q.amount, 0);
-
-  const handleApproveQris = (tx: QrisTx, approve: boolean) => {
-    setQrisList((prev) => prev.map((q) => (q.id === tx.id ? { ...q, status: approve ? "Lunas / Aktif" : "Ditolak" } : q)));
-    addLog(approve ? "Verifikasi Mutasi QRIS Lunas" : "Tolak Mutasi QRIS", `${tx.id} (${fmtRp(tx.amount)})`);
-  };
-
-  const handleTakeDown = (ad: AdItem) => {
-    if (!confirm(`Hapus permanen iklan "${ad.title}"?`)) return;
-    const next = ads.filter((a) => a.id !== ad.id);
-    setAds(next);
-    try { localStorage.setItem("batamgo_ads_v3", JSON.stringify(next)); } catch {}
-    addLog("Take-Down Iklan Pelanggar", `${ad.title} (+${ad.whatsapp})`);
-  };
-
-  const toggleBanUser = (wa: string, sellerName: string) => {
-    const isBanned = bannedWa.includes(wa);
-    const next = isBanned ? bannedWa.filter((w) => w !== wa) : Array.of(wa, ...bannedWa);
-    setBannedWa(next);
-    try { localStorage.setItem("batamgo_banned_wa", JSON.stringify(next)); } catch {}
-    addLog(isBanned ? "Buka Blokir Akun (Unban)" : "Blokir Permanen Akun (Suspend)", `${sellerName} (+${wa})`);
-  };
-
-  const toggleVerifyBadge = (ad: AdItem) => {
-    const next = ads.map((a) => (a.id === ad.id ? { ...a, isVerified: !a.isVerified } : a));
-    setAds(next);
-    try { localStorage.setItem("batamgo_ads_v3", JSON.stringify(next)); } catch {}
-    addLog("Ubah Status Centang Biru", `${ad.sellerName} -> ${!ad.isVerified ? "Verified" : "Unverified"}`);
-  };
-
-  const exportCsv = (type: "users" | "finance") => {
-    const rows = type === "users"
-      ? Array.of("Nama Penjual,Nomor WhatsApp,Status Blokir,Judul Iklan,Kecamatan", ...ads.map((a) => `"${a.sellerName}","${a.whatsapp}","${bannedWa.includes(a.whatsapp) ? "DIBLOKIR" : "AKTIF"}","${a.title}","${a.district}"`))
-      : Array.of("ID Transaksi,Penjual,WhatsApp,Paket,Nominal,Status,Waktu", ...qrisList.map((q) => `"${q.id}","${q.seller}","${q.whatsapp}","${q.packageType}",${q.amount},"${q.status}","${q.time}"`));
-    const blob = new Blob(Array.of(rows.join("\n")), { type: "text/csv" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = type === "users" ? "database-user-batamgo.csv" : "laporan-keuangan-qris-batamgo.csv";
-    a.click();
-    addLog("Export Laporan CSV", type === "users" ? "Database User & WA" : "Laporan Keuangan QRIS");
-  };
-
-  if (!authenticated) {
-    return (
-      <div className="min-h-screen bg-gray-900 flex items-center justify-center p-4">
-        <div className="bg-white w-full max-w-sm rounded-2xl p-6 shadow-2xl space-y-4 text-center">
-          <div className="w-12 h-12 rounded-2xl bg-[#0194F3] text-white font-black text-xl flex items-center justify-center mx-auto">BG</div>
-          <div>
-            <h1 className="text-lg font-extrabold text-gray-900">Admin Command Center</h1>
-            <p className="text-xs text-gray-500">PT. Mandiri Wahana Makmur • Batam</p>
-          </div>
-          <input type="password" maxLength={4} value={pin} onChange={(e) => setPin(e.target.value)} onKeyDown={(e) => e.key === "Enter" && (pin === "2026" ? setAuthenticated(true) : alert("PIN salah!"))} placeholder="Masukkan PIN Admin (2026)" className="w-full border border-gray-300 rounded-xl p-3 text-center font-bold tracking-widest text-gray-900" />
-          <button onClick={() => (pin === "2026" ? setAuthenticated(true) : alert("PIN Admin salah!"))} className="w-full py-3 rounded-xl bg-[#0194F3] text-white font-bold text-sm">Masuk Dashboard Enterprise</button>
-        </div>
-      </div>
-    );
-  }
-
-  const filteredUsers = ads.filter((a) => a.sellerName.toLowerCase().includes(searchUser.toLowerCase()) || a.whatsapp.includes(searchUser) || a.title.toLowerCase().includes(searchUser.toLowerCase()));
-  return (
-    <div className="min-h-screen bg-gray-100 text-gray-800">
-      <div className="bg-gray-900 text-white px-6 py-4 flex flex-wrap justify-between items-center gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="font-black text-lg">BATAM <span className="bg-[#FF5722] px-1.5 py-0.5 rounded text-xs">GO</span></span>
-            <span className="text-xs bg-amber-400 text-gray-900 font-extrabold px-2 py-0.5 rounded">ENTERPRISE ADMIN</span>
-          </div>
-          <p className="text-xs text-gray-400 mt-0.5">PT. Mandiri Wahana Makmur • Official WA: +62 813-6332-372</p>
-        </div>
-        <div className="flex gap-2">
-          <a href="/" className="px-3 py-1.5 rounded-lg bg-white/10 text-xs font-bold hover:bg-white/20">↗ Aplikasi User</a>
-          <button onClick={() => setAuthenticated(false)} className="px-3 py-1.5 rounded-lg bg-red-600 text-xs font-bold">Keluar</button>
-        </div>
-      </div>
-
-      <div className="max-w-5xl mx-auto p-4 md:p-6 space-y-5">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <div className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100"><div className="text-xs text-gray-500 font-semibold">Total Pengiklan / WA</div><div className="text-2xl font-black text-gray-900 mt-1">{ads.length} Akun</div></div>
-          <div className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100"><div className="text-xs text-gray-500 font-semibold">Akun Diblokir (Ban)</div><div className="text-2xl font-black text-red-600 mt-1">{bannedWa.length} Akun</div></div>
-          <div className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100"><div className="text-xs text-gray-500 font-semibold">Pendapatan QRIS Lunas</div><div className="text-2xl font-black text-emerald-600 mt-1">{fmtRp(totalRevenue)}</div></div>
-          <div className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100"><div className="text-xs text-gray-500 font-semibold">Versi APK Aktif</div><div className="text-2xl font-black text-[#0194F3] mt-1">v{apkVer}</div></div>
-        </div>
-
-        <div className="flex gap-2 overflow-x-auto pb-1">
-          {Array.of(
-            { id: "overview", label: "📊 Ringkasan & Moderasi" },
-            { id: "users", label: "📱 User, Verifikasi & Ban" },
-            { id: "qris", label: "💳 Keuangan & Tarif QRIS" },
-            { id: "banners", label: "📢 Broadcast & Update APK" },
-            { id: "logs", label: "📜 Audit Log Admin" }
-          ).map((t) => (
-            <button key={t.id} onClick={() => setTab(t.id as typeof tab)} className={`px-4 py-2.5 rounded-xl text-xs font-bold whitespace-nowrap ${tab === t.id ? "bg-[#0194F3] text-white shadow" : "bg-white text-gray-700 border border-gray-200"}`}>{t.label}</button>
-          ))}
-        </div>
-
-        {(tab === "overview" || tab === "users") && (
-          <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 space-y-3">
-            <div className="flex flex-wrap justify-between items-center gap-2">
-              <h2 className="font-extrabold text-sm text-gray-800">📱 Database User, Centang Biru & Sanksi Blokir</h2>
-              <div className="flex gap-2">
-                <input type="text" value={searchUser} onChange={(e) => setSearchUser(e.target.value)} placeholder="Cari nama / WA..." className="border border-gray-300 rounded-xl px-3 py-1.5 text-xs" />
-                <button onClick={() => exportCsv("users")} className="px-3 py-1.5 rounded-xl bg-gray-900 text-white text-xs font-bold">⬇️ Export User CSV</button>
-              </div>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-gray-50 text-gray-500 uppercase text-[10px]">
-                  <tr><th className="p-2.5">Penjual & Status</th><th className="p-2.5">WhatsApp (Admin)</th><th className="p-2.5">Iklan Tayang</th><th className="p-2.5">Tindakan Sanksi & Moderasi</th></tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {filteredUsers.map((u) => {
-                    const isBanned = bannedWa.includes(u.whatsapp);
-                    return (
-                      <tr key={u.id} className={isBanned ? "bg-red-50/60" : ""}>
-                        <td className="p-2.5 font-bold text-gray-800">{u.sellerName} {u.isVerified && "✔️"} {isBanned && <span className="text-[10px] bg-red-600 text-white px-1.5 py-0.5 rounded ml-1">DIBLOKIR</span>}</td>
-                        <td className="p-2.5 font-mono text-[#0194F3] font-bold">+{u.whatsapp}</td>
-                        <td className="p-2.5 text-gray-600">{u.title} ({u.district})</td>
-                        <td className="p-2.5 flex flex-wrap gap-1.5">
-                          <button onClick={() => toggleVerifyBadge(u)} className="px-2 py-1 rounded bg-blue-50 text-[#0194F3] font-bold text-[10px]">{u.isVerified ? "Cabut ✔️" : "Beri ✔️"}</button>
-                          <a href={`https://wa.me{u.whatsapp}?text=${encodeURIComponent(`Halo ${u.sellerName}, Admin BATAM GO (PT. Mandiri Wahana Makmur) menyampaikan teguran/informasi terkait akun Anda.`)}`} target="_blank" className="px-2 py-1 rounded bg-[#25D366] text-white font-bold text-[10px]">💬 Tegur WA</a>
-                          <button onClick={() => toggleBanUser(u.whatsapp, u.sellerName)} className={`px-2 py-1 rounded font-bold text-[10px] ${isBanned ? "bg-gray-700 text-white" : "bg-amber-500 text-white"}`}>{isBanned ? "Unban" : "🚫 Blokir WA"}</button>
-                          <button onClick={() => handleTakeDown(u)} className="px-2 py-1 rounded bg-red-600 text-white font-bold text-[10px]">🗑️ Take-Down</button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
-        {(tab === "overview" || tab === "qris") && (
-          <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 space-y-4">
-            <div className="flex justify-between items-center">
-              <h2 className="font-extrabold text-sm text-gray-800">💳 Verifikasi QRIS (Toko Bang Pardede) & Tarif Layanan</h2>
-              <button onClick={() => exportCsv("finance")} className="px-3 py-1.5 rounded-xl bg-emerald-700 text-white text-xs font-bold">⬇️ Export Keuangan CSV</button>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 p-3.5 rounded-xl bg-gray-50 border border-gray-200 text-xs">
-              <div><label className="font-bold text-gray-700 block mb-1">Tarif Sundul 7 Hari (Rp)</label><input type="number" value={priceSundul} onChange={(e) => setPriceSundul(e.target.value)} className="w-full border border-gray-300 rounded-lg p-2 bg-white" /></div>
-              <div><label className="font-bold text-gray-700 block mb-1">Tarif Highlight 30 Hari (Rp)</label><input type="number" value={priceHighlight} onChange={(e) => setPriceHighlight(e.target.value)} className="w-full border border-gray-300 rounded-lg p-2 bg-white" /></div>
-            </div>
-            <div className="space-y-2.5">
-              {qrisList.map((tx) => (
-                <div key={tx.id} className="p-3.5 rounded-xl border border-gray-200 flex flex-wrap justify-between items-center gap-3">
-                  <div>
-                    <div className="flex items-center gap-2"><span className="text-xs font-extrabold">{tx.id} • {tx.seller}</span><span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${tx.status === "Lunas / Aktif" ? "bg-emerald-100 text-emerald-700" : tx.status === "Ditolak" ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-800"}`}>{tx.status}</span></div>
-                    <div className="text-xs text-gray-600">{tx.packageType} — <b>{tx.adTitle}</b> (+{tx.whatsapp})</div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-black text-sm mr-2">{fmtRp(tx.amount)}</span>
-                    {tx.status === "Menunggu Verifikasi" && (
-                      <>
-                        <button onClick={() => handleApproveQris(tx, true)} className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold">✅ Cocok Mutasi</button>
-                        <button onClick={() => handleApproveQris(tx, false)} className="px-3 py-1.5 rounded-lg bg-red-100 text-red-600 text-xs font-bold">✕ Tolak</button>
-                      </>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {tab === "banners" && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 space-y-3 text-xs">
-              <h2 className="font-extrabold text-sm text-gray-800">📣 Broadcast Pengumuman ke Semua User APK</h2>
-              <textarea rows={3} value={broadcastMsg} onChange={(e) => setBroadcastMsg(e.target.value)} placeholder="Contoh: Waspada penipuan mengatasnamakan admin. Gunakan COD di tempat ramai..." className="w-full border border-gray-300 rounded-xl p-2.5" />
-              <button onClick={() => { if (!broadcastMsg.trim()) return; addLog("Kirim Broadcast Pengumuman", broadcastMsg.trim()); alert("Pengumuman broadcast terkirim ke aplikasi pengguna!"); setBroadcastMsg(""); }} className="w-full py-2.5 rounded-xl bg-[#FF5722] text-white font-bold">Kirim Pengumuman Global</button>
-            </div>
-            <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 space-y-3 text-xs">
-              <h2 className="font-extrabold text-sm text-gray-800">📲 Kontrol Rilis & Force Update APK</h2>
-              <div><label className="font-bold block mb-1">Versi APK Terbaru</label><input type="text" value={apkVer} onChange={(e) => setApkVer(e.target.value)} className="w-full border border-gray-300 rounded-xl p-2" /></div>
-              <div><label className="font-bold block mb-1">URL Unduh APK / Google Play</label><input type="text" value={apkLink} onChange={(e) => setApkLink(e.target.value)} className="w-full border border-gray-300 rounded-xl p-2" /></div>
-              <button onClick={() => { addLog("Update Rilis Versi APK", `v${apkVer}`); alert(`Konfigurasi APK v${apkVer} disimpan!`); }} className="w-full py-2.5 rounded-xl bg-[#0194F3] text-white font-bold">Simpan Versi Rilis</button>
-            </div>
-          </div>
-        )}
-
-        {tab === "logs" && (
-          <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 space-y-3 text-xs">
-            <h2 className="font-extrabold text-sm text-gray-800">📜 Audit Log Aktivitas Admin (PT. Mandiri Wahana Makmur)</h2>
-            <div className="divide-y divide-gray-100">
-              {logs.map((l) => (
-                <div key={l.id} className="py-2.5 flex justify-between items-center">
-                  <div><span className="font-bold text-gray-800">{l.action}</span> — <span className="text-gray-600">{l.target}</span></div>
-                  <span className="text-gray-400 font-mono">{l.time}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
-  );
+export default function UnifiedAdmin(){
+ const [auth,setAuth]=useState<'loading'|'login'|'active'|'error'>('loading'),[scope,setScope]=useState(''),[tab,setTab]=useState('overview'),[collapsed,setCollapsed]=useState(false),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');const lock=useRef(false);const epoch=useRef(0);
+ async function check(){const generation=epoch.current;try{const d=await adminRequest('session');if(generation!==epoch.current)return;if(d.ok!==true)throw Error('Sesi tidak valid.');setScope(typeof d.scope==='string'?d.scope:'unknown');setAuth('active');}catch(e){if(generation!==epoch.current)return;if((e as {status?:number})?.status===401||(e as {status?:number})?.status===403){setPassword('');setAuth('login');}else{setError(e instanceof Error?e.message:'Validasi gagal.');setAuth(prev=>prev==='active'?prev:'error');}}}
+ function go(id:string){if(!Object.prototype.hasOwnProperty.call(labels,id))return;setTab(id);const u=new URL(window.location.href);u.searchParams.set('tab',id);window.history.replaceState(null,'',u);}
+ useEffect(()=>{const id=new URLSearchParams(window.location.search).get('tab');if(id&&Object.prototype.hasOwnProperty.call(labels,id))setTab(id);setCollapsed(window.innerWidth<760);const expire=()=>{epoch.current++;setAuth('login');setPassword('');setError('Sesi berakhir. Silakan login ulang.');};window.addEventListener('cabuci-admin-expired',expire);void check();return()=>window.removeEventListener('cabuci-admin-expired',expire);},[]);
+ useEffect(()=>{if(auth!=='active')return;const t=window.setInterval(()=>{if(document.visibilityState==='visible')void check();},120000);return()=>window.clearInterval(t);},[auth]);
+ async function login(e:FormEvent){e.preventDefault();if(lock.current)return;lock.current=true;setBusy(true);setError('');try{await adminRequest('login',{email,password});setPassword('');await check();}catch(e){setError(e instanceof Error?e.message:'Login gagal.');}finally{setBusy(false);lock.current=false;}}
+ async function logout(){if(lock.current)return;lock.current=true;setBusy(true);setError('');try{epoch.current++;await adminRequest('logout');setAuth('login');setPassword('');setScope('');}catch(e){setError(e instanceof Error?e.message:'Logout gagal.');}finally{lock.current=false;setBusy(false);}}
+ const ads=['campaigns','rotation','analytics','ad-audit'].includes(tab);
+ return <div id="cabuci-admin" className="cabuci-shell"><style>{`
+ #cabuci-admin{height:100dvh;min-height:0;overflow:hidden;display:flex;flex-direction:column;background:#edf1f6;color:#182338;font-family:Arial,sans-serif;font-size:13px;line-height:1.4}
+ #cabuci-admin *{box-sizing:border-box}#cabuci-admin button:disabled{opacity:.45;cursor:not-allowed}#cabuci-admin button{cursor:pointer}#cabuci-admin button:focus-visible,#cabuci-admin input:focus-visible,#cabuci-admin select:focus-visible{outline:2px solid #0284c7;outline-offset:2px}
+ .cabuci-top{height:46px;flex:none;display:flex;align-items:center;gap:12px;background:#101b30;color:white;padding:0 12px}.cabuci-top a{color:#dce9f5}.cabuci-frame{flex:1;min-height:0;display:flex;overflow:hidden}.cabuci-side{flex:none;width:206px;background:#19283d;color:#eef5ff;overflow:auto;padding:6px;display:flex;flex-direction:column;gap:2px}.cabuci-side.small{width:49px}.cabuci-group{font-size:10px;color:#94a9c3;font-weight:700;padding:5px 6px 1px;letter-spacing:.06em}.cabuci-side.small .cabuci-group{height:9px;font-size:0;border-top:1px solid #41516a;margin-top:4px;padding:0}.cabuci-nav{display:flex;align-items:center;gap:7px;width:100%;height:29px;padding:4px 7px;border-radius:5px;text-align:left;color:#e5edf8;white-space:nowrap;font-size:12px}.cabuci-nav:hover,.cabuci-nav[aria-current=page]{background:#0369a1;color:white}.cabuci-side.small .cabuci-nav{justify-content:center;padding:0}.cabuci-main{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden}.cabuci-workhead{flex:none;background:white;border-bottom:1px solid #dbe3ed;padding:7px 12px;display:flex;align-items:center;justify-content:space-between}.cabuci-work{flex:1;min-height:0;min-width:0;overflow:auto;padding:8px 10px 14px;overscroll-behavior:contain}.cabuci-action{background:#e3eaf2;border-radius:5px;padding:5px 9px;font-weight:600;color:#182338}.cabuci-module{font-size:13px;line-height:1.35;min-width:0}.cabuci-module h2,.cabuci-module h3{font-size:14px;line-height:1.35}.cabuci-module .text-xl,.cabuci-module .text-2xl{font-size:19px;line-height:1.3}.cabuci-module .p-4,.cabuci-module .p-5{padding:9px}.cabuci-module .rounded-2xl{border-radius:8px}.cabuci-module input:not([type=checkbox]),.cabuci-module select,.cabuci-module textarea{padding:5px 7px;font-size:13px;min-height:30px}.cabuci-module button{font-size:12px;line-height:1.35;padding:5px 8px}.cabuci-module table{border-collapse:collapse;font-size:12px}.cabuci-module td,.cabuci-module th{padding:6px!important;border-bottom:1px solid #e5eaf1;vertical-align:top}.cabuci-module thead{position:sticky;top:0;background:#f3f6fa;z-index:1}.cabuci-module .overflow-x-auto{overflow:auto;max-height:calc(100dvh - 240px)}.cabuci-module .space-y-3>:not([hidden])~:not([hidden]),.cabuci-module .space-y-4>:not([hidden])~:not([hidden]),.cabuci-module .space-y-5>:not([hidden])~:not([hidden]){margin-top:8px;margin-bottom:0}.cabuci-drawer-backdrop{position:fixed;inset:46px 0 0;background:#101b3060;z-index:40;display:flex;justify-content:flex-end}.cabuci-drawer{width:min(900px,100%);background:#edf1f6;overflow:auto;padding:10px;box-shadow:-8px 0 28px #0003}.cabuci-drawer-head{position:sticky;top:-10px;background:white;border-bottom:1px solid #dbe3ed;z-index:2;display:flex;justify-content:space-between;align-items:center;padding:8px;margin-bottom:8px}.cabuci-confirm{align-self:center;margin:auto;max-width:420px;background:white;border-radius:8px;padding:16px;display:grid;gap:12px}.cabuci-login{margin:auto;width:min(380px,94vw);background:white;padding:20px;border:1px solid #dbe3ed;border-radius:10px}.cabuci-login input{display:block;width:100%;margin:3px 0 10px;padding:9px;border:1px solid #aabbd0;border-radius:5px}.cabuci-login button{background:#0369a1;color:white;padding:8px 12px;border-radius:5px;width:100%}
+ @media(max-width:760px){.cabuci-top{gap:6px}.cabuci-top .cabuci-desktop{display:none}.cabuci-side:not(.small){width:160px}.cabuci-work{padding:6px}.cabuci-module .overflow-x-auto{max-height:none}}
+ @media print{#cabuci-admin{height:auto!important;display:block!important;overflow:visible!important;background:white!important}.cabuci-top,.cabuci-side,.cabuci-workhead,.cabuci-no-print,.cabuci-drawer-backdrop{display:none!important}.cabuci-frame,.cabuci-main,.cabuci-work{display:block!important;height:auto!important;overflow:visible!important;padding:0!important}.cabuci-module .overflow-x-auto{max-height:none!important;overflow:visible!important}.cabuci-module thead{position:static!important}}
+ `}</style>
+ <header className="cabuci-top"><strong className="text-cyan-300 text-base tracking-widest">CABUCI</strong><span className="cabuci-desktop text-xs">UNIFIED ADMIN · V12.9</span><span className="flex-1"/>{auth==='active'&&<><span className="text-xs font-bold">{scope.toUpperCase()}</span><a className="cabuci-desktop text-xs" href="/" target="_blank" rel="noopener noreferrer">Aplikasi ↗</a><button disabled={busy} className="rounded bg-white/10 px-2 py-1" onClick={()=>void logout()}>Keluar</button></>}</header>
+ {auth!=='active'?<div className="cabuci-login">{auth==='loading'?<p role="status">Memeriksa sesi…</p>:auth==='error'?<><p role="alert">{error}</p><button onClick={()=>{setAuth('loading');void check();}}>Coba lagi</button></>:<form onSubmit={login}><h1 className="font-bold text-lg mb-2">Login administrator</h1><p className="text-xs text-slate-500 mb-3">Satu sesi untuk seluruh modul. Login ulang jika sesi berakhir.</p>{error&&<p role="alert" className="text-red-700 mb-2">{error}</p>}<label>Email<input required type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} disabled={busy}/></label><label>Password<input required type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} disabled={busy}/></label><button disabled={busy}>{busy?'Memproses…':'Masuk'}</button></form>}</div>:<div className="cabuci-frame"><aside className={'cabuci-side'+(collapsed?' small':'')}><button className="cabuci-nav" onClick={()=>setCollapsed(v=>!v)} aria-label={collapsed?'Buka sidebar':'Ringkas sidebar'} aria-expanded={!collapsed}>☰ {!collapsed&&'Menu administrator'}</button>{menu.map(g=><div key={g.group}><div className="cabuci-group">{g.group}</div>{g.items.map(([id,label,icon])=><button key={id} className="cabuci-nav" title={label} aria-label={label} aria-current={tab===id?'page':undefined} onClick={()=>go(id)}><span aria-hidden="true" className="inline-block w-5 text-center shrink-0">{icon}</span>{!collapsed&&<span>{label}</span>}</button>)}</div>)}</aside><main className="cabuci-main"><div className="cabuci-workhead"><h1 className="font-bold text-sm">{labels[tab]}</h1><span className="text-xs text-slate-500">Sesi admin</span></div><div className="cabuci-work">{error&&<p role="alert" className="bg-red-50 text-red-700 p-2">{error}</p>}{tab==='overview'?<Overview go={go}/>:ads?<Advertising key={tab} view={tab as 'campaigns'|'rotation'|'analytics'|'ad-audit'}/>:businessTabs[tab]?<Business tab={businessTabs[tab]} setTab={v=>{const id=Object.keys(businessTabs).find(k=>businessTabs[k]===v);if(id)go(id);}}/>:tab==='reports'?<Reports/>:<Legacy/>}</div></main></div>}
+ </div>;
 }
