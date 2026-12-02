@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { createHash, randomUUID } from "node:crypto";
-import { activeCampaign, CAMPAIGN_FIELDS, FORMATS, THEMES, PLACEMENTS, TARGETS, MAX_IMAGE_BYTES, MAX_CAMPAIGNS, SLOT_POLICY_FIELDS, DEFAULT_SLOT_POLICY, validSlotPolicy } from "../../cabuci-advertising";
+import { activeCampaign, TARGETING_FIELDS, DISTRICT_TARGETS, CATEGORY_TARGETS, FORMATS, THEMES, PLACEMENTS, TARGETS, MAX_IMAGE_BYTES, MAX_CAMPAIGNS, SLOT_POLICY_FIELDS, DEFAULT_SLOT_POLICY, validSlotPolicy } from "../../cabuci-advertising";
 import type { Campaign } from "../../cabuci-advertising";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -92,9 +92,9 @@ async function recordAnalytics(req: Request,body: Record<string,unknown>) {
  const visitor=body.visitor;
  if(typeof visitor!=="string"||! /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(visitor)) throw new ApiError("Visitor tidak valid.");
  if(!Array.isArray(body.events)||body.events.length<1||body.events.length>12) throw new ApiError("Batch analytics tidak valid.");
- const events=body.events.map(v=>{const e=record(v);return {id:text(e.id,80),kind:choice(e.kind,["impression","click"] as const)};});
+ const events=body.events.map(v=>{const e=record(v);return {id:text(e.id,80),kind:choice(e.kind,["impression","click"] as const),district:choice(e.district??"unknown",[...DISTRICT_TARGETS,"unknown"] as const),category:choice(e.category??"unknown",[...CATEGORY_TARGETS,"unknown"] as const)};});
  const hash=createHash("sha256").update("cabuci-v125:"+analyticsScope()+":"+visitor.toLowerCase()).digest("hex");
- const {data,error}=await db().rpc("cabuci_ad_record_events",{p_scope:analyticsScope(),p_visitor:hash,p_events:events});
+ const {data,error}=await db().rpc("cabuci_ad_record_events_v127",{p_scope:analyticsScope(),p_visitor:hash,p_events:events});
  if(error) throw new ApiError("Analytics belum tersedia.",503);
  return reply({accepted:data});
 }
@@ -108,7 +108,7 @@ export async function GET(req: Request) {
    if (!data || !activeCampaign(data) || !data.image_data) throw new ApiError("Foto tidak ditemukan.", 404);
    return new Response(new Uint8Array(Buffer.from(data.image_data, "base64")), { headers: { ...headers, "Content-Type": "image/jpeg", "Content-Disposition": 'inline; filename="campaign.jpg"' } });
   }
-  const { data, error, status } = await client.from(TABLE).select(CAMPAIGN_FIELDS).eq("enabled", true).eq("archived", false).order("priority", { ascending: false }).order("id").limit(MAX_CAMPAIGNS);
+  const { data, error, status } = await client.from(TABLE).select(TARGETING_FIELDS).eq("enabled", true).eq("archived", false).order("priority", { ascending: false }).order("id").limit(MAX_CAMPAIGNS);
   if (error) {
    const rawCode = typeof error.code === "string" ? error.code : "";
    const code = /^(?:PGRST[0-9]{3}|[0-9A-Z]{5})$/.test(rawCode) ? rawCode : "UNKNOWN";
@@ -116,13 +116,13 @@ export async function GET(req: Request) {
    const msg = typeof error.message === "string" ? error.message.toLowerCase() : "";
    const category = /invalid api key|no api key|unauthorized|invalid jwt|jwt.*invalid/.test(msg) ? "AUTH_OR_KEY" : /fetch failed|failed to fetch|network|enotfound|getaddrinfo|econnrefused|timeout/.test(msg) ? "NETWORK" : code === "PGRST205" || code === "PGRST204" || code === "42P01" || code === "42703" ? "SCHEMA" : code === "42501" ? "PERMISSION" : httpStatus === 401 || httpStatus === 403 ? "AUTH_OR_PERMISSION" : "OTHER";
    const permission_target = code === "42501" ? (/schema/.test(msg) ? "SCHEMA" : /column/.test(msg) ? "COLUMN" : /table|relation/.test(msg) ? "TABLE" : /row.level security/.test(msg) ? "RLS" : "UNSPECIFIED") : undefined;
-   const diagnostic = { revision: "V12.5", code, upstream_status: httpStatus, category, key_kind: keyKind(env("CABUCI_ADS_SUPABASE_SERVICE_ROLE_KEY")), permission_target };
+   const diagnostic = { revision: "V12.7", code, upstream_status: httpStatus, category, key_kind: keyKind(env("CABUCI_ADS_SUPABASE_SERVICE_ROLE_KEY")), permission_target };
    console.error("CABUCI V12 campaign read failed", diagnostic);
    return reply({ error: "Database advertising belum dapat diakses.", ...(process.env.VERCEL_ENV === "preview" ? { diagnostic } : {}) }, 503);
   }
   const policyResult = await client.from(POLICY_TABLE).select(SLOT_POLICY_FIELDS).eq("id",1).maybeSingle();
   const policy = policyResult.error || !validSlotPolicy(policyResult.data) ? DEFAULT_SLOT_POLICY : policyResult.data;
-  return reply({ slot_policy: {premium:policy.premium,regular:policy.regular,internal:policy.internal}, campaigns: ((data ?? []) as Campaign[]).filter(c=>activeCampaign(c)), ...(process.env.VERCEL_ENV === "preview" ? { revision: "V12.5" } : {}) });
+  return reply({ slot_policy: {premium:policy.premium,regular:policy.regular,internal:policy.internal}, campaigns: ((data ?? []) as Campaign[]).filter(c=>activeCampaign(c)), ...(process.env.VERCEL_ENV === "preview" ? { revision: "V12.7" } : {}) });
  } catch(e) { return fail(e); }
 }
 export async function POST(req: Request) {
@@ -144,10 +144,11 @@ export async function POST(req: Request) {
    if(start>end||end>today||start<earliest) throw new ApiError("Pilih periode dalam 90 hari terakhir (WIB).");
    const {data,error}=await client.rpc("cabuci_ad_analytics",{p_scope:analyticsScope(),p_start:start,p_end:end});
    if(error||!data) throw new ApiError("Laporan analytics belum tersedia. Periksa SQL V12.5.",503);
-   return reply({analytics:data});
+   const segments=await client.rpc("cabuci_ad_segments_v127",{p_scope:analyticsScope(),p_start:start,p_end:end});
+   return reply({analytics:{...data,segments:segments.error?null:segments.data}});
   }
   if (body.action === "list") {
-   const [rows, audit] = await Promise.all([client.from(TABLE).select(CAMPAIGN_FIELDS).order("archived").order("updated_at", { ascending: false }).limit(MAX_CAMPAIGNS + 1), client.from("cabuci_ad_audit").select("id,campaign_id,action,actor,created_at").order("id", { ascending: false }).limit(30)]);
+   const [rows, audit] = await Promise.all([client.from(TABLE).select(TARGETING_FIELDS).order("archived").order("updated_at", { ascending: false }).limit(MAX_CAMPAIGNS + 1), client.from("cabuci_ad_audit").select("id,campaign_id,action,actor,created_at").order("id", { ascending: false }).limit(30)]);
    if (rows.error || audit.error) throw new ApiError("Database advertising belum siap.", 503);
    if ((rows.data?.length ?? 0) > MAX_CAMPAIGNS) throw new ApiError("Jumlah campaign melebihi batas V12.", 409);
    const policy = await client.from(POLICY_TABLE).select(SLOT_POLICY_FIELDS).eq("id",1).maybeSingle();
@@ -176,13 +177,17 @@ export async function POST(req: Request) {
    if (starts_at && ends_at && ends_at <= starts_at) throw new ApiError("Akhir tayang harus setelah awal.");
    if (typeof c.priority !== "number" || !Number.isInteger(c.priority) || c.priority < 0 || c.priority > 100 || typeof c.enabled !== "boolean") throw new ApiError("Prioritas/status tidak valid.");
    values = { ...values, format: choice(c.format,FORMATS), theme: choice(c.theme,THEMES), placement: choice(c.placement,PLACEMENTS), target: choice(c.target,TARGETS), title: text(c.title,65), description: text(c.description,140,false), cta: text(c.cta,28), priority:c.priority, enabled:c.enabled, starts_at, ends_at };
+   // Older admin clients may omit these fields; preserve stored settings on update.
+   if(c.audience_district!==undefined) values.audience_district=choice(c.audience_district,DISTRICT_TARGETS);
+   if(c.audience_category!==undefined) values.audience_category=choice(c.audience_category,CATEGORY_TARGETS);
+   if(c.frequency_cap!==undefined){if(typeof c.frequency_cap!=="number"||!Number.isInteger(c.frequency_cap)||c.frequency_cap<0||c.frequency_cap>20)throw new ApiError("Batas tayang harus 0–20.");values.frequency_cap=c.frequency_cap;}
    if (body.image === "remove") Object.assign(values,{image_data:null,image_hash:null});
    else if (body.image !== "keep") Object.assign(values,jpeg(body.image));
    if (!id) {
     const { count,error } = await client.from(TABLE).select("id",{count:"exact",head:true});
     if(error) throw new ApiError("Tidak dapat memeriksa kapasitas.",503);
     if((count ?? 0)>=MAX_CAMPAIGNS) throw new ApiError("Batas 100 campaign tercapai.",409);
-    const result=await client.from(TABLE).insert({ ...values,id:randomUUID(),archived:false }).select(CAMPAIGN_FIELDS).single();
+    const result=await client.from(TABLE).insert({ ...values,id:randomUUID(),archived:false }).select(TARGETING_FIELDS).single();
     if(result.error) throw new ApiError(result.error.code==="23505"?"Foto sudah digunakan pada campaign lain.":"Campaign gagal disimpan.",result.error.code==="23505"?409:500);
     return reply({ campaign:result.data });
    }
@@ -191,7 +196,7 @@ export async function POST(req: Request) {
   const version=text(body.version,80);
   let update=client.from(TABLE).update(values).eq("id",id).eq("updated_at",version);
   if(body.action==="save" || body.action==="archive") update=update.eq("archived",false); else update=update.eq("archived",true);
-  const result=await update.select(CAMPAIGN_FIELDS).maybeSingle();
+  const result=await update.select(TARGETING_FIELDS).maybeSingle();
   if(result.error) throw new ApiError(result.error.code==="23505"?"Foto sudah digunakan pada campaign lain.":"Perubahan gagal disimpan.",result.error.code==="23505"?409:500);
   if(!result.data) throw new ApiError("Data telah berubah atau diarsipkan. Muat ulang daftar.",409);
   return reply({ campaign:result.data });
