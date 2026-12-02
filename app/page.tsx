@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ChangeEvent, FormEvent, ReactNode } from "react";
 import Image from "next/image";
 import { BATAM_DISTRICTS } from "./data";
@@ -469,9 +469,50 @@ function PromoArtwork({ format }: { format: PromoFormat }) {
   };
   return <svg viewBox="0 0 120 120" className="cabuci-feed-promo-art" aria-hidden="true" focusable="false">{art[format]}</svg>;
 }
+// V12.5: best-effort anonymous, batched visibility/click events. No external SDK.
+type AdMetric = {id:string;kind:"impression"|"click"};
+let metricQueue:AdMetric[]=[]; let metricTimer:number|undefined;
+const metricSeen=new Map<string,number>();
+function metricVisitor():string|null {
+ try {
+  if(navigator.doNotTrack==="1"||(navigator as Navigator & {globalPrivacyControl?:boolean}).globalPrivacyControl===true) return null;
+  const key="cabuci.analytics.visitor.v1"; let id=localStorage.getItem(key);
+  if(!id||! /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(id)){id=crypto.randomUUID();localStorage.setItem(key,id);}
+  return id;
+ } catch {return null;}
+}
+function flushMetrics(){
+ if(metricTimer!==undefined){window.clearTimeout(metricTimer);metricTimer=undefined;}
+ const visitor=metricVisitor(); const events=metricQueue.splice(0,12); if(!visitor){metricQueue=[];return;}
+ if(events.length) void fetch("/api/cabuci-ads",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"analytics_event",visitor,events}),keepalive:true,cache:"no-store"}).catch(()=>{});
+ if(metricQueue.length) metricTimer=window.setTimeout(flushMetrics,100);
+}
+function trackAd(id:string,kind:AdMetric["kind"]){
+ if(!id||!metricVisitor())return;
+ const now=Date.now(),key=id+":"+kind,bucket=Math.floor(now/1800000);
+ if(metricSeen.get(key)===bucket)return;
+ metricSeen.set(key,bucket); if(metricSeen.size>250) for(const [k,b] of metricSeen) if(b!==bucket)metricSeen.delete(k);
+ metricQueue.push({id,kind});
+ if(kind==="click"||metricQueue.length>=12)flushMetrics();else if(metricTimer===undefined)metricTimer=window.setTimeout(flushMetrics,1200);
+}
+function useAdVisibility<T extends HTMLElement>(id:string|undefined,enabled=true){
+ const ref=useRef<T>(null);
+ useEffect(()=>{
+  const node=ref.current; if(!id||!enabled||!node||!("IntersectionObserver" in window)||!metricVisitor())return;
+  let visible=false,done=false,timer:number|undefined;
+  const stop=()=>{if(timer!==undefined)window.clearTimeout(timer);timer=undefined;};
+  const sync=()=>{stop();if(!done&&visible&&document.visibilityState==="visible")timer=window.setTimeout(()=>{timer=undefined;if(visible&&document.visibilityState==="visible"&&node.isConnected){done=true;trackAd(id,"impression");}},1000);};
+  const observer=new IntersectionObserver(entries=>{const e=entries[entries.length-1];if(!e)return;const next=e.isIntersecting&&e.intersectionRatio>=.5;if(next!==visible){visible=next;sync();}},{threshold:[0,.5,1]});
+  const visibility=()=>{sync();if(document.visibilityState==="hidden")flushMetrics();};
+  observer.observe(node); document.addEventListener("visibilitychange",visibility);window.addEventListener("pagehide",flushMetrics);
+  return()=>{stop();observer.disconnect();document.removeEventListener("visibilitychange",visibility);window.removeEventListener("pagehide",flushMetrics);};
+ },[id,enabled]);
+ return ref;
+}
 function FeedPromoCard({ promo, onActivate }: { promo: FeedPromo; onActivate: (target: PromoTarget) => void }) {
-  return <aside className={`cabuci-feed-promo cabuci-feed-${promo.format} cabuci-theme-${promo.theme}`} aria-label={`Promo CABUCI: ${promo.title}`}>
-    <button type="button" onClick={() => onActivate(promo.target)} className="cabuci-feed-promo-button">
+  const visibilityRef=useAdVisibility<HTMLElement>(promo.id);
+  return <aside ref={visibilityRef} className={`cabuci-feed-promo cabuci-feed-${promo.format} cabuci-theme-${promo.theme}`} aria-label={`Promo CABUCI: ${promo.title}`}>
+    <button type="button" onClick={() => {trackAd(promo.id,"click");onActivate(promo.target);}} className="cabuci-feed-promo-button">
       <span className="cabuci-feed-promo-badge">PROMO CABUCI</span>
       {promo.image ? <Photo key={promo.image} src={promo.image} alt={promo.title} className="cabuci-feed-promo-art cabuci-custom-promo-art" /> : <PromoArtwork format={promo.format} />}
       <span className="cabuci-feed-promo-copy"><strong>{promo.title}</strong><span>{promo.description}</span><span className="cabuci-feed-promo-cta">{promo.cta} <span aria-hidden="true">›</span></span></span>
@@ -857,6 +898,7 @@ export default function CabuciApp() {
   const showFeedPromos = activeTab === "home" && !onlyFavorites && !searchQuery.trim() && selectedCategory === "semua" && selectedDistrict === ALL_DISTRICT;
   const feedCampaigns = useMemo(()=>campaigns.filter(c=>c.format!=="top").map(asPromo),[campaigns]);
   const topCampaign = useMemo(()=>chooseCampaigns(campaigns.filter(c=>c.format==="top"), 1, feedRandom(feedSeed ^ 0x35a827))[0], [campaigns,feedSeed]);
+  const topVisibilityRef=useAdVisibility<HTMLButtonElement>(topCampaign?.id,Boolean(showFeedPromos&&topCampaign&&(topCampaign.id==="top-original"||topCampaign.image_hash)));
   const homeFeed = useMemo(() => buildHomeFeed(filteredAds, showFeedPromos, feedSeed, feedCampaigns, slotPolicy), [filteredAds, showFeedPromos, feedSeed, feedCampaigns, slotPolicy]);
   const prios = (demoMode ? DEMO_ADS : ads).filter((a) => a.isPriority);
   const spot = prios.length ? prios[spotlightIdx % prios.length] : null;
@@ -1013,11 +1055,11 @@ export default function CabuciApp() {
           {notice && <div role="status" className={`rounded-xl p-3 text-sm ${notice.error ? "bg-red-50 text-red-800" : "bg-blue-50 text-blue-800"}`}><div className="flex justify-between gap-2"><span>{notice.text}</span><button type="button" aria-label="Tutup pemberitahuan" onClick={() => setNotice(null)}>✕</button></div></div>}
           {(activeTab === "home" || activeTab === "favorites") && <>
             {showFeedPromos && topCampaign && (topCampaign.id === "top-original" && !topCampaign.image_hash ?
-              <button type="button" className="cabuci-promo" onClick={() => activateFeedPromo(asPromo(topCampaign).target)} aria-label="Ilustrasi promo; diskon belum diverifikasi.">
+              <button ref={topVisibilityRef} type="button" className="cabuci-promo" onClick={() => {trackAd(topCampaign.id,"click");activateFeedPromo(asPromo(topCampaign).target);}} aria-label="Ilustrasi promo; diskon belum diverifikasi.">
                 <Photo src={PROMO_ART} alt="Ilustrasi banner promo CABUCI" className="cabuci-promo-art" />
                 <span className="cabuci-promo-note">Ilustrasi promo</span>
               </button> : topCampaign.image_hash ?
-              <button type="button" className="cabuci-promo" onClick={()=>activateFeedPromo(asPromo(topCampaign).target)} aria-label={`${topCampaign.title} — ${topCampaign.cta}`}>
+              <button ref={topVisibilityRef} type="button" className="cabuci-promo" onClick={()=>{trackAd(topCampaign.id,"click");activateFeedPromo(asPromo(topCampaign).target);}} aria-label={`${topCampaign.title} — ${topCampaign.cta}`}>
                 <Photo key={campaignImage(topCampaign)} src={campaignImage(topCampaign)} alt={topCampaign.title} className="cabuci-top-custom-art" />
                 <span className="cabuci-promo-note">PROMO CABUCI</span>
               </button> : <FeedPromoCard promo={asPromo(topCampaign)} onActivate={activateFeedPromo} />)}
