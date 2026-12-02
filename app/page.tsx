@@ -6,7 +6,7 @@ import Image from "next/image";
 import { BATAM_DISTRICTS } from "./data";
 import type { AdItem, Category } from "./data";
 import { searchHyperlocalBatam } from "./hyperlocal";
-import { activeCampaign, campaignImage, validCampaign, chooseCampaigns, validSlotPolicy, DEFAULT_SLOT_POLICY, adContext, matchesAudience, audienceWeight } from "./cabuci-advertising";
+import { activeCampaign, campaignImage, validCampaign, chooseCampaigns, validSlotPolicy, DEFAULT_SLOT_POLICY, adContext, matchesAudience, audienceWeight, DISTRICT_TARGETS, DISTRICT_LABELS } from "./cabuci-advertising";
 import type { Campaign, SlotPolicy, AdContext } from "./cabuci-advertising";
 
 type TabType = "home" | "favorites" | "radar" | "sell" | "chat" | "account";
@@ -335,8 +335,30 @@ const DEMO_PHOTOS: DemoPhoto[] = [
 ];
 // END CABUCI LOCAL DEMO ASSETS
 const ALL_DISTRICT = "Semua Batam";
-const DISTRICTS = Array.from(new Set<string>([ALL_DISTRICT, ...BATAM_DISTRICTS]));
-const DEMO_DISTRICTS = DISTRICTS.filter((d) => d !== ALL_DISTRICT && d.trim());
+// V12.7.2: official district filters plus legacy area labels. Preserve listing input
+// options and demo locations until the listing API/data migration is audited.
+const LISTING_DISTRICTS = Array.from(new Set<string>([ALL_DISTRICT, ...BATAM_DISTRICTS]));
+const OFFICIAL_DISTRICTS = DISTRICT_TARGETS.map(d => DISTRICT_LABELS[d]);
+const DISTRICTS = Array.from(new Set<string>([...OFFICIAL_DISTRICTS, ...LISTING_DISTRICTS]));
+const DEMO_DISTRICTS = LISTING_DISTRICTS.filter((d) => d !== ALL_DISTRICT && d.trim());
+const districtText = (value: string) => value.trim().toLocaleLowerCase("id-ID").replace(/\s+/g, " ");
+function canonicalDistrict(value: string): string {
+  const name = districtText(value);
+  if (name === "batam center" || name === "batam centre") return "Batam Kota";
+  if (name === "nagoya") return "Lubuk Baja";
+  if (name === "tiban") return "Sekupang";
+  // Baloi alone is ambiguous: do not assign it to an administrative district.
+  const context = adContext(value, "semua");
+  return context.district === "unknown" ? value : DISTRICT_LABELS[context.district];
+}
+function isOfficialDistrict(value: string): boolean {
+  return OFFICIAL_DISTRICTS.some(d => districtText(d) === districtText(value));
+}
+function matchesListingDistrict(listing: string, selected: string): boolean {
+  if (selected === ALL_DISTRICT) return true;
+  if (districtText(listing) === districtText(selected)) return true;
+  return isOfficialDistrict(selected) && districtText(canonicalDistrict(listing)) === districtText(selected);
+}
 const DEMO_PREFIX = "cabuci-demo-v7:";
 // Demo objects are assigned ONCE. Never clone a listing for another district.
 const DEMO_ADS: AdItem[] = DEMO_PHOTOS.flatMap((photo, i): AdItem[] => {
@@ -410,7 +432,7 @@ function dedupeListings(input: AdItem[]): AdItem[] {
 }
 function filterDemoAds(query: string, district: string, category: Category, favoritesOnly: boolean, favorites: string[]) {
   const words = query.trim().toLocaleLowerCase("id-ID").split(/\s+/).filter(Boolean);
-  return dedupeListings(DEMO_ADS).filter((ad) => (district === ALL_DISTRICT || ad.district === district) &&
+  return dedupeListings(DEMO_ADS).filter((ad) => matchesListingDistrict(ad.district, district) &&
     (category === "semua" || ad.category === category) && (!favoritesOnly || favorites.includes(ad.id)) &&
     words.every((word) => `${ad.title} ${ad.category} ${ad.district} ${ad.description}`.toLocaleLowerCase("id-ID").includes(word)));
 }
@@ -906,9 +928,9 @@ export default function CabuciApp() {
     return () => window.removeEventListener("keydown", handler);
   }, []);
 
-  const filteredAds = useMemo(() => demoMode ? filterDemoAds(searchQuery, selectedDistrict, selectedCategory, onlyFavorites, favorites) : dedupeListings(searchHyperlocalBatam({ ads, query: searchQuery, district: selectedDistrict, radiusKm: 0, category: selectedCategory, condition: "semua", maxPrice: 0, sortBy: "nearest", onlyFavorites, favorites })), [demoMode, ads, searchQuery, selectedDistrict, selectedCategory, onlyFavorites, favorites]);
+  const filteredAds = useMemo(() => demoMode ? filterDemoAds(searchQuery, selectedDistrict, selectedCategory, onlyFavorites, favorites) : dedupeListings(searchHyperlocalBatam({ ads: isOfficialDistrict(selectedDistrict) && selectedDistrict !== ALL_DISTRICT ? ads.filter(ad => matchesListingDistrict(ad.district, selectedDistrict)) : ads, query: searchQuery, district: isOfficialDistrict(selectedDistrict) ? ALL_DISTRICT : selectedDistrict, radiusKm: 0, category: selectedCategory, condition: "semua", maxPrice: 0, sortBy: "nearest", onlyFavorites, favorites })), [demoMode, ads, searchQuery, selectedDistrict, selectedCategory, onlyFavorites, favorites]);
   const showFeedPromos = activeTab === "home" && !onlyFavorites && !searchQuery.trim();
-  const audienceContext=useMemo(()=>adContext(selectedDistrict,selectedCategory),[selectedDistrict,selectedCategory]);
+  const audienceContext=useMemo(()=>adContext(canonicalDistrict(selectedDistrict),selectedCategory),[selectedDistrict,selectedCategory]);
   // Capture counts when context or eligible inventory changes, not while scrolling.
   const eligibleCampaigns=useMemo(()=>{if(!campaigns.length)return [];const counts=readCapCounts();return campaigns.filter(c=>matchesAudience(c,audienceContext)&&(!(c.frequency_cap??0)||(counts[c.id]??0)<(c.frequency_cap??0)));},[campaigns,audienceContext,feedSeed,showFeedPromos]);
   const feedCampaigns = useMemo(()=>eligibleCampaigns.filter(c=>c.format!=="top").map(asPromo),[eligibleCampaigns]);
@@ -1110,7 +1132,7 @@ export default function CabuciApp() {
               <label className="block text-xs">Judul<input required maxLength={70} className={field} value={newTitle} onChange={(e) => { setNewTitle(e.target.value); setAiConfirmed(false); }} /></label>
               <label className="block text-xs">Harga (Rp)<input required inputMode="numeric" pattern="[0-9]+" maxLength={15} className={field} value={newPrice} onChange={(e) => setNewPrice(e.target.value.replace(/\D/g, ""))} /></label>
               <label className="block text-xs">Kategori<select className={field} value={newCategory} onChange={(e) => { setNewCategory(e.target.value as Exclude<Category, "semua">); setChallenge(null); setLiveCapturePreview(""); setAiConfirmed(false); }}>{CATS.filter((c) => c.id !== "semua").map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select></label>
-              <label className="block text-xs">Lokasi<select className={field} value={newDistrict} onChange={(e) => setNewDistrict(e.target.value)}>{DISTRICTS.filter((d) => d !== "Semua Batam").map((d) => <option key={d}>{d}</option>)}</select></label>
+              <label className="block text-xs">Lokasi<select className={field} value={newDistrict} onChange={(e) => setNewDistrict(e.target.value)}>{LISTING_DISTRICTS.filter((d) => d !== "Semua Batam").map((d) => <option key={d}>{d}</option>)}</select></label>
               <label className="block text-xs">Deskripsi<textarea required maxLength={2000} rows={4} className={field} value={newDesc} onChange={(e) => { setNewDesc(e.target.value); setAiConfirmed(false); }} /></label>
               <button type="button" onClick={generateDraft} className={secondary}>Bantu tulis dengan AI</button>{aiPriceNote && <p className="text-xs text-slate-500">{aiPriceNote}</p>}
               <label className="block text-xs">Foto objek (maks. 4)<input type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={previews.length >= 4} className={field} onChange={(e) => handleFiles(e)} /></label>
