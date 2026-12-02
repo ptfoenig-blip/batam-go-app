@@ -75,18 +75,31 @@ export async function POST(req:Request){
   if(!body||typeof body!=="object"||Array.isArray(body))throw new ApiError("Data tidak valid.");
   const client=db(), s=scope();
   if(body.action==="list"){
-   const queries=await Promise.all(objects.map(t=>{
-    const q=client.from("cabuci_business_"+t).select("*").eq("scope",s);
-    return t==="audit"?q.order("id",{ascending:false}).limit(30):q.limit(501);
-   }));
-   if(queries.some(q=>q.error))throw new ApiError("Database bisnis belum siap. Periksa SQL V12.6.",503);
-   if(queries.slice(0,5).some(q=>(q.data?.length??0)>500))throw new ApiError("Batas 500 record per tabel tercapai; perlu pagination.",409);
-   const data=Object.fromEntries(objects.map((t,i)=>[t,queries[i].data??[]]));
-   const campaigns=await client.from("cabuci_ad_campaigns").select("id,title,priority,archived,enabled,starts_at,ends_at").limit(501);
-   if(campaigns.error||(campaigns.data?.length??0)>500)throw new ApiError("Daftar campaign tidak tersedia.",503);
+   // Full list remains backward compatible. Partial lists are scoped and allowlisted.
+   const partial: Record<string, readonly (typeof objects[number])[]> = {
+    advertiser:["advertisers","audit"], package:["packages","audit"],
+    contract:["contracts","audit"], status:["contracts","audit"],
+    payment:["payments","contracts","audit"], void:["payments","contracts","audit"],
+    link:["links","audit"], unlink:["links","audit"]
+   };
+   const mode=body.after;
+   if(mode!==undefined && (typeof mode!=="string" || !actions.includes(mode))) throw new ApiError("Refresh tidak valid.");
+   const tables=mode===undefined?objects:partial[mode];
+   const includeCampaigns=mode===undefined||mode==="link"||mode==="unlink";
    const today=new Date(Date.now()+7*3600000).toISOString().slice(0,10), start=new Date(Date.parse(today+"T00:00:00Z")-29*86400000).toISOString().slice(0,10);
-   const metrics=await client.rpc("cabuci_ad_analytics",{p_scope:s,p_start:start,p_end:today});
-   return reply({...data,campaigns:campaigns.data??[],analytics:metrics.error?null:metrics.data,scope:s,today,revision:"V12.6"});
+   const [queries,campaigns,metrics]=await Promise.all([
+    Promise.all(tables.map(t=>{
+     const q=client.from("cabuci_business_"+t).select("*").eq("scope",s);
+     return t==="audit"?q.order("id",{ascending:false}).limit(30):q.limit(501);
+    })),
+    includeCampaigns?client.from("cabuci_ad_campaigns").select("id,title,priority,archived,enabled,starts_at,ends_at").limit(501):null,
+    includeCampaigns?client.rpc("cabuci_ad_analytics",{p_scope:s,p_start:start,p_end:today}):null
+   ]);
+   if(queries.some(q=>q.error))throw new ApiError("Database bisnis belum siap. Periksa SQL V12.6.",503);
+   if(queries.some((q,i)=>tables[i]!=="audit"&&(q.data?.length??0)>500))throw new ApiError("Batas 500 record per tabel tercapai; perlu pagination.",409);
+   if(campaigns&&(campaigns.error||(campaigns.data?.length??0)>500))throw new ApiError("Daftar campaign tidak tersedia.",503);
+   const data=Object.fromEntries(tables.map((t,i)=>[t,queries[i].data??[]]));
+   return reply({...data,...(includeCampaigns?{campaigns:campaigns?.data??[],analytics:metrics?.error?null:metrics?.data??null}:{}),scope:s,today,revision:"V12.6",performance_revision:"V12.6.1",partial:mode!==undefined});
   }
   if(!actions.includes(body.action)||!body.data||typeof body.data!=="object"||Array.isArray(body.data))throw new ApiError("Operasi tidak valid.");
   const {data,error}=await client.rpc("cabuci_business_write",{p_scope:s,p_actor:actor,p_action:body.action,p_data:body.data});
