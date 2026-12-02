@@ -8,10 +8,35 @@ export type Campaign = {
   title: string; description: string; cta: string; target: typeof TARGETS[number]; priority: number;
   enabled: boolean; archived: boolean; starts_at: string | null; ends_at: string | null;
   updated_at: string; image_hash: string | null;
+  audience_district?: DistrictTarget; audience_category?: CategoryTarget; frequency_cap?: number;
 };
+// V12.7: contextual targeting; no GPS or inferred user profile.
+export const DISTRICT_TARGETS = ["all","batam-kota","batu-aji","batu-ampar","belakang-padang","bengkong","bulang","galang","lubuk-baja","nongsa","sagulung","sei-beduk","sekupang"] as const;
+export const CATEGORY_TARGETS = ["all","properti","otomotif","elektronik","perkakas","lainnya"] as const;
+export type DistrictTarget = typeof DISTRICT_TARGETS[number];
+export type CategoryTarget = typeof CATEGORY_TARGETS[number];
+export const DISTRICT_LABELS: Record<DistrictTarget,string> = {all:"Semua Batam","batam-kota":"Batam Kota","batu-aji":"Batu Aji","batu-ampar":"Batu Ampar","belakang-padang":"Belakang Padang",bengkong:"Bengkong",bulang:"Bulang",galang:"Galang","lubuk-baja":"Lubuk Baja",nongsa:"Nongsa",sagulung:"Sagulung","sei-beduk":"Sei Beduk",sekupang:"Sekupang"};
+export type AdContext = { district: DistrictTarget | "unknown"; category: CategoryTarget | "unknown" };
+export function adContext(district:string,category:string): AdContext {
+ let d=district.trim().toLowerCase().replace(/\s+/g,"-");
+ if(d==="semua-batam"||d==="semua"||d==="all")d="all";
+ if(d==="sungai-beduk"||d==="sei.-beduk"||d==="sei-beduk")d="sei-beduk";
+ const c=category==="semua"?"all":category;
+ return {district:DISTRICT_TARGETS.includes(d as DistrictTarget)?d as DistrictTarget:"unknown",category:CATEGORY_TARGETS.includes(c as CategoryTarget)?c as CategoryTarget:"unknown"};
+}
+export function matchesAudience(c:Pick<Campaign,"audience_district"|"audience_category">,ctx:AdContext) {
+ return (!c.audience_district||c.audience_district==="all"||c.audience_district===ctx.district)&&(!c.audience_category||c.audience_category==="all"||c.audience_category===ctx.category);
+}
+export function audienceWeight(c:Pick<Campaign,"audience_district"|"audience_category">):number {
+ return 1+Number(Boolean(c.audience_district&&c.audience_district!=="all"))*.5+Number(Boolean(c.audience_category&&c.audience_category!=="all"))*.5;
+}
+export function validAudience(c:Partial<Campaign>) {
+ return (c.audience_district===undefined||DISTRICT_TARGETS.includes(c.audience_district))&&(c.audience_category===undefined||CATEGORY_TARGETS.includes(c.audience_category))&&(c.frequency_cap===undefined||(Number.isInteger(c.frequency_cap)&&c.frequency_cap>=0&&c.frequency_cap<=20));
+}
 export const MAX_IMAGE_BYTES = 240_000;
 export const MAX_CAMPAIGNS = 100;
 export const CAMPAIGN_FIELDS = "id,format,theme,placement,title,description,cta,target,priority,enabled,archived,starts_at,ends_at,updated_at,image_hash";
+export const TARGETING_FIELDS = CAMPAIGN_FIELDS + ",audience_district,audience_category,frequency_cap";
 export function activeCampaign(c: Pick<Campaign,"enabled"|"archived"|"starts_at"|"ends_at">, now = Date.now()) {
   return c.enabled && !c.archived && (!c.starts_at || Date.parse(c.starts_at) <= now) && (!c.ends_at || Date.parse(c.ends_at) > now);
 }
@@ -19,7 +44,7 @@ export function campaignImage(c: Campaign) { return c.image_hash ? `/api/cabuci-
 export function validCampaign(v: unknown): v is Campaign {
   if (!v || typeof v !== "object") return false;
   const c = v as Campaign;
-  return typeof c.id === "string" && FORMATS.includes(c.format) && THEMES.includes(c.theme) && PLACEMENTS.includes(c.placement) && TARGETS.includes(c.target) && typeof c.title === "string" && typeof c.description === "string" && typeof c.cta === "string" && Number.isInteger(c.priority) && typeof c.enabled === "boolean" && typeof c.archived === "boolean" && typeof c.updated_at === "string" && (c.image_hash === null || typeof c.image_hash === "string") && (c.starts_at === null || typeof c.starts_at === "string") && (c.ends_at === null || typeof c.ends_at === "string");
+  return validAudience(c) && typeof c.id === "string" && FORMATS.includes(c.format) && THEMES.includes(c.theme) && PLACEMENTS.includes(c.placement) && TARGETS.includes(c.target) && typeof c.title === "string" && typeof c.description === "string" && typeof c.cta === "string" && Number.isInteger(c.priority) && typeof c.enabled === "boolean" && typeof c.archived === "boolean" && typeof c.updated_at === "string" && (c.image_hash === null || typeof c.image_hash === "string") && (c.starts_at === null || typeof c.starts_at === "string") && (c.ends_at === null || typeof c.ends_at === "string");
 }
 
 // V12.4: bounded, editable five-slot allocation. Priority 0 is house;
@@ -37,14 +62,14 @@ export function campaignTier(priority:number): keyof SlotPolicy {
 }
 // Weighted sampling without replacement, using a caller-provided seeded RNG.
 // Same priority = same probability within the eligible pool, not a guaranteed impression.
-export function chooseCampaigns<T extends {id:string;priority:number}>(items:readonly T[], count:number, random:()=>number, policy?:Readonly<SlotPolicy>):T[] {
+export function chooseCampaigns<T extends {id:string;priority:number;relevanceWeight?:number}>(items:readonly T[], count:number, random:()=>number, policy?:Readonly<SlotPolicy>):T[] {
   const available = [...new Map(items.map(item=>[item.id,item])).values()];
   const selected:T[] = [];
   const limit=Math.max(0,Math.min(5,Math.floor(count),available.length));
   const take=(tier?:keyof SlotPolicy)=>{
     const pool=available.filter(item=>tier===undefined||campaignTier(item.priority)===tier);
     if(!pool.length)return;
-    const weight=(item:T)=>1+Math.max(0,Math.min(100,item.priority))/20;
+    const weight=(item:T)=>(1+Math.max(0,Math.min(100,item.priority))/20)*Math.max(1,Math.min(2,item.relevanceWeight??1));
     let draw=random()*pool.reduce((total,item)=>total+weight(item),0);
     let picked=pool[pool.length-1];
     for(const item of pool){draw-=weight(item);if(draw<0){picked=item;break;}}
