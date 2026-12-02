@@ -28,6 +28,7 @@ function validSeller(data: Result): data is Result & { seller: Seller } {
 }
 
 export default function SellerLoginTestPage() {
+  const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [seller, setSeller] = useState<Seller | null>(null);
@@ -73,6 +74,27 @@ export default function SellerLoginTestPage() {
     } finally { setBusy(false); }
   }
 
+  async function registerProfile(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (busy || !seller || seller.profile_status !== "unregistered") return;
+    setBusy(true); setError(false); setMessage("Mendaftarkan profil..."); setHttp(null);
+    try {
+      const res = await fetch("/api/cabuci-seller-profile", {method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"register",display_name:displayName.trim()})});
+      const data = await res.json(); setHttp(res.status);
+      if (!res.ok || data.ok !== true) {
+        if (res.status === 401 || res.status === 403) setSeller(null);
+        setError(true); setMessage(data.error || "Pendaftaran profil gagal."); return;
+      }
+      const session = await call("session");
+      if (session.status !== 200 || !validSeller(session.data)) {
+        setSeller(null); setError(true); setHttp(session.status); setMessage("Profil mungkin sudah tersimpan. Login kembali untuk memeriksa status."); return;
+      }
+      setSeller(session.data.seller); setRevision(session.data.revision || ""); setDisplayName("");
+      setMessage(data.created ? "Profil berhasil dibuat. Belum terverifikasi; KYC belum diajukan." : "Profil sudah tersedia. Tidak ada profil ganda dibuat.");
+    } catch { setError(true); setMessage("Koneksi gagal. Check session sebelum mencoba kembali."); }
+    finally { setBusy(false); }
+  }
+
   function submit(e: FormEvent<HTMLFormElement>) { e.preventDefault(); void perform("login"); }
 
   return (
@@ -80,7 +102,7 @@ export default function SellerLoginTestPage() {
       <section className="mx-auto max-w-lg rounded-lg border border-slate-200 bg-white p-5 shadow-sm space-y-4">
         <header className="border-b border-slate-200 pb-3">
           <p className="text-xs font-bold tracking-wider text-cyan-700">CABUCI / V13.0 / STAGING TEST</p>
-          <h1 className="text-lg font-bold">Seller Authentication Test</h1>
+          <h1 className="text-lg font-bold">Seller Authentication & Profile Test</h1>
           <p className="text-xs text-slate-600">Akun penjual percobaan saja. Bukan login administrator.</p>
         </header>
         <div role="status" aria-live="polite" className={`rounded border p-2 text-sm ${error ? "border-red-200 bg-red-50 text-red-800" : "border-slate-200 bg-slate-50 text-slate-800"}`}>
@@ -102,11 +124,19 @@ export default function SellerLoginTestPage() {
             <dt>API revision</dt><dd className="break-all text-xs">{revision}</dd>
           </dl>
         )}
+        {seller?.profile_status === "unregistered" && (
+          <form onSubmit={registerProfile} className="space-y-2 border border-slate-200 rounded p-3">
+            <h2 className="font-semibold">Buat profil penjual percobaan</h2>
+            <label className="block">Nama tampilan<input required minLength={2} maxLength={100} value={displayName} onChange={e=>setDisplayName(e.target.value)} disabled={busy} className="mt-1 block w-full rounded border border-slate-300 p-2" placeholder="CABUCI TEST SELLER" /></label>
+            <button type="submit" disabled={busy} className="w-full rounded bg-sky-700 px-3 py-2 font-semibold text-white disabled:opacity-50">Buat profil penjual</button>
+            <p className="text-xs text-slate-600">Hanya profil akun uji yang sedang login. Tidak memberikan centang verifikasi.</p>
+          </form>
+        )}
         <div className="flex gap-2">
           <button type="button" disabled={busy} onClick={()=>void perform("session")} className="flex-1 rounded border border-slate-300 px-3 py-2 font-medium disabled:opacity-50">Check session</button>
           <button type="button" disabled={busy} onClick={()=>void perform("logout")} className="flex-1 rounded border border-slate-300 px-3 py-2 font-medium disabled:opacity-50">Logout seller</button>
         </div>
-        <p className="text-xs text-slate-600">Auto-confirm pada akun uji tidak membuktikan pengiriman OTP atau pemeriksaan identitas. Tidak ada pendaftaran, upload KYC, maupun publikasi iklan pada halaman ini. Jangan gunakan dokumen identitas asli.</p>
+        <p className="text-xs text-slate-600">Auto-confirm pada akun uji tidak membuktikan pengiriman OTP atau pemeriksaan identitas. Pendaftaran publik tetap ditutup. Belum ada upload KYC maupun publikasi iklan pada halaman ini. Jangan gunakan dokumen identitas asli.</p>
       </section>
     </main>
   );
