@@ -694,10 +694,17 @@ function Photo({ src, alt, className }: { src: string; alt: string; className?: 
   if (!src || !safe || broken) return <div className={`flex items-center justify-center bg-slate-200 text-2xl text-slate-500 ${className ?? ""}`} aria-label={alt}><span className="p-2 text-center text-xs">Foto belum tersedia</span></div>;
   return <Image unoptimized src={src} alt={alt} width={500} height={400} className={className} onError={() => setBroken(true)} />;
 }
-function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+function Modal({ title, onClose, children, success = false }: { title: string; onClose: () => void; children: ReactNode; success?: boolean }) {
+  const dialog=useRef<HTMLElement>(null);const closeRef=useRef(onClose);closeRef.current=onClose;
+  useEffect(()=>{const previous=document.activeElement as HTMLElement|null;const el=dialog.current;el?.focus();
+    const old=document.body.style.overflow;document.body.style.overflow="hidden";
+    const handle=(e:KeyboardEvent)=>{if(e.key==="Escape"){e.preventDefault();e.stopPropagation();closeRef.current();return;}if(e.key!=="Tab"||!el)return;
+      const items=Array.from(el.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex="0"]')).filter(x=>x.getClientRects().length>0);
+      if(!items.length){e.preventDefault();el.focus();return;}const first=items[0],last=items[items.length-1];if(e.shiftKey&&(document.activeElement===first||!items.includes(document.activeElement as HTMLElement))){e.preventDefault();last.focus();}else if(!e.shiftKey&&(document.activeElement===last||!items.includes(document.activeElement as HTMLElement))){e.preventDefault();first.focus();}};
+    document.addEventListener("keydown",handle,true);return()=>{document.removeEventListener("keydown",handle,true);document.body.style.overflow=old;if(previous?.isConnected)previous.focus();};},[]);
   return <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 sm:items-center" role="presentation" onClick={onClose}>
-    <section role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()} className="max-h-[85vh] w-full max-w-md space-y-3 overflow-y-auto rounded-t-3xl bg-white p-4 sm:rounded-3xl">
-      <div className="flex items-center justify-between"><h2 className="font-extrabold">{title}</h2><button type="button" aria-label="Tutup" onClick={onClose} className={secondary}>✕</button></div>
+    <section ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} onClick={(e)=>e.stopPropagation()} className="max-h-[85vh] w-full max-w-md space-y-3 overflow-y-auto rounded-t-3xl bg-white p-4 sm:rounded-3xl outline-none">
+      {!success&&<div className="flex items-center justify-between"><h2 className="font-extrabold">{title}</h2><button type="button" aria-label="Tutup" onClick={onClose} className={secondary}>✕</button></div>}
       {children}
     </section>
   </div>;
@@ -810,10 +817,95 @@ const CABUCI_CSS = `
 }
 `;
 
+type Account = { id: string; email: string; profile_registered: boolean };
+type Result = { ok?: boolean; account?: Account; remote_logout_confirmed?: boolean };
+function validAccount(a: unknown): a is Account {
+  if (!a || typeof a !== "object") return false;
+  const x = a as Partial<Account>;
+  return typeof x.id === "string" && typeof x.email === "string" && typeof x.profile_registered === "boolean";
+}
+async function accountRequest(body: Record<string, string>, signal?: AbortSignal) {
+  const r = await fetch("/api/cabuci-account-auth", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin", cache: "no-store", body: JSON.stringify(body), signal });
+  const data: Result = await r.json().catch(() => ({}));
+  return { status: r.status, ok: r.ok && data.ok === true, data };
+}
+function remaining(until: number) { return Math.max(0, Math.ceil((until - Date.now()) / 1000)); }
+function formatTime(seconds: number) { return `${String(Math.floor(seconds / 60)).padStart(2,"0")}:${String(seconds % 60).padStart(2,"0")}`; }
+
+
+
+type AccountIntent = "chat" | "sell" | "account";
+const ACCOUNT_ORIGIN = "https://batam-go-app-git-staging-batam-go.vercel.app";
+function AccountGate({intent,onClose,onAuthenticated,onUnavailable}:{intent:AccountIntent;onClose:()=>void;onAuthenticated:(account:Account)=>void;onUnavailable:()=>void}) {
+  const [stage,setStage]=useState<"loading"|"email"|"otp"|"success"|"unavailable">("loading");
+  const [email,setEmail]=useState(""); const [otp,setOtp]=useState("");
+  const [error,setError]=useState(""); const [busy,setBusy]=useState(false);
+  const [resendAt,setResendAt]=useState(0); const [expiresAt,setExpiresAt]=useState(0); const [clock,setClock]=useState(0);
+  const [verified,setVerified]=useState<Account|null>(null);
+  const locked=useRef(false); const requestController=useRef<AbortController|null>(null);
+  const otpInput=useRef<HTMLInputElement>(null); const nextButton=useRef<HTMLButtonElement>(null);
+  const complete=useRef(onAuthenticated); complete.current=onAuthenticated;
+  const unavailable=useRef(onUnavailable); unavailable.current=onUnavailable;
+  useEffect(()=>{
+    if(window.location.origin!==ACCOUNT_ORIGIN){setStage("unavailable");return;}
+    const c=new AbortController();requestController.current=c;
+    void accountRequest({action:"session"},c.signal).then(r=>{
+      if(c.signal.aborted)return;
+      if(r.ok&&validAccount(r.data.account)){complete.current(r.data.account);return;}
+      unavailable.current();
+      if(r.status===401||r.status===403){setStage("email");if(r.status===403)setError("Akun tidak dapat digunakan.");}
+      else setStage("unavailable");
+    }).catch(()=>{if(!c.signal.aborted){unavailable.current();setStage("unavailable");}});
+    return ()=>{c.abort();requestController.current?.abort();};
+  },[]);
+  useEffect(()=>{if(stage!=="email"&&stage!=="otp")return;const t=window.setInterval(()=>setClock(Date.now()),250);return()=>window.clearInterval(t);},[stage]);
+  useEffect(()=>{if(stage==="otp")otpInput.current?.focus();if(stage==="success")nextButton.current?.focus();},[stage]);
+  const resendSeconds=Math.max(0,Math.ceil((resendAt-clock)/1000));
+  const expirySeconds=Math.max(0,Math.ceil((expiresAt-clock)/1000));
+  function close(){if(!locked.current&&stage!=="success")onClose();}
+  async function send(e?:FormEvent<HTMLFormElement>){
+    e?.preventDefault();if(locked.current||remaining(resendAt)>0)return;
+    const address=email.trim().toLowerCase();
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)||address.length>254){setError("Masukkan alamat email yang valid.");return;}
+    const c=new AbortController();requestController.current=c;locked.current=true;setBusy(true);setError("");const started=Date.now();
+    try{const r=await accountRequest({action:"request_otp",email:address},c.signal);if(c.signal.aborted)return;
+      if(r.status===429){setResendAt(Date.now()+60000);setClock(Date.now());setError("Tunggu sebelum meminta kode lagi.");return;}
+      if(!r.ok){setError("Kode belum dapat dikirim. Coba lagi nanti.");return;}
+      setEmail(address);setOtp("");setResendAt(started+60000);setExpiresAt(started+300000);setClock(Date.now());setStage("otp");
+    }catch{if(!c.signal.aborted)setError("Koneksi terganggu. Coba lagi nanti.");}finally{locked.current=false;if(!c.signal.aborted)setBusy(false);}
+  }
+  async function verify(e:FormEvent<HTMLFormElement>){
+    e.preventDefault();if(locked.current)return;
+    if(!/^\d{6}$/.test(otp)||remaining(expiresAt)===0){setError("Masukkan kode yang masih berlaku.");return;}
+    const c=new AbortController();requestController.current=c;locked.current=true;setBusy(true);setError("");
+    try{const r=await accountRequest({action:"verify_otp",email,otp},c.signal);if(c.signal.aborted)return;
+      if(!r.ok||!validAccount(r.data.account)){setError(r.status===429?"Terlalu banyak percobaan. Coba lagi nanti.":r.status===403?"Akun tidak dapat digunakan.":r.status>=500?"Verifikasi belum tersedia.":"Kode salah atau kedaluwarsa.");return;}
+      const session=await accountRequest({action:"session"},c.signal);if(c.signal.aborted)return;
+      if(!session.ok||!validAccount(session.data.account)||session.data.account.id!==r.data.account.id){setOtp("");setStage("unavailable");return;}
+      setVerified(session.data.account);setOtp("");setEmail("");setExpiresAt(0);setResendAt(0);setStage("success");
+    }catch{if(!c.signal.aborted)setError("Koneksi terganggu. Coba lagi nanti.");}finally{locked.current=false;if(!c.signal.aborted)setBusy(false);}
+  }
+  const purpose=intent==="chat"?"Masuk untuk melanjutkan chat.":intent==="sell"?"Masuk untuk melanjutkan pemasangan iklan.":"Masuk ke akun Anda.";
+  return <Modal success={stage==="success"} title={stage==="success"?"Verifikasi Email Berhasil":stage==="otp"?"Verifikasi email":"Masuk ke CABUCI"} onClose={close}>
+    {stage==="loading"&&<p role="status" className="text-sm text-slate-600">Memuat akun…</p>}
+    {stage==="unavailable"&&<><p className="text-sm text-slate-600">Layanan belum tersedia. Silakan coba kembali.</p><button type="button" className={primary} onClick={close}>Kembali</button></>}
+    {error&&stage!=="success"&&<p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+    {stage==="email"&&<form onSubmit={send} className="space-y-3"><p className="text-sm text-slate-600">{purpose}</p><label className="block text-sm font-semibold">Email<input className={`${field} mt-1`} type="email" autoComplete="email" required maxLength={254} value={email} disabled={busy} onChange={e=>setEmail(e.target.value)} placeholder="nama@email.com"/></label><button type="submit" className={primary} disabled={busy||resendSeconds>0}>{busy?"Mengirim…":resendSeconds>0?`Kirim kode (${resendSeconds} dtk)`:"Kirim kode"}</button></form>}
+    {stage==="otp"&&<form onSubmit={verify} className="space-y-3"><p className="text-sm text-slate-600">Jika akun tersedia, kode dikirim ke <span className="font-semibold break-all">{email}</span>.</p><label className="block text-sm font-semibold">Kode verifikasi<input ref={otpInput} className={`${field} mt-1 text-center text-xl tracking-[0.3em]`} type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={otp} disabled={busy||expirySeconds===0} onChange={e=>setOtp(e.target.value.replace(/\D/g,"").slice(0,6))}/></label><p className="text-center text-sm text-slate-600 tabular-nums">{expirySeconds>0?`Kode berlaku ${formatTime(expirySeconds)}`:"Kode kedaluwarsa"}</p><button type="submit" className={primary} disabled={busy||otp.length!==6||expirySeconds===0}>{busy?"Memproses…":"Verifikasi"}</button><button type="button" className={`${secondary} w-full`} disabled={busy||resendSeconds>0} onClick={()=>void send()}>{resendSeconds>0?`Kirim ulang (${resendSeconds} dtk)`:"Kirim ulang kode"}</button><button type="button" className={`${secondary} w-full`} disabled={busy} onClick={()=>{setOtp("");setError("");setStage("email");}}>Ubah email</button></form>}
+    {stage==="success"&&verified&&<div className="space-y-3 text-center"><div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-green-100 text-green-700" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 4 4L19 6"/></svg></div><h2 className="font-extrabold text-lg">Verifikasi Email Berhasil</h2><p className="text-sm text-slate-600">Anda sudah masuk ke CABUCI.</p><button ref={nextButton} type="button" className={primary} onClick={()=>onAuthenticated(verified)}>Lanjutkan</button></div>}
+  </Modal>;
+}
+
 export default function CabuciApp() {
   const [activeTab, setActiveTab] = useState<TabType>("home");
-  // V13.1 STEP 03: guest-only preview; legacy public catalog is not trusted.
+  // V13.1 STEP 04C.3: OTP for existing staging accounts; no legacy chat or publishing calls.
   const [gate, setGate] = useState<"chat" | "sell" | null>(null);
+  const [authIntent,setAuthIntent]=useState<AccountIntent|null>(null);
+  const [account,setAccount]=useState<Account|null>(null);
+  const [accountLoading,setAccountLoading]=useState(true);
+  const [accountUnavailable,setAccountUnavailable]=useState(false);
+  const [logoutBusy,setLogoutBusy]=useState(false);
+  const logoutLock=useRef(false);
   const [favorites, saveFavorites] = useLocalData("batamgo_fav_v1", emptyFav, isFavorites);
   const [radars, saveRadars] = useLocalData("cabuci_radars_v1", emptyRadars, isRadars);
   const [onlyFavorites, setOnlyFavorites] = useState(false);
@@ -859,11 +951,38 @@ export default function CabuciApp() {
     const timer=window.setTimeout(()=>setCampaigns(prev=>prev.filter(c=>activeCampaign(c))),delay);
     return ()=>window.clearTimeout(timer);
   },[campaigns]);
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => { if (e.key === "Escape") { setSelectedAd(null); setGate(null); setShowLegal(false); } };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, []);
+
+  const accountTabOpen=activeTab==="account";
+  useEffect(()=>{
+    if(authIntent||logoutBusy)return;
+    if(window.location.origin!==ACCOUNT_ORIGIN){setAccountLoading(false);setAccountUnavailable(true);return;}
+    const c=new AbortController();setAccountLoading(true);
+    void accountRequest({action:"session"},c.signal).then(r=>{
+      if(c.signal.aborted)return;
+      setAccount(r.ok&&validAccount(r.data.account)?r.data.account:null);
+      setAccountUnavailable(!r.ok&&r.status!==401&&r.status!==403);
+    }).catch(()=>{if(!c.signal.aborted){setAccount(null);setAccountUnavailable(true);}}).finally(()=>{if(!c.signal.aborted)setAccountLoading(false);});
+    return()=>c.abort();
+  },[authIntent,logoutBusy,accountTabOpen]);
+  function beginAuthentication(intent:AccountIntent){
+    if(logoutLock.current||authIntent)return;
+    setSelectedAd(null);setGate(null);setNotice(null);setAuthIntent(intent);
+  }
+  function finishAuthentication(a:Account){
+    setAccount(a);setAccountUnavailable(false);setAccountLoading(false);
+    const intent=authIntent;setAuthIntent(null);setOnlyFavorites(false);
+    if(intent==="chat"){setActiveTab("chat");}
+    else if(intent==="sell"){setActiveTab("sell");setGate("sell");}
+    else if(intent==="account"){setActiveTab("account");}
+  }
+  async function logoutAccount(){
+    if(logoutLock.current)return;logoutLock.current=true;setLogoutBusy(true);setNotice(null);
+    try{const r=await accountRequest({action:"logout"});const session=await accountRequest({action:"session"});
+      if(!r.ok||session.status!==401){setNotice({text:"Belum dapat keluar. Coba lagi.",error:true});return;}
+      setAccount(null);setAuthIntent(null);setGate(null);setSelectedAd(null);setPreviews([]);setNewTitle("");setNewPrice("");setNewDesc("");setNewCategory("properti");setNewDistrict("Batam Center");
+      setNotice({text:r.data.remote_logout_confirmed===false?"Anda telah keluar dari perangkat ini.":"Anda sudah keluar.",error:false});
+    }catch{setNotice({text:"Koneksi terganggu. Coba lagi.",error:true});}finally{logoutLock.current=false;setLogoutBusy(false);}
+  }
 
   const filteredAds = useMemo(() => filterDemoAds(searchQuery, selectedDistrict, selectedCategory, onlyFavorites, favorites), [searchQuery, selectedDistrict, selectedCategory, onlyFavorites, favorites]);
   const showFeedPromos = activeTab === "home" && !onlyFavorites && !searchQuery.trim();
@@ -922,7 +1041,7 @@ export default function CabuciApp() {
   function publishAd(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!previews.length) { tell("Tambahkan minimal satu foto barang.", true); return; }
-    setGate("sell");
+    beginAuthentication("sell");
   }
 
   return (
@@ -986,7 +1105,7 @@ export default function CabuciApp() {
           </>}
           {activeTab === "sell" && <form onSubmit={publishAd} className={panel}>
             <h2 className="font-extrabold">Pasang iklan</h2>
-            <p className="text-xs text-slate-500">Siapkan draf tanpa login. Foto dan isian hanya berada di memori halaman ini; tidak diunggah. Draf hilang saat halaman dimuat ulang. Jangan sertakan nomor HP, alamat rumah, dokumen identitas atau data pribadi.</p>
+            <p className="text-xs text-slate-500">Siapkan draf iklan Anda. Draf tersimpan selama halaman ini terbuka. Jangan sertakan informasi pribadi.</p>
             <fieldset disabled={busy !== null} className="space-y-3">
               <label className="block text-xs">Judul<input required maxLength={70} className={field} value={newTitle} onChange={(e) => { setNewTitle(e.target.value); }} /></label>
               <label className="block text-xs">Harga (Rp)<input required inputMode="numeric" pattern="[0-9]+" maxLength={15} className={field} value={newPrice} onChange={(e) => setNewPrice(e.target.value.replace(/\D/g, ""))} /></label>
@@ -998,16 +1117,17 @@ export default function CabuciApp() {
               <button className={primary} disabled={busy !== null}>Lanjutkan penerbitan</button>
             </fieldset>
           </form>}
-          {activeTab === "chat" && <section className={panel}><h2 className="font-extrabold">CABUCI Private Chat</h2><p className="text-sm text-slate-500">Chat aktual belum diaktifkan. Verifikasi nomor HP melalui OTP diperlukan setelah layanan siap. Tidak ada pertukaran nomor kontak atau tautan WhatsApp.</p><button className={secondary} onClick={() => changeTab("home")}>Kembali ke katalog</button></section>}
-          {activeTab === "account" && <section className={panel}><div className="cabuci-profile-brand"><Photo src={CABUCI_LOGO} alt="Logo CABUCI" className="cabuci-profile-logo" /></div><h2 className="font-extrabold">Mode Tamu</h2><p className="text-sm">Jelajahi CABUCI tanpa registrasi. OTP hanya diperlukan saat memulai chat atau menerbitkan iklan. Layanan OTP aktual belum diaktifkan.</p><label className="block text-xs">Lokasi pencarian<select className={field} value={selectedDistrict} onChange={e => setSelectedDistrict(e.target.value)}>{DISTRICTS.map(d => <option key={d} value={d}>{d}</option>)}</select></label><button type="button" className={secondary} onClick={() => { setSelectedCategory("semua"); setSearchQuery(""); changeTab("home"); }}>Lihat iklan di lokasi ini</button><button type="button" className={secondary} onClick={() => setShowLegal(true)}>Pusat bantuan & ketentuan</button></section>}
+          {activeTab === "chat" && <section className={panel}><h2 className="font-extrabold">Chat</h2><p className="text-sm text-slate-500">{account?"Layanan chat belum tersedia.":"Masuk untuk melihat percakapan Anda."}</p>{!account&&<button type="button" className={primary} onClick={()=>setGate("chat")}>Masuk</button>}<button type="button" className={secondary} onClick={()=>changeTab("home")}>Kembali ke beranda</button></section>}
+          {activeTab === "account" && <section className={panel}><div className="cabuci-profile-brand"><Photo src={CABUCI_LOGO} alt="Logo CABUCI" className="cabuci-profile-logo" /></div><h2 className="font-extrabold">{account?"Akun saya":"Mode Tamu"}</h2>{accountLoading?<p role="status" className="text-sm text-slate-500">Memuat akun…</p>:account?<><div className="rounded-xl border border-slate-200 p-3"><p className="text-xs text-slate-500">Email akun</p><p className="text-sm font-semibold break-all">{account.email}</p></div><button type="button" className={primary} disabled={logoutBusy} onClick={()=>void logoutAccount()}>{logoutBusy?"Memproses…":"Keluar"}</button></>:<><p className="text-sm">{accountUnavailable?"Layanan akun belum tersedia.":"Jelajahi CABUCI tanpa registrasi."}</p><button type="button" className={primary} onClick={()=>beginAuthentication("account")}>Masuk</button></>}<label className="block text-xs">Lokasi pencarian<select className={field} value={selectedDistrict} onChange={e=>setSelectedDistrict(e.target.value)}>{DISTRICTS.map(d=><option key={d} value={d}>{d}</option>)}</select></label><button type="button" className={secondary} onClick={()=>{setSelectedCategory("semua");setSearchQuery("");changeTab("home");}}>Lihat iklan di lokasi ini</button><button type="button" className={secondary} onClick={()=>setShowLegal(true)}>Pusat bantuan & ketentuan</button></section>}
         </main>
         <nav aria-label="Navigasi utama" className="cabuci-nav">{TABS.map((t) => <button type="button" key={t.id} aria-label={t.label} aria-current={activeTab === t.id ? "page" : undefined} onClick={() => changeTab(t.id)} disabled={busy !== null} className={`cabuci-nav-item ${t.id === "sell" ? "cabuci-nav-sell" : ""} ${activeTab === t.id ? "cabuci-nav-active" : ""}`}>
           <span className={t.id === "sell" ? "cabuci-sell-circle" : "cabuci-nav-icon"}><UIIcon name={t.icon} /></span>{t.id !== "sell" && <span>{t.label}</span>}
         </button>)}</nav>
         {selectedAd && <Modal title="Detail iklan" onClose={() => setSelectedAd(null)}><Photo key={selectedAd.image} src={selectedAd.image} alt={selectedAd.title} className="h-52 w-full rounded-xl object-cover" />{Array.isArray(selectedAd.images) && <div className="grid grid-cols-4 gap-2">{listingImages(selectedAd).filter(src => imageKey(src) !== imageKey(selectedAd.image)).slice(0, 3).map((src, i) => <Photo key={i} src={src} alt={`Foto ${i + 1}`} className="h-16 w-full rounded-lg object-cover" />)}</div>}<h3 className="font-bold">{selectedAd.title}</h3><p className="text-lg font-extrabold text-blue-700">{fmtRp(selectedAd.price)}</p><p className="text-xs text-slate-500">{selectedAd.district} · Katalog demo</p><p className="whitespace-pre-wrap break-words text-sm">{selectedAd.description}</p><p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-900">Contoh katalog, bukan barang yang ditawarkan penjual. Chat aktual tidak tersedia.</p><button type="button" className={secondary} onClick={() => toggleFavorite(selectedAd.id)}>{favorites.includes(selectedAd.id) ? "Hapus favorit" : "Simpan favorit"}</button></Modal>}
-        {gate === "chat" && <Modal title="Berkomunikasi Aman & Bertanggung Jawab" onClose={() => setGate(null)}><p className="text-sm">Jangan membagikan nomor telepon, email, alamat pribadi, rekening, kata sandi, atau OTP. Gunakan hanya chat CABUCI.</p><p className="text-sm">CABUCI menyediakan iklan dan komunikasi, bukan pihak jual beli atau penyedia pembayaran. Kesepakatan, pembayaran dan pengungkapan data secara sukarela merupakan tanggung jawab pihak yang melakukannya, sepanjang tidak menjadi tanggung jawab CABUCI menurut hukum.</p><p className="text-sm">Periksa barang sebelum membayar. Ketentuan ini tidak mengurangi hak pengguna atau kewajiban CABUCI menurut hukum.</p><p className="text-xs text-slate-500">Staging: chat dan pencatatan persetujuan aktual belum tersedia.</p><button type="button" className={primary} onClick={() => { setGate(null); setOnlyFavorites(false); setSelectedAd(null); setActiveTab("chat"); }}>Saya paham & lanjutkan</button><button type="button" className={secondary} onClick={() => setGate(null)}>Batal</button></Modal>}
-        {gate === "sell" && <Modal title="Verifikasi kontak untuk menerbitkan iklan" onClose={() => setGate(null)}><p className="text-sm">Tidak perlu KTP, paspor atau password. Verifikasi nomor HP melalui OTP diperlukan sebelum iklan dapat diterbitkan.</p><p className="text-sm text-slate-500">OTP aktual belum diaktifkan. Iklan belum dikirim ke server. Draf tetap tersedia selama halaman ini terbuka.</p><button type="button" className={primary} onClick={() => setGate(null)}>Kembali ke draf</button></Modal>}
-        {showLegal && <Modal title="Pusat Bantuan CABUCI" onClose={() => setShowLegal(false)}><p className="text-sm">CABUCI merupakan platform iklan baris, bukan pihak jual beli atau penyedia pembayaran. Jangan membagikan data pribadi. Satu objek fisik tidak boleh memiliki iklan aktif ganda.</p><p className="text-xs text-slate-500">Ringkasan staging; syarat layanan dan kebijakan privasi resmi perlu diselesaikan sebelum peluncuran. Hak dan kewajiban menurut hukum tetap berlaku.</p><button type="button" className={primary} onClick={() => setShowLegal(false)}>Mengerti</button></Modal>}
+        {gate === "chat" && <Modal title="Berkomunikasi Aman" onClose={()=>setGate(null)}><p className="text-sm">Jangan bagikan nomor telepon, email, alamat pribadi, informasi rekening, kata sandi atau kode OTP. Gunakan hanya chat CABUCI.</p><p className="text-sm">CABUCI menyediakan sarana iklan dan komunikasi, bukan pihak dalam transaksi jual beli atau penyedia pembayaran. Kesepakatan, pembayaran dan pengungkapan data secara sukarela menjadi tanggung jawab pihak yang melakukannya, sepanjang tidak menjadi tanggung jawab CABUCI menurut hukum.</p><p className="text-sm">Periksa barang sebelum membayar. Hak pengguna dan kewajiban CABUCI menurut hukum tetap berlaku.</p><button type="button" className={primary} onClick={()=>beginAuthentication("chat")}>Saya paham & lanjutkan</button><button type="button" className={`${secondary} w-full`} onClick={()=>setGate(null)}>Batal</button></Modal>}
+        {gate === "sell" && <Modal title="Draf iklan" onClose={()=>setGate(null)}><p className="text-sm">Penerbitan iklan belum tersedia. Draf Anda masih dapat diedit.</p><button type="button" className={primary} onClick={()=>setGate(null)}>Kembali ke draf</button></Modal>}
+        {authIntent && <AccountGate key={authIntent} intent={authIntent} onClose={()=>setAuthIntent(null)} onAuthenticated={finishAuthentication} onUnavailable={()=>{setAccount(null);setAccountLoading(false);}}/>}
+        {showLegal && <Modal title="Pusat Bantuan CABUCI" onClose={() => setShowLegal(false)}><p className="text-sm">CABUCI merupakan platform iklan baris, bukan pihak jual beli atau penyedia pembayaran. Jangan membagikan data pribadi. Satu objek fisik tidak boleh memiliki iklan aktif ganda.</p><p className="text-xs text-slate-500">Hak pengguna dan kewajiban CABUCI berdasarkan hukum tetap berlaku.</p><button type="button" className={primary} onClick={() => setShowLegal(false)}>Mengerti</button></Modal>}
       </div>
     </div>
   );
