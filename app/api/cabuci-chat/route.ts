@@ -1,15 +1,16 @@
 // CABUCI V13.1 / STEP 05B.2 — read-only inbox, staging only.
 // Session contract matches 04C_01_ACCOUNT_AUTH_API.txt. Never accept an actor ID from the browser.
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, timingSafeEqual, randomUUID } from 'node:crypto';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const revalidate = 0;
 const TARGET = 'https://fctgkpsdixykwctepgnv.supabase.co';
 const ORIGIN = 'https://batam-go-app-git-staging-batam-go.vercel.app';
 const COOKIE = '__Host-cabuci_account';
-const REVISION = 'V13.1_CHAT_INBOX_API';
+const REVISION = 'V13.1_CHAT_INBOX_API_FIX01';
 const uuid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 const timestamp = (v: unknown): v is string => typeof v === 'string' && v.length <= 40 && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|[+-]\d\d:\d\d)$/.test(v) && Number.isFinite(Date.parse(v));
-const reply = (data: Record<string,unknown>, status=200) => Response.json(data,{status,headers:{'Cache-Control':'private, no-store, max-age=0','Vary':'Cookie','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin','Referrer-Policy':'same-origin'}});
+const reply = (data: Record<string,unknown>, status=200) => Response.json({...data,revision:REVISION,request_id:randomUUID()},{status,headers:{'Cache-Control':'private, no-store, no-cache, max-age=0, must-revalidate','CDN-Cache-Control':'no-store','Vercel-CDN-Cache-Control':'no-store','Vary':'Cookie, Origin','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin','Referrer-Policy':'same-origin'}});
 const fail = (status: number, error: string) => reply({ok:false,error},status);
 function config(){
   const base=process.env.CABUCI_SELLER_SUPABASE_URL?.trim().replace(/\/$/,'');
@@ -35,11 +36,15 @@ export async function GET(req:Request){
   if(process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='staging'||url.origin!==ORIGIN)return fail(404,'Tidak tersedia.');
   const origin=req.headers.get('origin'),site=req.headers.get('sec-fetch-site');
   if((origin&&origin!==ORIGIN)||site==='cross-site')return fail(403,'Permintaan tidak diizinkan.');
+  // Fail closed before configuration or upstream access if no account cookie.
+  if(!(req.headers.get('cookie')||'').split(';').some(v=>v.trim().startsWith(COOKIE+'=')))return fail(401,'Silakan masuk.');
   const cfg=config();if(!cfg)return fail(503,'Layanan belum tersedia.');
   const token=tokenFrom(req,cfg.secret);if(!token)return fail(401,'Silakan masuk.');
   // All input is pagination only. No actor, seller, email or thread ID override.
   const p=url.searchParams;
-  for(const k of p.keys())if(!['limit','before_at','before_id'].includes(k)||p.getAll(k).length!==1)return fail(400,'Permintaan tidak valid.');
+  for(const k of p.keys())if(!['limit','before_at','before_id','probe'].includes(k)||p.getAll(k).length!==1)return fail(400,'Permintaan tidak valid.');
+  const probe=p.get('probe');
+  if(probe!==null&&!/^[A-Za-z0-9_-]{1,64}$/.test(probe))return fail(400,'Permintaan tidak valid.');
   const rawLimit=p.get('limit')??'30', beforeAt=p.get('before_at'),beforeId=p.get('before_id');
   const limit=Number(rawLimit);
   if(!/^\d{1,2}$/.test(rawLimit)||limit<1||limit>50||(beforeAt===null)!==(beforeId===null)||(beforeAt!==null&&(!timestamp(beforeAt)||!uuid(beforeId))))return fail(400,'Permintaan tidak valid.');
