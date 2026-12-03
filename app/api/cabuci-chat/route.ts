@@ -1,4 +1,4 @@
-// CABUCI V13.1 / STEP 05D.3 — inbox and existing-thread messages, staging only.
+// CABUCI V13.1 / STEP 05E.2B — inbox, conversation opening and existing-thread messages, staging only.
 // Session contract matches 04C_01_ACCOUNT_AUTH_API.txt. Never accept an actor ID from the browser.
 import { createHmac, createHash, timingSafeEqual, randomUUID } from 'node:crypto';
 import { screenChatText } from './_privacy';
@@ -8,7 +8,7 @@ export const revalidate = 0;
 const TARGET = 'https://fctgkpsdixykwctepgnv.supabase.co';
 const ORIGIN = 'https://batam-go-app-git-staging-batam-go.vercel.app';
 const COOKIE = '__Host-cabuci_account';
-const REVISION = 'V13.1_CHAT_MESSAGE_API';
+const REVISION = 'V13.1_CHAT_OPEN_API';
 const uuid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 const timestamp = (v: unknown): v is string => typeof v === 'string' && v.length <= 40 && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|[+-]\d\d:\d\d)$/.test(v) && Number.isFinite(Date.parse(v));
 const reply = (data: Record<string,unknown>, status=200) => Response.json({...data,revision:REVISION,request_id:randomUUID()},{status,headers:{'Cache-Control':'private, no-store, no-cache, max-age=0, must-revalidate','CDN-Cache-Control':'no-store','Vercel-CDN-Cache-Control':'no-store','Vary':'Cookie, Origin','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin','Referrer-Policy':'same-origin'}});
@@ -76,7 +76,7 @@ export async function GET(req:Request){
   }catch{return fail(503,'Layanan belum tersedia. Silakan coba kembali.');}
 }
 
-// Only existing threads; no thread creation or listing publication in this revision.
+// New conversations require a published listing and atomic safety acknowledgment. No listing publication here.
 const POLICY = 'CABUCI_CHAT_SAFETY_1';
 const positiveInt = (v:unknown):v is number => typeof v==='number' && Number.isSafeInteger(v) && v>0;
 async function readBody(req:Request):Promise<Record<string,unknown>|null>{
@@ -104,8 +104,24 @@ export async function POST(req:Request){
     if(!auth.ok)return fail([400,401,403,404].includes(auth.status)?401:auth.status===429?429:503,'Silakan masuk kembali atau coba nanti.');
     const u=await auth.json();
     if(!uuid(u?.id)||typeof u.email!=='string'||!u.email_confirmed_at||u.is_anonymous===true)return fail(403,'Akun tidak dapat digunakan.');
-    const b=await readBody(req);if(!b||!uuid(b.thread_id))return fail(400,'Permintaan tidak valid.');
-    const common={p_actor_id:u.id,p_thread_id:b.thread_id,p_session_hash:createHash('sha256').update(token).digest('hex')};
+    const b=await readBody(req);if(!b)return fail(400,'Permintaan tidak valid.');
+    const sessionHash=createHash('sha256').update(token).digest('hex');
+    if(b.action==='open'){
+      if(!Object.keys(b).every(k=>['action','listing_id','policy_version','accepted'].includes(k))||!uuid(b.listing_id)||b.policy_version!==POLICY||b.accepted!==true)return fail(400,'Persetujuan diperlukan atau iklan tidak valid.');
+      const rpc=await call('/rest/v1/rpc/cabuci_chat_open_v131',cfg.secret,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({p_actor_id:u.id,p_listing_id:b.listing_id,p_session_hash:sessionHash,p_policy_version:POLICY,p_accepted:true})});
+      if(!rpc.ok){
+        const err=await rpc.json().catch(()=>null);
+        if(err?.code==='42501')return fail(403,'Percakapan tidak tersedia.');
+        if(err?.code==='22023')return fail(400,'Permintaan tidak valid.');
+        if(err?.code==='54000'||rpc.status===429)return fail(429,'Terlalu banyak permintaan. Coba kembali nanti.');
+        return fail(503,'Layanan belum tersedia.');
+      }
+      const d=await rpc.json();
+      if(d?.ok!==true||!uuid(d.thread_id)||!uuid(d.listing_id)||d.listing_id.toLowerCase()!==b.listing_id.toLowerCase()||typeof d.created!=='boolean'||!uuid(d.ack_id)||d.policy_version!==POLICY||!timestamp(d.expires_at))return fail(502,'Layanan belum tersedia.');
+      return reply({ok:true,thread_id:d.thread_id,listing_id:d.listing_id,created:d.created,ack_id:d.ack_id,policy_version:POLICY,expires_at:d.expires_at});
+    }
+    if(!uuid(b.thread_id))return fail(400,'Permintaan tidak valid.');
+    const common={p_actor_id:u.id,p_thread_id:b.thread_id,p_session_hash:sessionHash};
     let name:string,args:Record<string,unknown>;
     const only=(keys:string[])=>Object.keys(b).every(k=>keys.includes(k));
     if(b.action==='ack'){
