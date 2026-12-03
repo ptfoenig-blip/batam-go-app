@@ -897,7 +897,7 @@ function ChatInbox({onExplore,onExpired}:{onExplore:()=>void;onExpired:()=>void}
   </section>;
 }
 
-type AccountIntent = "chat-entry" | "sell" | "account";
+type AccountIntent = "chat-entry" | "sell-entry" | "sell" | "account";
 type Gate = "chat-check" | "chat-confirm" | "chat-login" | "chat" | "chat-unavailable" | "sell" | null;
 // The inbox gate must use a fresh server response, never a cached React account.
 function chatSessionOutcome(r: Awaited<ReturnType<typeof accountRequest>>, confirming: boolean, previousId: string | undefined): { next: "chat-login" | "chat-unavailable" | "chat" | "inbox"; account: Account | null } {
@@ -956,13 +956,13 @@ function AccountGate({intent,onClose,onAuthenticated,onUnavailable}:{intent:Acco
       setVerified(session.data.account);setOtp("");setEmail("");setExpiresAt(0);setResendAt(0);setStage("success");
     }catch{if(!c.signal.aborted)setError("Koneksi terganggu. Coba lagi nanti.");}finally{locked.current=false;if(!c.signal.aborted)setBusy(false);}
   }
-  const purpose=(intent==="chat-entry")?"Masuk untuk melanjutkan chat.":intent==="sell"?"Masuk untuk melanjutkan pemasangan iklan.":"Masuk ke akun Anda.";
+  const purpose=(intent==="chat-entry")?"Masuk untuk melanjutkan chat.":(intent==="sell"||intent==="sell-entry")?"Masuk untuk memasang iklan.":"Masuk ke akun Anda.";
   return <Modal success={stage==="success"} title={stage==="success"?"Verifikasi Email Berhasil":stage==="otp"?"Verifikasi email":"Masuk ke CABUCI"} onClose={close}>
     {stage==="loading"&&<p role="status" className="text-sm text-slate-600">Memuat akun…</p>}
     {stage==="unavailable"&&<><p className="text-sm text-slate-600">Layanan belum tersedia. Silakan coba kembali.</p><button type="button" className={primary} onClick={close}>Kembali</button></>}
     {error&&stage!=="success"&&<p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
-    {stage==="email"&&<form onSubmit={send} className="space-y-3"><p className="text-sm text-slate-600">{purpose}</p><label className="block text-sm font-semibold">Email<input className={`${field} mt-1`} type="email" autoComplete="email" required maxLength={254} value={email} disabled={busy} onChange={e=>setEmail(e.target.value)} placeholder="nama@email.com"/></label><button type="submit" className={primary} disabled={busy||resendSeconds>0}>{busy?"Mengirim…":resendSeconds>0?`Kirim kode (${resendSeconds} dtk)`:"Kirim kode"}</button></form>}
-    {stage==="otp"&&<form onSubmit={verify} className="space-y-3"><p className="text-sm text-slate-600">Jika akun tersedia, kode dikirim ke <span className="font-semibold break-all">{email}</span>.</p><label className="block text-sm font-semibold">Kode verifikasi<input ref={otpInput} className={`${field} mt-1 text-center text-xl tracking-[0.3em]`} type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={otp} disabled={busy||expirySeconds===0} onChange={e=>setOtp(e.target.value.replace(/\D/g,"").slice(0,6))}/></label><p className="text-center text-sm text-slate-600 tabular-nums">{expirySeconds>0?`Kode berlaku ${formatTime(expirySeconds)}`:"Kode kedaluwarsa"}</p><button type="submit" className={primary} disabled={busy||otp.length!==6||expirySeconds===0}>{busy?"Memproses…":"Verifikasi"}</button><button type="button" className={`${secondary} w-full`} disabled={busy||resendSeconds>0} onClick={()=>void send()}>{resendSeconds>0?`Kirim ulang (${resendSeconds} dtk)`:"Kirim ulang kode"}</button><button type="button" className={`${secondary} w-full`} disabled={busy} onClick={()=>{setOtp("");setError("");setStage("email");}}>Ubah email</button></form>}
+    {stage==="email"&&<form onSubmit={send} className="space-y-3"><p className="text-sm text-slate-600">{purpose}</p><label className="block text-sm font-semibold">Email<input className={`${field} mt-1`} type="email" autoComplete="email" required maxLength={254} value={email} disabled={busy} onChange={e=>setEmail(e.target.value)} placeholder="nama@email.com"/></label><button type="submit" className={primary} disabled={busy||resendSeconds>0}>{busy?"Mengirim…":"Kirim kode"}</button></form>}
+    {stage==="otp"&&<form onSubmit={verify} className="space-y-3"><p className="text-sm text-slate-600">Jika akun tersedia, kode dikirim ke <span className="font-semibold break-all">{email}</span>.</p><label className="block text-sm font-semibold">Kode verifikasi<input ref={otpInput} className={`${field} mt-1 text-center text-xl tracking-[0.3em]`} type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={otp} disabled={busy||expirySeconds===0} onChange={e=>setOtp(e.target.value.replace(/\D/g,"").slice(0,6))}/></label><p className="text-center text-sm text-slate-600 tabular-nums">{expirySeconds>0?`Kode berlaku ${formatTime(expirySeconds)}`:"Kode kedaluwarsa"}</p><button type="submit" className={primary} disabled={busy||otp.length!==6||expirySeconds===0}>{busy?"Memproses…":"Verifikasi"}</button><button type="button" className={`${secondary} w-full`} disabled={busy||resendSeconds>0} onClick={()=>void send()}>{"Kirim ulang kode"}</button><button type="button" className={`${secondary} w-full`} disabled={busy} onClick={()=>{setOtp("");setError("");setStage("email");}}>Ubah email</button></form>}
     {stage==="success"&&verified&&<div className="space-y-3 text-center"><div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-green-100 text-green-700" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 4 4L19 6"/></svg></div><h2 className="font-extrabold text-lg">Verifikasi Email Berhasil</h2><p className="text-sm text-slate-600">Anda sudah masuk ke CABUCI.</p><button ref={nextButton} type="button" className={primary} onClick={()=>onAuthenticated(verified)}>Lanjutkan</button></div>}
   </Modal>;
 }
@@ -996,6 +996,16 @@ export default function CabuciApp() {
   const [newDistrict, setNewDistrict] = useState("Batam Center");
   const [newDesc, setNewDesc] = useState("");
   const [previews, setPreviews] = useState<string[]>([]);
+  const [draftOwner,setDraftOwner]=useState<string|null>(null);
+  const draftOwnerRef=useRef<string|null>(null);
+  function clearSellDraft(){
+    draftOwnerRef.current=null;setDraftOwner(null);setPreviews([]);setNewTitle("");setNewPrice("");setNewDesc("");setNewCategory("properti");setNewDistrict("Batam Center");
+  }
+  function claimSellDraft(id:string){
+    if(draftOwnerRef.current!==id){clearSellDraft();draftOwnerRef.current=id;setDraftOwner(id);}
+  }
+  const sellAuthorized=!!account&&draftOwner===account.id&&!accountLoading&&!logoutBusy;
+
   const [showLegal, setShowLegal] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
@@ -1043,14 +1053,18 @@ export default function CabuciApp() {
     setAccount(a);setAccountUnavailable(false);setAccountLoading(false);
     const intent=authIntent;setAuthIntent(null);setOnlyFavorites(false);
     if(intent==="chat-entry"){setGate("chat-check");}
-    else if(intent==="sell"){setActiveTab("sell");setGate("sell");}
+    else if(intent==="sell-entry"||intent==="sell"){
+      const sameDraft=draftOwnerRef.current===a.id;
+      claimSellDraft(a.id);setGate(intent==="sell"&&sameDraft?"sell":null);setActiveTab("sell");
+      window.scrollTo({top:0,behavior:"auto"});
+    }
     else if(intent==="account"){setActiveTab("account");}
   }
   async function logoutAccount(){
     if(logoutLock.current)return;logoutLock.current=true;setLogoutBusy(true);setNotice(null);
     try{const r=await accountRequest({action:"logout"});const session=await accountRequest({action:"session"});
       if(!r.ok||session.status!==401){setNotice({text:"Belum dapat keluar. Coba lagi.",error:true});return;}
-      setAccount(null);setAuthIntent(null);setGate(null);setSelectedAd(null);setPreviews([]);setNewTitle("");setNewPrice("");setNewDesc("");setNewCategory("properti");setNewDistrict("Batam Center");
+      setAccount(null);setAuthIntent(null);setGate(null);setSelectedAd(null);clearSellDraft();setActiveTab("account");
       setNotice({text:r.data.remote_logout_confirmed===false?"Anda telah keluar dari perangkat ini.":"Anda sudah keluar.",error:false});
     }catch{setNotice({text:"Koneksi terganggu. Coba lagi.",error:true});}finally{logoutLock.current=false;setLogoutBusy(false);}
   }
@@ -1087,6 +1101,36 @@ export default function CabuciApp() {
     }
   },[activeTab,accountLoading,account,authIntent]);
 
+  // FIX03: selling form is private from entry onward; fail closed on session loss.
+  useEffect(()=>{
+    if(!accountLoading&&!authIntent&&draftOwnerRef.current!==null&&account?.id!==draftOwnerRef.current){clearSellDraft();}
+    if(activeTab==="sell"&&!accountLoading&&!authIntent&&(!account||draftOwner!==account.id)){
+      setActiveTab("home");setGate(null);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[activeTab,accountLoading,account,authIntent,draftOwner]);
+  const sellAccountId=account?.id;
+  useEffect(()=>{
+    if(activeTab!=="sell"||!sellAccountId||draftOwner!==sellAccountId||authIntent||logoutBusy)return;
+    let controller:AbortController|null=null;
+    const verifySellSession=()=>{
+      if(controller)return;
+      const c=new AbortController();controller=c;
+      void accountRequest({action:"session"},c.signal).then(r=>{
+        if(c.signal.aborted)return;
+        if(!r.ok||!validAccount(r.data.account)||r.data.account.id!==sellAccountId){
+          clearSellDraft();setAccount(null);setAccountLoading(false);setAccountUnavailable(r.status!==401&&r.status!==403);setActiveTab("home");setGate(null);
+        }
+      }).catch(()=>{
+        if(!c.signal.aborted){clearSellDraft();setAccount(null);setAccountLoading(false);setAccountUnavailable(true);setActiveTab("home");setGate(null);}
+      }).finally(()=>{if(controller===c)controller=null;});
+    };
+    const timer=window.setInterval(verifySellSession,30000);
+    window.addEventListener("focus",verifySellSession);
+    return()=>{controller?.abort();window.clearInterval(timer);window.removeEventListener("focus",verifySellSession);};
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[activeTab,sellAccountId,draftOwner,authIntent,logoutBusy]);
+
   const filteredAds = useMemo(() => filterDemoAds(searchQuery, selectedDistrict, selectedCategory, onlyFavorites, favorites), [searchQuery, selectedDistrict, selectedCategory, onlyFavorites, favorites]);
   const showFeedPromos = activeTab === "home" && !onlyFavorites && !searchQuery.trim();
   const audienceContext=useMemo(()=>adContext(canonicalDistrict(selectedDistrict),selectedCategory),[selectedDistrict,selectedCategory]);
@@ -1112,6 +1156,11 @@ export default function CabuciApp() {
   }
   function changeTab(tab: TabType) {
     if (busy) return;
+    if (tab === "sell") {
+      if(logoutLock.current||authIntent||gate)return;
+      // AccountGate always asks the server before returning an account.
+      beginAuthentication("sell-entry");return;
+    }
     if (tab === "chat") {
       if(logoutLock.current||authIntent||gate)return;
       setSelectedAd(null);setNotice(null);
@@ -1139,22 +1188,24 @@ export default function CabuciApp() {
   function removeRadar(id: string) { try { saveRadars(radars.filter((r) => r.id !== id)); } catch (error) { tell(errorText(error), true); } }
   function handleFiles(e: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files ?? []); e.target.value = "";
-    if (!files.length) return;
+    if (!files.length||!sellAuthorized||!account) return;
+    const owner=account.id;
     void run("images", async () => {
       const images = await Promise.all(files.slice(0, Math.max(0, 4 - previews.length)).map(imageData));
       await assertUniqueUploads(images, previews);
-      setPreviews(current => [...current, ...images].slice(0, 4));
+      if(draftOwnerRef.current===owner)setPreviews(current => [...current, ...images].slice(0, 4));
     });
   }
   function publishAd(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if(!sellAuthorized){beginAuthentication("sell-entry");return;}
     if (!previews.length) { tell("Tambahkan minimal satu foto barang.", true); return; }
     beginAuthentication("sell");
   }
 
   return (
     <div className="cabuci-shell min-h-screen flex justify-center font-sans text-slate-900">
-      <div className="cabuci-app min-h-screen flex flex-col relative" data-cabuci-revision="V13.1_05E01_FIX01">
+      <div className="cabuci-app min-h-screen flex flex-col relative" data-cabuci-revision="V13.1_05E01_FIX03">
         <style>{CABUCI_CSS}</style>
         <header className="cabuci-header">
           <div className="cabuci-brand-row">
@@ -1211,7 +1262,7 @@ export default function CabuciApp() {
             <form onSubmit={addRadar} className={panel}><h2 className="font-extrabold">Radar pencarian</h2><p className="text-xs text-slate-500">Simpan pencarian favorit pada perangkat ini. Notifikasi otomatis belum terhubung.</p><label className="block text-xs">Kata kunci<input className={field} value={radarKeyword} onChange={(e) => setRadarKeyword(e.target.value)} required maxLength={100} /></label><label className="block text-xs">Lokasi<select className={field} value={radarDistrict} onChange={(e) => setRadarDistrict(e.target.value)}>{DISTRICTS.map((d) => <option key={d}>{d}</option>)}</select></label><button className={primary}>Simpan radar</button></form>
             {radars.map((r) => <div key={r.id} className={panel}><p className="font-bold">{r.keyword}</p><p className="text-xs">{r.district}</p><div className="flex gap-2"><button type="button" className={secondary} onClick={() => applyRadar(r)}>Cari sekarang</button><button type="button" className={secondary} onClick={() => removeRadar(r.id)}>Hapus</button></div></div>)}
           </>}
-          {activeTab === "sell" && <form onSubmit={publishAd} className={panel}>
+          {activeTab === "sell" && sellAuthorized && <form onSubmit={publishAd} className={panel}>
             <h2 className="font-extrabold">Pasang iklan</h2>
             <p className="text-xs text-slate-500">Siapkan draf iklan Anda. Draf tersimpan selama halaman ini terbuka. Jangan sertakan informasi pribadi.</p>
             <fieldset disabled={busy !== null} className="space-y-3">
