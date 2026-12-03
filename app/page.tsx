@@ -843,7 +843,144 @@ function validChatInboxRow(v:unknown):v is ChatInboxRow {
   const x=v as Partial<ChatInboxRow>;
   return chatUuid(x.thread_id)&&chatUuid(x.listing_id)&&(x.my_role==='buyer'||x.my_role==='seller')&&typeof x.updated_at==='string'&&Number.isFinite(Date.parse(x.updated_at))&&typeof x.blocked==='boolean'&&typeof x.unread_count==='number'&&Number.isSafeInteger(x.unread_count)&&x.unread_count>=0;
 }
-function ChatInbox({onExplore,onExpired}:{onExplore:()=>void;onExpired:()=>void}){
+function ChatSafetyContent(){return <>
+          <div className="space-y-3 text-center">
+            <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-blue-50 text-blue-600" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/></svg></div>
+            <p className="text-sm text-slate-600">Jaga privasi dan keamanan Anda.</p>
+          </div>
+          <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 px-3">
+            <div className="flex items-start gap-3 py-3"><svg className="mt-0.5 h-5 w-5 shrink-0 text-blue-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><div><h3 className="text-sm font-bold">Lindungi data pribadi</h3><p className="mt-1 text-xs leading-relaxed text-slate-600">Jangan bagikan nomor telepon, email, alamat pribadi, rekening, atau OTP. Gunakan chat CABUCI.</p></div></div>
+            <div className="flex items-start gap-3 py-3"><svg className="mt-0.5 h-5 w-5 shrink-0 text-blue-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4m-12-9 2 2 3-4"/></svg><div><h3 className="text-sm font-bold">Periksa barang dahulu</h3><p className="mt-1 text-xs leading-relaxed text-slate-600">Pastikan kondisi barang sebelum membayar. Jangan terburu-buru mentransfer uang.</p></div></div>
+            <div className="flex items-start gap-3 py-3"><svg className="mt-0.5 h-5 w-5 shrink-0 text-blue-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg><div><h3 className="text-sm font-bold">Tanggung jawab pengguna</h3><p className="mt-1 text-xs leading-relaxed text-slate-600">CABUCI hanya menyediakan iklan dan chat, bukan layanan pembayaran. Kesepakatan, pembayaran, dan pembagian data pribadi menjadi tanggung jawab pengguna sesuai hukum.</p></div></div>
+          </div>
+          <p className="text-xs leading-relaxed text-slate-500">Hak pengguna dan kewajiban CABUCI menurut hukum tetap berlaku.</p>
+</>;}
+// STEP 05E.3A — actual conversation UI, backed only by authorized chat RPCs.
+const CHAT_POLICY_VERSION = 'CABUCI_CHAT_SAFETY_1';
+type ChatMessageRow = {message_no:number;is_mine:boolean;body:string;created_at:string};
+type ChatAck = {ack_id:string;expires_at:string};
+function validChatMessage(v:unknown):v is ChatMessageRow {
+  if(!v||typeof v!=='object')return false;
+  const m=v as Partial<ChatMessageRow>;
+  return typeof m.message_no==='number'&&Number.isSafeInteger(m.message_no)&&m.message_no>0&&typeof m.is_mine==='boolean'&&typeof m.body==='string'&&m.body.length<=4000&&typeof m.created_at==='string'&&Number.isFinite(Date.parse(m.created_at));
+}
+async function chatAction(body:Record<string,unknown>,signal:AbortSignal){
+  if(window.location.origin!==ACCOUNT_ORIGIN)throw new Error('origin');
+  const r=await fetch('/api/cabuci-chat',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',cache:'no-store',body:JSON.stringify(body),signal});
+  const data=await r.json().catch(()=>null);
+  return {status:r.status,ok:r.ok&&data?.ok===true,data};
+}
+function mergeChatMessages(old:ChatMessageRow[],incoming:ChatMessageRow[]){
+  const byNo=new Map<number,ChatMessageRow>();for(const m of [...old,...incoming])byNo.set(m.message_no,m);
+  return [...byNo.values()].sort((a,b)=>a.message_no-b.message_no);
+}
+function ChatConversation({thread,accountId,onBack,onExpired}:{thread:ChatInboxRow;accountId:string;onBack:()=>void;onExpired:()=>void}){
+  const [ack,setAck]=useState<ChatAck|null>(null);
+  const [messages,setMessages]=useState<ChatMessageRow[]>([]);
+  const [older,setOlder]=useState<number|null>(null);
+  const [ready,setReady]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  const [privacyWarning,setPrivacyWarning]=useState(false);
+  const [draft,setDraft]=useState('');
+  const [closed,setClosed]=useState(false);
+  const pending=useRef<{body:string;id:string}|null>(null);
+  const newest=useRef(0);
+  const request=useRef<AbortController|null>(null);
+  const alive=useRef(false);
+  const expiredRef=useRef(onExpired);expiredRef.current=onExpired;
+  const bottom=useRef<HTMLDivElement>(null);
+  const scroller=useRef<HTMLDivElement>(null);
+  useEffect(()=>{alive.current=true;return()=>{alive.current=false;request.current?.abort();request.current=null;pending.current=null;};},[]);
+  function closeAccess(message:string){newest.current=0;setMessages([]);setReady(false);setOlder(null);setAck(null);setDraft('');pending.current=null;setPrivacyWarning(false);setError(message);setClosed(true);}
+  function deny(status:number){
+    if(status===401){closeAccess('');expiredRef.current();return true;}
+    if(status===403){closeAccess('Percakapan tidak dapat dibuka. Silakan kembali ke Pesan.');return true;}
+    return false;
+  }
+  async function run(task:(signal:AbortSignal)=>Promise<void>,quiet=false){
+    if(request.current||!alive.current)return;
+    const c=new AbortController();request.current=c;
+    const timeout=window.setTimeout(()=>c.abort(),20000);
+    setBusy(true);
+    try{await task(c.signal);}catch{if(alive.current){if(!quiet)setError('Koneksi terputus. Silakan coba lagi.');}}
+    finally{window.clearTimeout(timeout);if(request.current===c){request.current=null;if(alive.current)setBusy(false);}}
+  }
+  async function readPage(a:ChatAck,signal:AbortSignal,before?:number){
+    if(Date.parse(a.expires_at)<=Date.now()){if(!signal.aborted)closeAccess('Silakan buka kembali percakapan untuk melanjutkan.');return;}
+    const r=await chatAction({action:'read',thread_id:thread.thread_id,ack_id:a.ack_id,limit:30,...(before===undefined?{}:{before_no:before})},signal);
+    if(signal.aborted||!alive.current)return;
+    if(deny(r.status))return;
+    const d=r.data;
+    if(!r.ok||d.thread_id!==thread.thread_id||!Array.isArray(d.messages)||d.messages.length>30||!d.messages.every(validChatMessage)||typeof d.has_more!=='boolean'||(d.has_more?(!Number.isSafeInteger(d.next_before_no)||d.next_before_no<1):d.next_before_no!==null))throw new Error('read');
+    const page=d.messages as ChatMessageRow[];
+    if(page.some((m,i)=>i>0&&m.message_no<=page[i-1].message_no))throw new Error('order');
+    if(before!==undefined&&page.some(m=>m.message_no>=before))throw new Error('cursor');
+    if(d.has_more&&(!page.length||d.next_before_no!==page[0].message_no))throw new Error('cursor');
+    const box=scroller.current;const preserve=before!==undefined&&box?{height:box.scrollHeight,top:box.scrollTop}:null;
+    const stick=!box||box.scrollHeight-box.scrollTop-box.clientHeight<100;
+    const gap=before===undefined&&newest.current>0&&page.length>0&&page[0].message_no>newest.current+1;
+    if(before===undefined&&page.length)newest.current=page[page.length-1].message_no;
+    setMessages(old=>mergeChatMessages(gap?[]:old,page));
+    if(before!==undefined||!ready||gap)setOlder(d.has_more?d.next_before_no:null);
+    setReady(true);
+    if(preserve||stick)window.requestAnimationFrame(()=>{if(!alive.current||signal.aborted)return;if(preserve&&scroller.current)scroller.current.scrollTop=preserve.top+scroller.current.scrollHeight-preserve.height;else bottom.current?.scrollIntoView({block:'nearest'});});
+  }
+  function accept(){setError('');void run(async signal=>{
+    const s=await accountRequest({action:'session'},signal);
+    if(signal.aborted||!alive.current)return;
+    if(!s.ok||!validAccount(s.data.account)||s.data.account.id!==accountId){if(s.status===401||(s.ok&&validAccount(s.data.account)&&s.data.account.id!==accountId)){closeAccess('');expiredRef.current();}else closeAccess('Akun belum dapat diverifikasi.');return;}
+    const r=await chatAction({action:'ack',thread_id:thread.thread_id,policy_version:CHAT_POLICY_VERSION,accepted:true},signal);
+    if(signal.aborted||!alive.current)return;
+    if(deny(r.status))return;
+    if(!r.ok||!chatUuid(r.data?.ack_id)||r.data.policy_version!==CHAT_POLICY_VERSION||typeof r.data.expires_at!=='string'||!Number.isFinite(Date.parse(r.data.expires_at))||Date.parse(r.data.expires_at)<=Date.now())throw new Error('ack');
+    const a={ack_id:r.data.ack_id,expires_at:r.data.expires_at};setAck(a);await readPage(a,signal);
+  });}
+  function refresh(){if(!ack||closed)return;setError('');void run(signal=>readPage(ack,signal));}
+  useEffect(()=>{
+    if(!ack||closed)return;
+    const tick=()=>{if(Date.parse(ack.expires_at)<=Date.now()){request.current?.abort();closeAccess('Silakan buka kembali percakapan untuk melanjutkan.');return;}if(document.visibilityState==='visible'&&!request.current)void run(signal=>readPage(ack,signal),true);};
+    const timer=window.setInterval(tick,12000);window.addEventListener('focus',tick);
+    return()=>{window.clearInterval(timer);window.removeEventListener('focus',tick);};
+    // Refresh only for this acknowledged conversation; no background polling after leaving.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[ack,closed,ready]);
+  function send(e:FormEvent<HTMLFormElement>){
+    e.preventDefault();if(!ack||closed||!ready||thread.blocked||request.current)return;
+    const body=draft.trim();if(!body||body.length>2000)return;
+    if(Date.parse(ack.expires_at)<=Date.now()){closeAccess('Silakan buka kembali percakapan untuk melanjutkan.');return;}
+    if(!pending.current||pending.current.body!==body)pending.current={body,id:crypto.randomUUID()};
+    const attempt=pending.current;setError('');
+    void run(async signal=>{
+      const r=await chatAction({action:'send',thread_id:thread.thread_id,ack_id:ack.ack_id,client_message_id:attempt.id,body:attempt.body},signal);
+      if(signal.aborted||!alive.current)return;
+      if(deny(r.status))return;
+      if(r.status===422&&r.data?.code==='PRIVACY_BLOCKED'){pending.current=null;setPrivacyWarning(true);return;}
+      if(r.status===429){setError('Terlalu banyak pesan. Coba lagi nanti.');return;}
+      if(!r.ok||r.data.thread_id!==thread.thread_id||!Number.isSafeInteger(r.data.message_no)||r.data.message_no<1||typeof r.data.duplicate!=='boolean')throw new Error('send');
+      // Never show unscreened local text as a delivered message. Read it back from the server.
+      pending.current=null;setDraft('');await readPage(ack,signal);
+    });
+  }
+  const label=thread.my_role==='buyer'?'Penjual':'Pembeli';
+  return <section className={panel} aria-label="Percakapan">
+    <div className="flex items-center gap-3 border-b border-slate-100 pb-3"><button type="button" aria-label="Kembali ke Pesan" className={secondary} onClick={onBack}>←</button><div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-blue-50 text-blue-600"><span className="grid h-5 w-5 place-items-center"><UIIcon name="chat"/></span></div><h2 className="flex-1 font-extrabold">{label}</h2>{ack&&!closed&&<button type="button" className={secondary} onClick={refresh} disabled={busy}>Muat ulang</button>}</div>
+    {error&&<p role="alert" className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">{error}</p>}
+    {closed?<button type="button" className={primary} onClick={onBack}>Kembali ke Pesan</button>:!ack?<p className="py-6 text-center text-sm text-slate-500">Konfirmasi keamanan chat.</p>:<>
+      <div ref={scroller} className="max-h-[48vh] min-h-[200px] space-y-3 overflow-y-auto rounded-xl bg-slate-50 p-3" aria-label="Isi percakapan">
+        {older!==null&&<button type="button" className={`${secondary} w-full`} disabled={busy} onClick={()=>{setError('');void run(signal=>readPage(ack,signal,older));}}>Pesan sebelumnya</button>}
+        {!ready?<p role="status" className="py-8 text-center text-sm text-slate-500">{busy?'Memuat pesan…':'Pesan belum dapat dimuat.'}</p>:messages.length===0?<p className="py-8 text-center text-sm text-slate-500">Mulai percakapan Anda.</p>:messages.map(m=><div key={m.message_no} className={`flex ${m.is_mine?'justify-end':'justify-start'}`}><div className={`max-w-[85%] rounded-2xl px-3 py-2 ${m.is_mine?'bg-blue-600 text-white':'border border-slate-200 bg-white text-slate-900'}`}><p className="whitespace-pre-wrap break-words text-sm [overflow-wrap:anywhere]">{m.body}</p><p className={`mt-1 text-right text-[10px] ${m.is_mine?'text-blue-100':'text-slate-500'}`}>{new Date(m.created_at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',dateStyle:'short',timeStyle:'short'})}</p></div></div>)}
+        <div ref={bottom}/>
+      </div>
+      {thread.blocked?<p className="text-center text-sm text-slate-500">Percakapan diblokir.</p>:<form onSubmit={send} className="flex items-end gap-2"><textarea aria-label="Tulis pesan" placeholder="Tulis pesan…" rows={2} maxLength={2000} className={`${field} min-w-0 resize-none`} value={draft} disabled={busy||!ready} onChange={e=>setDraft(e.target.value)}/><button type="submit" className="shrink-0 rounded-xl bg-blue-600 px-4 py-3 text-sm font-bold text-white disabled:opacity-50" disabled={busy||!ready||!draft.trim()}>Kirim</button></form>}
+    </>}
+    {!ack&&!closed&&<Modal title="Chat Aman" onClose={onBack}><ChatSafetyContent/><button type="button" className={primary} disabled={busy} onClick={accept}>{busy?'Memproses…':'Saya paham & lanjutkan'}</button>{error&&<p role="alert" className="text-center text-xs text-red-700">{error}</p>}<button type="button" className={`${secondary} w-full`} onClick={onBack}>Batal</button></Modal>}
+    {privacyWarning&&<Modal title="Pesan Tidak Dapat Dikirim" onClose={()=>setPrivacyWarning(false)}><div className="space-y-3 text-center"><div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-amber-100 text-2xl font-bold text-amber-700" aria-hidden="true">!</div><p className="text-sm text-slate-600">Jangan bagikan data pribadi, informasi pembayaran atau tautan eksternal. Silakan ubah pesan Anda.</p><button type="button" className={primary} onClick={()=>setPrivacyWarning(false)}>Ubah pesan</button></div></Modal>}
+  </section>;
+}
+
+function ChatInbox({accountId,onExplore,onExpired}:{accountId:string;onExplore:()=>void;onExpired:()=>void}){
+  const [selectedThread,setSelectedThread]=useState<ChatInboxRow|null>(null);
   const [rows,setRows]=useState<ChatInboxRow[]>([]);
   const [next,setNext]=useState<ChatInboxCursor|null>(null);
   const [loading,setLoading]=useState(true);
@@ -880,6 +1017,7 @@ function ChatInbox({onExplore,onExpired}:{onExplore:()=>void;onExpired:()=>void}
   },[request]);
   const refresh=()=>setRequest(prev=>({cursor:null,nonce:prev.nonce+1}));
   const loadMore=()=>{if(next&&!loading)setRequest(prev=>({cursor:next,nonce:prev.nonce+1}));};
+  if(selectedThread)return <ChatConversation key={selectedThread.thread_id} thread={selectedThread} accountId={accountId} onExpired={onExpired} onBack={()=>{setSelectedThread(null);refresh();}}/>;
   return <section className={panel} aria-label="Pesan">
     <div className="flex items-center justify-between gap-2"><h2 className="text-xl font-extrabold">Pesan</h2><button type="button" className={secondary} disabled={loading} onClick={refresh}>Muat ulang</button></div>
     {loading&&!ready&&<p role="status" className="py-8 text-center text-sm text-slate-500">Memuat pesan…</p>}
@@ -890,8 +1028,7 @@ function ChatInbox({onExplore,onExpired}:{onExplore:()=>void;onExpired:()=>void}
       <button type="button" className={primary} onClick={onExplore}>Jelajahi barang</button>
     </div>}
     {ready&&!error&&rows.length>0&&<div className="space-y-2">
-      {rows.map(t=><div key={t.thread_id} className="flex items-center gap-3 rounded-xl border border-slate-200 p-3"><div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-blue-50 text-blue-600"><span className="grid h-5 w-5 place-items-center"><UIIcon name="chat" /></span></div><div className="min-w-0 flex-1"><p className="font-semibold">{t.my_role==='buyer'?'Percakapan dengan penjual':'Percakapan dengan pembeli'}</p><p className="text-xs text-slate-500">{new Date(t.updated_at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',dateStyle:'short',timeStyle:'short'})}</p>{t.blocked&&<p className="text-xs text-slate-500">Diblokir</p>}</div>{t.unread_count>0&&<span aria-label={`${t.unread_count} pesan belum dibaca`} className="rounded-full bg-blue-600 px-2 py-1 text-xs font-bold text-white">{t.unread_count>99?'99+':t.unread_count}</span>}</div>)}
-      <p className="text-xs text-slate-500">Detail percakapan belum tersedia pada tahap ini.</p>
+      {rows.map(t=><button type="button" key={t.thread_id} onClick={()=>setSelectedThread(t)} className="flex w-full items-center gap-3 rounded-xl border border-slate-200 p-3 text-left"><div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-blue-50 text-blue-600"><span className="grid h-5 w-5 place-items-center"><UIIcon name="chat" /></span></div><div className="min-w-0 flex-1"><p className="font-semibold">{t.my_role==='buyer'?'Percakapan dengan penjual':'Percakapan dengan pembeli'}</p><p className="text-xs text-slate-500">{new Date(t.updated_at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',dateStyle:'short',timeStyle:'short'})}</p>{t.blocked&&<p className="text-xs text-slate-500">Diblokir</p>}</div>{t.unread_count>0&&<span aria-label={`${t.unread_count} pesan belum dibaca`} className="rounded-full bg-blue-600 px-2 py-1 text-xs font-bold text-white">{t.unread_count>99?'99+':t.unread_count}</span>}</button>)}
       {next&&<button type="button" className={`${secondary} w-full`} disabled={loading} onClick={loadMore}>{loading?'Memuat…':'Muat lainnya'}</button>}
     </div>}
   </section>;
@@ -1276,7 +1413,7 @@ export default function CabuciApp() {
               <button className={primary} disabled={busy !== null}>Lanjutkan penerbitan</button>
             </fieldset>
           </form>}
-          {activeTab === "chat" && (accountLoading ? <section className={panel}><p role="status" className="py-8 text-center text-sm text-slate-500">Memuat pesan…</p></section> : account ? <ChatInbox key={account.id} onExplore={()=>changeTab("home")} onExpired={()=>{setAccount(null);setAccountLoading(false);setAccountUnavailable(false);setActiveTab("home");setGate("chat-login");}}/> : null)}
+          {activeTab === "chat" && (accountLoading ? <section className={panel}><p role="status" className="py-8 text-center text-sm text-slate-500">Memuat pesan…</p></section> : account ? <ChatInbox key={account.id} accountId={account.id} onExplore={()=>changeTab("home")} onExpired={()=>{setAccount(null);setAccountLoading(false);setAccountUnavailable(false);setActiveTab("home");setGate("chat-login");}}/> : null)}
           {activeTab === "account" && <section className={panel}><div className="cabuci-profile-brand"><Photo src={CABUCI_LOGO} alt="Logo CABUCI" className="cabuci-profile-logo" /></div><h2 className="font-extrabold">{account?"Akun saya":"Mode Tamu"}</h2>{accountLoading?<p role="status" className="text-sm text-slate-500">Memuat akun…</p>:account?<><div className="rounded-xl border border-slate-200 p-3"><p className="text-xs text-slate-500">Email akun</p><p className="text-sm font-semibold break-all">{account.email}</p></div><button type="button" className={primary} disabled={logoutBusy} onClick={()=>void logoutAccount()}>{logoutBusy?"Memproses…":"Keluar"}</button></>:<><p className="text-sm">{accountUnavailable?"Layanan akun belum tersedia.":"Jelajahi CABUCI tanpa registrasi."}</p><button type="button" className={primary} onClick={()=>beginAuthentication("account")}>Masuk</button></>}<label className="block text-xs">Lokasi pencarian<select className={field} value={selectedDistrict} onChange={e=>setSelectedDistrict(e.target.value)}>{DISTRICTS.map(d=><option key={d} value={d}>{d}</option>)}</select></label><button type="button" className={secondary} onClick={()=>{setSelectedCategory("semua");setSearchQuery("");changeTab("home");}}>Lihat iklan di lokasi ini</button><button type="button" className={secondary} onClick={()=>setShowLegal(true)}>Pusat bantuan & ketentuan</button></section>}
         </main>
         <nav aria-label="Navigasi utama" className="cabuci-nav">{TABS.map((t) => <button type="button" key={t.id} aria-label={t.label} aria-current={activeTab === t.id ? "page" : undefined} onClick={() => changeTab(t.id)} disabled={busy !== null} className={`cabuci-nav-item ${t.id === "sell" ? "cabuci-nav-sell" : ""} ${activeTab === t.id ? "cabuci-nav-active" : ""}`}>
@@ -1287,16 +1424,7 @@ export default function CabuciApp() {
         {chatChecking && <Modal title="Pesan" onClose={()=>setGate(null)}><p role="status" className="py-4 text-center text-sm text-slate-600">Memeriksa akun…</p></Modal>}
         {gate === "chat-unavailable" && <Modal title="Pesan belum dapat dibuka" onClose={()=>setGate(null)}><p className="text-sm text-slate-600">Akun belum dapat diverifikasi. Silakan coba lagi.</p><button type="button" className={primary} onClick={()=>setGate("chat-check")}>Coba lagi</button><button type="button" className={`${secondary} w-full`} onClick={()=>setGate(null)}>Batal</button></Modal>}
         {gate === "chat" && account && <Modal title="Chat Aman" onClose={()=>setGate(null)}>
-          <div className="space-y-3 text-center">
-            <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-blue-50 text-blue-600" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/></svg></div>
-            <p className="text-sm text-slate-600">Jaga privasi dan keamanan Anda.</p>
-          </div>
-          <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 px-3">
-            <div className="flex items-start gap-3 py-3"><svg className="mt-0.5 h-5 w-5 shrink-0 text-blue-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><div><h3 className="text-sm font-bold">Lindungi data pribadi</h3><p className="mt-1 text-xs leading-relaxed text-slate-600">Jangan bagikan nomor telepon, email, alamat pribadi, rekening, atau OTP. Gunakan chat CABUCI.</p></div></div>
-            <div className="flex items-start gap-3 py-3"><svg className="mt-0.5 h-5 w-5 shrink-0 text-blue-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4m-12-9 2 2 3-4"/></svg><div><h3 className="text-sm font-bold">Periksa barang dahulu</h3><p className="mt-1 text-xs leading-relaxed text-slate-600">Pastikan kondisi barang sebelum membayar. Jangan terburu-buru mentransfer uang.</p></div></div>
-            <div className="flex items-start gap-3 py-3"><svg className="mt-0.5 h-5 w-5 shrink-0 text-blue-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg><div><h3 className="text-sm font-bold">Tanggung jawab pengguna</h3><p className="mt-1 text-xs leading-relaxed text-slate-600">CABUCI hanya menyediakan iklan dan chat, bukan layanan pembayaran. Kesepakatan, pembayaran, dan pembagian data pribadi menjadi tanggung jawab pengguna sesuai hukum.</p></div></div>
-          </div>
-          <p className="text-xs leading-relaxed text-slate-500">Hak pengguna dan kewajiban CABUCI menurut hukum tetap berlaku.</p>
+          <ChatSafetyContent/>
           <button type="button" className={primary} onClick={()=>setGate("chat-confirm")}>Saya paham &amp; lanjutkan</button>
           <button type="button" className={`${secondary} w-full`} onClick={()=>setGate(null)}>Batal</button>
         </Modal>}
