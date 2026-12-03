@@ -834,6 +834,69 @@ function formatTime(seconds: number) { return `${String(Math.floor(seconds / 60)
 
 
 
+// V13.1 STEP 05E.1: actual inbox metadata only. No fake messages or direct database access.
+type ChatInboxRow = { thread_id:string; listing_id:string; my_role:'buyer'|'seller'; updated_at:string; blocked:boolean; unread_count:number };
+type ChatInboxCursor = { before_at:string; before_id:string };
+const chatUuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+function validChatInboxRow(v:unknown):v is ChatInboxRow {
+  if(!v||typeof v!=='object')return false;
+  const x=v as Partial<ChatInboxRow>;
+  return chatUuid(x.thread_id)&&chatUuid(x.listing_id)&&(x.my_role==='buyer'||x.my_role==='seller')&&typeof x.updated_at==='string'&&Number.isFinite(Date.parse(x.updated_at))&&typeof x.blocked==='boolean'&&typeof x.unread_count==='number'&&Number.isSafeInteger(x.unread_count)&&x.unread_count>=0;
+}
+function ChatInbox({onExplore,onExpired}:{onExplore:()=>void;onExpired:()=>void}){
+  const [rows,setRows]=useState<ChatInboxRow[]>([]);
+  const [next,setNext]=useState<ChatInboxCursor|null>(null);
+  const [loading,setLoading]=useState(true);
+  const [ready,setReady]=useState(false);
+  const [error,setError]=useState('');
+  const [request,setRequest]=useState<{cursor:ChatInboxCursor|null;nonce:number}>({cursor:null,nonce:0});
+  const expiredRef=useRef(onExpired);expiredRef.current=onExpired;
+  useEffect(()=>{
+    const controller=new AbortController();const signal=controller.signal;
+    const cursor=request.cursor;
+    setLoading(true);setError('');
+    if(!cursor){setRows([]);setNext(null);setReady(false);}
+    const params=new URLSearchParams({limit:'30'});
+    if(cursor){params.set('before_at',cursor.before_at);params.set('before_id',cursor.before_id);}
+    void (async()=>{
+      try{
+        if(window.location.origin!==ACCOUNT_ORIGIN)throw new Error('origin');
+        const r=await fetch('/api/cabuci-chat?'+params.toString(),{credentials:'same-origin',cache:'no-store',signal});
+        if(signal.aborted)return;
+        if(r.status===401){setRows([]);setNext(null);setReady(false);expiredRef.current();return;}
+        if(!r.ok)throw new Error('inbox');
+        const d=await r.json();if(signal.aborted)return;
+        if(d?.ok!==true||!Array.isArray(d.threads)||d.threads.length>30||!d.threads.every(validChatInboxRow)||typeof d.has_more!=='boolean')throw new Error('response');
+        const last=d.threads[d.threads.length-1] as ChatInboxRow|undefined;
+        const c=d.next_cursor;
+        if(d.has_more?(!last||!c||c.before_at!==last.updated_at||c.before_id!==last.thread_id):c!==null)throw new Error('cursor');
+        const page=d.threads as ChatInboxRow[];
+        setRows(old=>{const byId=new Map<string,ChatInboxRow>();for(const item of cursor?[...old,...page]:page)byId.set(item.thread_id,item);return [...byId.values()];});
+        setNext(d.has_more?{before_at:c.before_at,before_id:c.before_id}:null);setReady(true);
+      }catch{if(!signal.aborted){setRows([]);setNext(null);setReady(false);setError('Pesan belum dapat dimuat. Silakan coba lagi.');}}
+      finally{if(!signal.aborted)setLoading(false);}
+    })();
+    return()=>controller.abort();
+  },[request]);
+  const refresh=()=>setRequest(prev=>({cursor:null,nonce:prev.nonce+1}));
+  const loadMore=()=>{if(next&&!loading)setRequest(prev=>({cursor:next,nonce:prev.nonce+1}));};
+  return <section className={panel} aria-label="Pesan">
+    <div className="flex items-center justify-between gap-2"><h2 className="text-xl font-extrabold">Pesan</h2><button type="button" className={secondary} disabled={loading} onClick={refresh}>Muat ulang</button></div>
+    {loading&&!ready&&<p role="status" className="py-8 text-center text-sm text-slate-500">Memuat pesan…</p>}
+    {error&&<div role="alert" className="space-y-3 py-4 text-center"><p className="text-sm text-slate-600">{error}</p><button type="button" className={primary} onClick={refresh}>Coba lagi</button></div>}
+    {ready&&!error&&rows.length===0&&<div className="space-y-4 px-2 py-8 text-center">
+      <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-blue-50 text-blue-600"><span className="grid h-8 w-8 place-items-center"><UIIcon name="chat" /></span></div>
+      <div className="space-y-2"><h3 className="font-extrabold">Belum ada percakapan</h3><p className="text-sm leading-relaxed text-slate-500">Temukan barang yang Anda sukai dan mulai percakapan dengan penjual.</p></div>
+      <button type="button" className={primary} onClick={onExplore}>Jelajahi barang</button>
+    </div>}
+    {ready&&!error&&rows.length>0&&<div className="space-y-2">
+      {rows.map(t=><div key={t.thread_id} className="flex items-center gap-3 rounded-xl border border-slate-200 p-3"><div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-blue-50 text-blue-600"><span className="grid h-5 w-5 place-items-center"><UIIcon name="chat" /></span></div><div className="min-w-0 flex-1"><p className="font-semibold">{t.my_role==='buyer'?'Percakapan dengan penjual':'Percakapan dengan pembeli'}</p><p className="text-xs text-slate-500">{new Date(t.updated_at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',dateStyle:'short',timeStyle:'short'})}</p>{t.blocked&&<p className="text-xs text-slate-500">Diblokir</p>}</div>{t.unread_count>0&&<span aria-label={`${t.unread_count} pesan belum dibaca`} className="rounded-full bg-blue-600 px-2 py-1 text-xs font-bold text-white">{t.unread_count>99?'99+':t.unread_count}</span>}</div>)}
+      <p className="text-xs text-slate-500">Detail percakapan belum tersedia pada tahap ini.</p>
+      {next&&<button type="button" className={`${secondary} w-full`} disabled={loading} onClick={loadMore}>{loading?'Memuat…':'Muat lainnya'}</button>}
+    </div>}
+  </section>;
+}
+
 type AccountIntent = "chat" | "sell" | "account";
 const ACCOUNT_ORIGIN = "https://batam-go-app-git-staging-batam-go.vercel.app";
 function AccountGate({intent,onClose,onAuthenticated,onUnavailable}:{intent:AccountIntent;onClose:()=>void;onAuthenticated:(account:Account)=>void;onUnavailable:()=>void}) {
@@ -1117,7 +1180,7 @@ export default function CabuciApp() {
               <button className={primary} disabled={busy !== null}>Lanjutkan penerbitan</button>
             </fieldset>
           </form>}
-          {activeTab === "chat" && <section className={panel}><h2 className="font-extrabold">Chat</h2><p className="text-sm text-slate-500">{account?"Layanan chat belum tersedia.":"Masuk untuk melihat percakapan Anda."}</p>{!account&&<button type="button" className={primary} onClick={()=>setGate("chat")}>Masuk</button>}<button type="button" className={secondary} onClick={()=>changeTab("home")}>Kembali ke beranda</button></section>}
+          {activeTab === "chat" && (account ? <ChatInbox key={account.id} onExplore={()=>changeTab("home")} onExpired={()=>{setAccount(null);setAccountLoading(false);setAccountUnavailable(false);}}/> : <section className={panel}><h2 className="text-xl font-extrabold">Pesan</h2>{accountLoading?<p role="status" className="text-sm text-slate-500">Memuat akun…</p>:<><p className="text-sm text-slate-500">Masuk untuk melihat percakapan Anda.</p><button type="button" className={primary} onClick={()=>setGate("chat")}>Masuk</button><button type="button" className={`${secondary} w-full`} onClick={()=>changeTab("home")}>Jelajahi barang</button></>}</section>)}
           {activeTab === "account" && <section className={panel}><div className="cabuci-profile-brand"><Photo src={CABUCI_LOGO} alt="Logo CABUCI" className="cabuci-profile-logo" /></div><h2 className="font-extrabold">{account?"Akun saya":"Mode Tamu"}</h2>{accountLoading?<p role="status" className="text-sm text-slate-500">Memuat akun…</p>:account?<><div className="rounded-xl border border-slate-200 p-3"><p className="text-xs text-slate-500">Email akun</p><p className="text-sm font-semibold break-all">{account.email}</p></div><button type="button" className={primary} disabled={logoutBusy} onClick={()=>void logoutAccount()}>{logoutBusy?"Memproses…":"Keluar"}</button></>:<><p className="text-sm">{accountUnavailable?"Layanan akun belum tersedia.":"Jelajahi CABUCI tanpa registrasi."}</p><button type="button" className={primary} onClick={()=>beginAuthentication("account")}>Masuk</button></>}<label className="block text-xs">Lokasi pencarian<select className={field} value={selectedDistrict} onChange={e=>setSelectedDistrict(e.target.value)}>{DISTRICTS.map(d=><option key={d} value={d}>{d}</option>)}</select></label><button type="button" className={secondary} onClick={()=>{setSelectedCategory("semua");setSearchQuery("");changeTab("home");}}>Lihat iklan di lokasi ini</button><button type="button" className={secondary} onClick={()=>setShowLegal(true)}>Pusat bantuan & ketentuan</button></section>}
         </main>
         <nav aria-label="Navigasi utama" className="cabuci-nav">{TABS.map((t) => <button type="button" key={t.id} aria-label={t.label} aria-current={activeTab === t.id ? "page" : undefined} onClick={() => changeTab(t.id)} disabled={busy !== null} className={`cabuci-nav-item ${t.id === "sell" ? "cabuci-nav-sell" : ""} ${activeTab === t.id ? "cabuci-nav-active" : ""}`}>
