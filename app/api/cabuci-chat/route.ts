@@ -1,13 +1,14 @@
-// CABUCI V13.1 / STEP 05B.2 — read-only inbox, staging only.
+// CABUCI V13.1 / STEP 05D.3 — inbox and existing-thread messages, staging only.
 // Session contract matches 04C_01_ACCOUNT_AUTH_API.txt. Never accept an actor ID from the browser.
-import { createHmac, timingSafeEqual, randomUUID } from 'node:crypto';
+import { createHmac, createHash, timingSafeEqual, randomUUID } from 'node:crypto';
+import { screenChatText } from './_privacy';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 const TARGET = 'https://fctgkpsdixykwctepgnv.supabase.co';
 const ORIGIN = 'https://batam-go-app-git-staging-batam-go.vercel.app';
 const COOKIE = '__Host-cabuci_account';
-const REVISION = 'V13.1_CHAT_INBOX_API_FIX01';
+const REVISION = 'V13.1_CHAT_MESSAGE_API';
 const uuid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 const timestamp = (v: unknown): v is string => typeof v === 'string' && v.length <= 40 && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|[+-]\d\d:\d\d)$/.test(v) && Number.isFinite(Date.parse(v));
 const reply = (data: Record<string,unknown>, status=200) => Response.json({...data,revision:REVISION,request_id:randomUUID()},{status,headers:{'Cache-Control':'private, no-store, no-cache, max-age=0, must-revalidate','CDN-Cache-Control':'no-store','Vercel-CDN-Cache-Control':'no-store','Vary':'Cookie, Origin','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin','Referrer-Policy':'same-origin'}});
@@ -74,5 +75,80 @@ export async function GET(req:Request){
     return reply({ok:true,revision:REVISION,scope:'preview',threads,has_more:d.has_more,next_cursor:d.has_more&&last?{before_at:last.updated_at,before_id:last.thread_id}:null});
   }catch{return fail(503,'Layanan belum tersedia. Silakan coba kembali.');}
 }
-// No mutations or message-body access in this step.
-export async function POST(){return fail(405,'Metode tidak diizinkan.');}
+
+// Only existing threads; no thread creation or listing publication in this revision.
+const POLICY = 'CABUCI_CHAT_SAFETY_1';
+const positiveInt = (v:unknown):v is number => typeof v==='number' && Number.isSafeInteger(v) && v>0;
+async function readBody(req:Request):Promise<Record<string,unknown>|null>{
+  if(req.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!=='application/json')return null;
+  const reader=req.body?.getReader();if(!reader)return null;
+  const decoder=new TextDecoder('utf-8',{fatal:true});let size=0,raw='';
+  try{
+    while(true){const {done,value}=await reader.read();if(done)break;
+      size+=value.byteLength;if(size>16384){await reader.cancel();return null;}
+      raw+=decoder.decode(value,{stream:true});}
+    raw+=decoder.decode();const d=JSON.parse(raw);
+    return d && typeof d==='object' && !Array.isArray(d)?d:null;
+  }catch{return null;}finally{reader.releaseLock();}
+}
+export async function POST(req:Request){
+  const url=new URL(req.url);
+  if(process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='staging'||url.origin!==ORIGIN)return fail(404,'Tidak tersedia.');
+  if(req.headers.get('origin')!==ORIGIN||req.headers.get('sec-fetch-site')==='cross-site')return fail(403,'Permintaan tidak diizinkan.');
+  if(url.search)return fail(400,'Permintaan tidak valid.');
+  if(!(req.headers.get('cookie')||'').split(';').some(v=>v.trim().startsWith(COOKIE+'=')))return fail(401,'Silakan masuk.');
+  const cfg=config();if(!cfg)return fail(503,'Layanan belum tersedia.');
+  const token=tokenFrom(req,cfg.secret);if(!token)return fail(401,'Silakan masuk.');
+  try{
+    const auth=await call('/auth/v1/user',cfg.pub,{headers:{Authorization:`Bearer ${token}`}});
+    if(!auth.ok)return fail([400,401,403,404].includes(auth.status)?401:auth.status===429?429:503,'Silakan masuk kembali atau coba nanti.');
+    const u=await auth.json();
+    if(!uuid(u?.id)||typeof u.email!=='string'||!u.email_confirmed_at||u.is_anonymous===true)return fail(403,'Akun tidak dapat digunakan.');
+    const b=await readBody(req);if(!b||!uuid(b.thread_id))return fail(400,'Permintaan tidak valid.');
+    const common={p_actor_id:u.id,p_thread_id:b.thread_id,p_session_hash:createHash('sha256').update(token).digest('hex')};
+    let name:string,args:Record<string,unknown>;
+    const only=(keys:string[])=>Object.keys(b).every(k=>keys.includes(k));
+    if(b.action==='ack'){
+      if(!only(['action','thread_id','policy_version','accepted'])||b.policy_version!==POLICY||b.accepted!==true)return fail(400,'Persetujuan diperlukan.');
+      name='cabuci_chat_ack_v131';args={...common,p_policy_version:POLICY,p_accepted:true};
+    }else if(b.action==='read'){
+      if(!only(['action','thread_id','ack_id','limit','before_no'])||!uuid(b.ack_id))return fail(400,'Permintaan tidak valid.');
+      const limit=b.limit===undefined?30:b.limit,before=b.before_no===undefined?null:b.before_no;
+      if(!positiveInt(limit)||limit>50||(before!==null&&!positiveInt(before)))return fail(400,'Permintaan tidak valid.');
+      name='cabuci_chat_read_v131';args={...common,p_ack_id:b.ack_id,p_limit:limit,p_before_no:before};
+    }else if(b.action==='send'){
+      if(!only(['action','thread_id','ack_id','client_message_id','body'])||!uuid(b.ack_id)||!uuid(b.client_message_id))return fail(400,'Permintaan tidak valid.');
+      const screened=screenChatText(b.body);
+      if(screened.ok===false)return reply({ok:false,error:screened.message,code:'PRIVACY_BLOCKED'},422);
+      name='cabuci_chat_send_v131';args={...common,p_ack_id:b.ack_id,p_client_message_id:b.client_message_id,p_body:screened.body};
+    }else return fail(400,'Permintaan tidak valid.');
+    const rpc=await call('/rest/v1/rpc/'+name,cfg.secret,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(args)});
+    if(!rpc.ok){
+      const err=await rpc.json().catch(()=>null);
+      if(err?.code==='42501')return fail(403,'Percakapan tidak tersedia atau persetujuan perlu diperbarui.');
+      if(err?.code==='22023')return fail(400,'Permintaan tidak valid.');
+      if(err?.code==='54000'||rpc.status===429)return fail(429,'Terlalu banyak permintaan. Coba kembali nanti.');
+      return fail(503,'Layanan belum tersedia.');
+    }
+    const d=await rpc.json();if(d?.ok!==true)return fail(502,'Layanan belum tersedia.');
+    if(b.action==='ack'){
+      if(!uuid(d.ack_id)||d.policy_version!==POLICY||!timestamp(d.expires_at))return fail(502,'Layanan belum tersedia.');
+      return reply({ok:true,ack_id:d.ack_id,policy_version:POLICY,expires_at:d.expires_at});
+    }
+    if(d.thread_id!==b.thread_id)return fail(502,'Layanan belum tersedia.');
+    if(b.action==='read'){
+      if(!Array.isArray(d.messages)||d.messages.length>Number(args.p_limit)||typeof d.has_more!=='boolean'||(d.has_more?!positiveInt(d.next_before_no):d.next_before_no!==null))return fail(502,'Layanan belum tersedia.');
+      const messages=[];let prev=0;
+      for(const m of d.messages){
+        if(!positiveInt(m?.message_no)||m.message_no<=prev||typeof m.is_mine!=='boolean'||typeof m.body!=='string'||m.body.length>4000||!timestamp(m.created_at))return fail(502,'Layanan belum tersedia.');
+        prev=m.message_no;
+        // Fail closed on historical text that no longer passes the current screen.
+        const checked=screenChatText(m.body);
+        messages.push({message_no:m.message_no,is_mine:m.is_mine,body:checked.ok?checked.body:'Pesan disembunyikan demi keamanan.',created_at:m.created_at});
+      }
+      return reply({ok:true,thread_id:d.thread_id,messages,has_more:d.has_more,next_before_no:d.next_before_no});
+    }
+    if(!positiveInt(d.message_no)||!timestamp(d.created_at)||typeof d.duplicate!=='boolean')return fail(502,'Layanan belum tersedia.');
+    return reply({ok:true,thread_id:d.thread_id,message_no:d.message_no,created_at:d.created_at,duplicate:d.duplicate});
+  }catch{return fail(503,'Layanan belum tersedia. Silakan coba kembali.');}
+}
