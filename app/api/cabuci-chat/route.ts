@@ -1,4 +1,4 @@
-// CABUCI V13.1 / STEP 05E.2B — inbox, conversation opening and existing-thread messages, staging only.
+// CABUCI V13.1 / STEP 05F.3 — inbox, messages, report, read status and block, staging only.
 // Session contract matches 04C_01_ACCOUNT_AUTH_API.txt. Never accept an actor ID from the browser.
 import { createHmac, createHash, timingSafeEqual, randomUUID } from 'node:crypto';
 import { screenChatText } from './_privacy';
@@ -8,7 +8,7 @@ export const revalidate = 0;
 const TARGET = 'https://fctgkpsdixykwctepgnv.supabase.co';
 const ORIGIN = 'https://batam-go-app-git-staging-batam-go.vercel.app';
 const COOKIE = '__Host-cabuci_account';
-const REVISION = 'V13.1_CHAT_OPEN_API';
+const REVISION = 'V13.1_CHAT_MODERATION_API';
 const uuid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 const timestamp = (v: unknown): v is string => typeof v === 'string' && v.length <= 40 && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|[+-]\d\d:\d\d)$/.test(v) && Number.isFinite(Date.parse(v));
 const reply = (data: Record<string,unknown>, status=200) => Response.json({...data,revision:REVISION,request_id:randomUUID()},{status,headers:{'Cache-Control':'private, no-store, no-cache, max-age=0, must-revalidate','CDN-Cache-Control':'no-store','Vercel-CDN-Cache-Control':'no-store','Vary':'Cookie, Origin','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin','Referrer-Policy':'same-origin'}});
@@ -78,6 +78,8 @@ export async function GET(req:Request){
 
 // New conversations require a published listing and atomic safety acknowledgment. No listing publication here.
 const POLICY = 'CABUCI_CHAT_SAFETY_1';
+const REPORT_REASONS = new Set(['fraud','personal_data','spam','harassment','prohibited_content','other']);
+const nonnegativeInt = (v:unknown):v is number => typeof v==='number' && Number.isSafeInteger(v) && v>=0;
 const positiveInt = (v:unknown):v is number => typeof v==='number' && Number.isSafeInteger(v) && v>0;
 async function readBody(req:Request):Promise<Record<string,unknown>|null>{
   if(req.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!=='application/json')return null;
@@ -137,6 +139,19 @@ export async function POST(req:Request){
       const screened=screenChatText(b.body);
       if(screened.ok===false)return reply({ok:false,error:screened.message,code:'PRIVACY_BLOCKED'},422);
       name='cabuci_chat_send_v131';args={...common,p_ack_id:b.ack_id,p_client_message_id:b.client_message_id,p_body:screened.body};
+    }else if(b.action==='report'){
+      const messageNo=b.message_no===undefined?null:b.message_no;
+      if(!only(['action','thread_id','reason_code','message_no'])||typeof b.reason_code!=='string'||!REPORT_REASONS.has(b.reason_code)||(messageNo!==null&&!positiveInt(messageNo)))return fail(400,'Permintaan tidak valid.');
+      name='cabuci_chat_report_v131';args={p_actor_id:u.id,p_thread_id:b.thread_id,p_reason_code:b.reason_code,p_message_no:messageNo};
+    }else if(b.action==='mark_read'){
+      if(!only(['action','thread_id','ack_id','through_no'])||!uuid(b.ack_id)||!nonnegativeInt(b.through_no))return fail(400,'Permintaan tidak valid.');
+      name='cabuci_chat_mark_read_v131';args={...common,p_ack_id:b.ack_id,p_through_no:b.through_no};
+    }else if(b.action==='block_state'){
+      if(!only(['action','thread_id']))return fail(400,'Permintaan tidak valid.');
+      name='cabuci_chat_block_state_v131';args={p_actor_id:u.id,p_thread_id:b.thread_id};
+    }else if(b.action==='set_block'){
+      if(!only(['action','thread_id','blocked'])||typeof b.blocked!=='boolean')return fail(400,'Permintaan tidak valid.');
+      name='cabuci_chat_set_block_v131';args={p_actor_id:u.id,p_thread_id:b.thread_id,p_blocked:b.blocked};
     }else return fail(400,'Permintaan tidak valid.');
     const rpc=await call('/rest/v1/rpc/'+name,cfg.secret,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(args)});
     if(!rpc.ok){
@@ -151,7 +166,20 @@ export async function POST(req:Request){
       if(!uuid(d.ack_id)||d.policy_version!==POLICY||!timestamp(d.expires_at))return fail(502,'Layanan belum tersedia.');
       return reply({ok:true,ack_id:d.ack_id,policy_version:POLICY,expires_at:d.expires_at});
     }
-    if(d.thread_id!==b.thread_id)return fail(502,'Layanan belum tersedia.');
+    // Report has no thread_id in its SQL response. Expose only the receipt.
+    if(b.action==='report'){
+      if(!uuid(d.report_id)||typeof d.duplicate!=='boolean')return fail(502,'Layanan belum tersedia.');
+      return reply({ok:true,report_id:d.report_id,duplicate:d.duplicate});
+    }
+    if(!uuid(d.thread_id)||d.thread_id.toLowerCase()!==b.thread_id.toLowerCase())return fail(502,'Layanan belum tersedia.');
+    if(b.action==='mark_read'){
+      if(!nonnegativeInt(d.read_through_no)||d.read_through_no<Number(args.p_through_no)||!nonnegativeInt(d.unread_count))return fail(502,'Layanan belum tersedia.');
+      return reply({ok:true,thread_id:d.thread_id,read_through_no:d.read_through_no,unread_count:d.unread_count});
+    }
+    if(b.action==='block_state'||b.action==='set_block'){
+      if(typeof d.blocked_by_me!=='boolean'||typeof d.blocked!=='boolean'||(d.blocked_by_me&&!d.blocked)||(b.action==='set_block'&&d.blocked_by_me!==b.blocked))return fail(502,'Layanan belum tersedia.');
+      return reply({ok:true,thread_id:d.thread_id,blocked_by_me:d.blocked_by_me,blocked:d.blocked});
+    }
     if(b.action==='read'){
       if(!Array.isArray(d.messages)||d.messages.length>Number(args.p_limit)||typeof d.has_more!=='boolean'||(d.has_more?!positiveInt(d.next_before_no):d.next_before_no!==null))return fail(502,'Layanan belum tersedia.');
       const messages=[];let prev=0;
