@@ -897,7 +897,7 @@ function ChatInbox({onExplore,onExpired}:{onExplore:()=>void;onExpired:()=>void}
   </section>;
 }
 
-type AccountIntent = "chat" | "sell" | "account";
+type AccountIntent = "chat" | "chat-entry" | "sell" | "account";
 const ACCOUNT_ORIGIN = "https://batam-go-app-git-staging-batam-go.vercel.app";
 function AccountGate({intent,onClose,onAuthenticated,onUnavailable}:{intent:AccountIntent;onClose:()=>void;onAuthenticated:(account:Account)=>void;onUnavailable:()=>void}) {
   const [stage,setStage]=useState<"loading"|"email"|"otp"|"success"|"unavailable">("loading");
@@ -948,7 +948,7 @@ function AccountGate({intent,onClose,onAuthenticated,onUnavailable}:{intent:Acco
       setVerified(session.data.account);setOtp("");setEmail("");setExpiresAt(0);setResendAt(0);setStage("success");
     }catch{if(!c.signal.aborted)setError("Koneksi terganggu. Coba lagi nanti.");}finally{locked.current=false;if(!c.signal.aborted)setBusy(false);}
   }
-  const purpose=intent==="chat"?"Masuk untuk melanjutkan chat.":intent==="sell"?"Masuk untuk melanjutkan pemasangan iklan.":"Masuk ke akun Anda.";
+  const purpose=(intent==="chat"||intent==="chat-entry")?"Masuk untuk melanjutkan chat.":intent==="sell"?"Masuk untuk melanjutkan pemasangan iklan.":"Masuk ke akun Anda.";
   return <Modal success={stage==="success"} title={stage==="success"?"Verifikasi Email Berhasil":stage==="otp"?"Verifikasi email":"Masuk ke CABUCI"} onClose={close}>
     {stage==="loading"&&<p role="status" className="text-sm text-slate-600">Memuat akun…</p>}
     {stage==="unavailable"&&<><p className="text-sm text-slate-600">Layanan belum tersedia. Silakan coba kembali.</p><button type="button" className={primary} onClick={close}>Kembali</button></>}
@@ -962,7 +962,7 @@ function AccountGate({intent,onClose,onAuthenticated,onUnavailable}:{intent:Acco
 export default function CabuciApp() {
   const [activeTab, setActiveTab] = useState<TabType>("home");
   // V13.1 STEP 04C.3: OTP for existing staging accounts; no legacy chat or publishing calls.
-  const [gate, setGate] = useState<"chat" | "sell" | null>(null);
+  const [gate, setGate] = useState<"chat" | "chat-login" | "sell" | null>(null);
   const [authIntent,setAuthIntent]=useState<AccountIntent|null>(null);
   const [account,setAccount]=useState<Account|null>(null);
   const [accountLoading,setAccountLoading]=useState(true);
@@ -1034,7 +1034,8 @@ export default function CabuciApp() {
   function finishAuthentication(a:Account){
     setAccount(a);setAccountUnavailable(false);setAccountLoading(false);
     const intent=authIntent;setAuthIntent(null);setOnlyFavorites(false);
-    if(intent==="chat"){setActiveTab("chat");}
+    if(intent==="chat-entry"){setGate("chat");}
+    else if(intent==="chat"){setActiveTab("chat");}
     else if(intent==="sell"){setActiveTab("sell");setGate("sell");}
     else if(intent==="account"){setActiveTab("account");}
   }
@@ -1046,6 +1047,13 @@ export default function CabuciApp() {
       setNotice({text:r.data.remote_logout_confirmed===false?"Anda telah keluar dari perangkat ini.":"Anda sudah keluar.",error:false});
     }catch{setNotice({text:"Koneksi terganggu. Coba lagi.",error:true});}finally{logoutLock.current=false;setLogoutBusy(false);}
   }
+
+  // V13.1 STEP 05E.1 FIX01: a guest must never remain on the private inbox tab.
+  useEffect(()=>{
+    if(activeTab==="chat"&&!accountLoading&&!account&&!authIntent){
+      setActiveTab("home");setGate("chat-login");
+    }
+  },[activeTab,accountLoading,account,authIntent]);
 
   const filteredAds = useMemo(() => filterDemoAds(searchQuery, selectedDistrict, selectedCategory, onlyFavorites, favorites), [searchQuery, selectedDistrict, selectedCategory, onlyFavorites, favorites]);
   const showFeedPromos = activeTab === "home" && !onlyFavorites && !searchQuery.trim();
@@ -1072,7 +1080,7 @@ export default function CabuciApp() {
   }
   function changeTab(tab: TabType) {
     if (busy) return;
-    if (tab === "chat") { setGate("chat"); return; }
+    if (tab === "chat") { setSelectedAd(null); setGate(account ? "chat" : "chat-login"); return; }
     setOnlyFavorites(tab === "favorites");
     if (tab === "favorites") { setSearchQuery(""); setSelectedCategory("semua"); setSelectedDistrict("Semua Batam"); }
     setActiveTab(tab); setSelectedAd(null); setNotice(null);
@@ -1109,7 +1117,7 @@ export default function CabuciApp() {
 
   return (
     <div className="cabuci-shell min-h-screen flex justify-center font-sans text-slate-900">
-      <div className="cabuci-app min-h-screen flex flex-col relative">
+      <div className="cabuci-app min-h-screen flex flex-col relative" data-cabuci-revision="V13.1_05E01_FIX01">
         <style>{CABUCI_CSS}</style>
         <header className="cabuci-header">
           <div className="cabuci-brand-row">
@@ -1180,13 +1188,14 @@ export default function CabuciApp() {
               <button className={primary} disabled={busy !== null}>Lanjutkan penerbitan</button>
             </fieldset>
           </form>}
-          {activeTab === "chat" && (account ? <ChatInbox key={account.id} onExplore={()=>changeTab("home")} onExpired={()=>{setAccount(null);setAccountLoading(false);setAccountUnavailable(false);}}/> : <section className={panel}><h2 className="text-xl font-extrabold">Pesan</h2>{accountLoading?<p role="status" className="text-sm text-slate-500">Memuat akun…</p>:<><p className="text-sm text-slate-500">Masuk untuk melihat percakapan Anda.</p><button type="button" className={primary} onClick={()=>setGate("chat")}>Masuk</button><button type="button" className={`${secondary} w-full`} onClick={()=>changeTab("home")}>Jelajahi barang</button></>}</section>)}
+          {activeTab === "chat" && (accountLoading ? <section className={panel}><p role="status" className="py-8 text-center text-sm text-slate-500">Memuat pesan…</p></section> : account ? <ChatInbox key={account.id} onExplore={()=>changeTab("home")} onExpired={()=>{setAccount(null);setAccountLoading(false);setAccountUnavailable(false);setActiveTab("home");setGate("chat-login");}}/> : null)}
           {activeTab === "account" && <section className={panel}><div className="cabuci-profile-brand"><Photo src={CABUCI_LOGO} alt="Logo CABUCI" className="cabuci-profile-logo" /></div><h2 className="font-extrabold">{account?"Akun saya":"Mode Tamu"}</h2>{accountLoading?<p role="status" className="text-sm text-slate-500">Memuat akun…</p>:account?<><div className="rounded-xl border border-slate-200 p-3"><p className="text-xs text-slate-500">Email akun</p><p className="text-sm font-semibold break-all">{account.email}</p></div><button type="button" className={primary} disabled={logoutBusy} onClick={()=>void logoutAccount()}>{logoutBusy?"Memproses…":"Keluar"}</button></>:<><p className="text-sm">{accountUnavailable?"Layanan akun belum tersedia.":"Jelajahi CABUCI tanpa registrasi."}</p><button type="button" className={primary} onClick={()=>beginAuthentication("account")}>Masuk</button></>}<label className="block text-xs">Lokasi pencarian<select className={field} value={selectedDistrict} onChange={e=>setSelectedDistrict(e.target.value)}>{DISTRICTS.map(d=><option key={d} value={d}>{d}</option>)}</select></label><button type="button" className={secondary} onClick={()=>{setSelectedCategory("semua");setSearchQuery("");changeTab("home");}}>Lihat iklan di lokasi ini</button><button type="button" className={secondary} onClick={()=>setShowLegal(true)}>Pusat bantuan & ketentuan</button></section>}
         </main>
         <nav aria-label="Navigasi utama" className="cabuci-nav">{TABS.map((t) => <button type="button" key={t.id} aria-label={t.label} aria-current={activeTab === t.id ? "page" : undefined} onClick={() => changeTab(t.id)} disabled={busy !== null} className={`cabuci-nav-item ${t.id === "sell" ? "cabuci-nav-sell" : ""} ${activeTab === t.id ? "cabuci-nav-active" : ""}`}>
           <span className={t.id === "sell" ? "cabuci-sell-circle" : "cabuci-nav-icon"}><UIIcon name={t.icon} /></span>{t.id !== "sell" && <span>{t.label}</span>}
         </button>)}</nav>
         {selectedAd && <Modal title="Detail iklan" onClose={() => setSelectedAd(null)}><Photo key={selectedAd.image} src={selectedAd.image} alt={selectedAd.title} className="h-52 w-full rounded-xl object-cover" />{Array.isArray(selectedAd.images) && <div className="grid grid-cols-4 gap-2">{listingImages(selectedAd).filter(src => imageKey(src) !== imageKey(selectedAd.image)).slice(0, 3).map((src, i) => <Photo key={i} src={src} alt={`Foto ${i + 1}`} className="h-16 w-full rounded-lg object-cover" />)}</div>}<h3 className="font-bold">{selectedAd.title}</h3><p className="text-lg font-extrabold text-blue-700">{fmtRp(selectedAd.price)}</p><p className="text-xs text-slate-500">{selectedAd.district} · Katalog demo</p><p className="whitespace-pre-wrap break-words text-sm">{selectedAd.description}</p><p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-900">Contoh katalog, bukan barang yang ditawarkan penjual. Chat aktual tidak tersedia.</p><button type="button" className={secondary} onClick={() => toggleFavorite(selectedAd.id)}>{favorites.includes(selectedAd.id) ? "Hapus favorit" : "Simpan favorit"}</button></Modal>}
+        {gate === "chat-login" && <Modal title="Masuk untuk Memulai Chat" onClose={()=>setGate(null)}><div className="space-y-3 text-center"><div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-blue-50 text-blue-600" aria-hidden="true"><span className="grid h-7 w-7 place-items-center"><UIIcon name="chat" /></span></div><p className="text-sm text-slate-600">Masuk dengan email Anda untuk mengirim dan menerima pesan.</p><button type="button" className={primary} onClick={()=>beginAuthentication("chat-entry")}>Masuk</button><button type="button" className={`${secondary} w-full`} onClick={()=>setGate(null)}>Nanti saja</button></div></Modal>}
         {gate === "chat" && <Modal title="Berkomunikasi Aman" onClose={()=>setGate(null)}><p className="text-sm">Jangan bagikan nomor telepon, email, alamat pribadi, informasi rekening, kata sandi atau kode OTP. Gunakan hanya chat CABUCI.</p><p className="text-sm">CABUCI menyediakan sarana iklan dan komunikasi, bukan pihak dalam transaksi jual beli atau penyedia pembayaran. Kesepakatan, pembayaran dan pengungkapan data secara sukarela menjadi tanggung jawab pihak yang melakukannya, sepanjang tidak menjadi tanggung jawab CABUCI menurut hukum.</p><p className="text-sm">Periksa barang sebelum membayar. Hak pengguna dan kewajiban CABUCI menurut hukum tetap berlaku.</p><button type="button" className={primary} onClick={()=>beginAuthentication("chat")}>Saya paham & lanjutkan</button><button type="button" className={`${secondary} w-full`} onClick={()=>setGate(null)}>Batal</button></Modal>}
         {gate === "sell" && <Modal title="Draf iklan" onClose={()=>setGate(null)}><p className="text-sm">Penerbitan iklan belum tersedia. Draf Anda masih dapat diedit.</p><button type="button" className={primary} onClick={()=>setGate(null)}>Kembali ke draf</button></Modal>}
         {authIntent && <AccountGate key={authIntent} intent={authIntent} onClose={()=>setAuthIntent(null)} onAuthenticated={finishAuthentication} onUnavailable={()=>{setAccount(null);setAccountLoading(false);}}/>}
