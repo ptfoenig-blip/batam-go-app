@@ -1215,6 +1215,12 @@ export default function CabuciApp() {
   const sellAbortRef = useRef<AbortController | null>(null);
   const [sellLocked, setSellLocked] = useState(false);
   const [sellSaved, setSellSaved] = useState(false);
+  const [sellPublished, setSellPublished] = useState(false);
+  const [sellConfirmed, setSellConfirmed] = useState(false);
+  const [sellPublishing, setSellPublishing] = useState(false);
+  const [sellPublishMessage, setSellPublishMessage] = useState("");
+  const [sellPreviewIndex, setSellPreviewIndex] = useState(0);
+  const sellPublishRef = useRef(false);
   const [sellProgress, setSellProgress] = useState("");
   const [sellUploaded, setSellUploaded] = useState(0);
   const [draftOwner,setDraftOwner]=useState<string|null>(null);
@@ -1224,6 +1230,11 @@ export default function CabuciApp() {
     sellJobRef.current = null;
     setSellLocked(false);
     setSellSaved(false);
+    setSellPublished(false);
+    setSellConfirmed(false);
+    setSellPublishing(false);
+    setSellPublishMessage("");
+    setSellPreviewIndex(0);
     setSellProgress("");
     setSellUploaded(0);
     draftOwnerRef.current=null;setDraftOwner(null);setPreviews([]);setNewTitle("");setNewPrice("");setNewDesc("");setNewCategory("properti");setNewDistrict("Batam Center");
@@ -1436,6 +1447,124 @@ export default function CabuciApp() {
       if(draftOwnerRef.current===owner)setPreviews(current => [...current, ...images].slice(0, 5));
     });
   }
+  async function publishSavedListing() {
+    if (
+      sellPublishRef.current ||
+      sellPublishing ||
+      sellPublished ||
+      !sellSaved ||
+      !sellConfirmed ||
+      busy !== null
+    ) return;
+
+    const job = sellJobRef.current;
+
+    if (
+      !job ||
+      !account ||
+      !sellAuthorized ||
+      job.owner !== account.id ||
+      draftOwnerRef.current !== job.owner ||
+      previews.length < 1 ||
+      previews.length > 5 ||
+      sellUploaded !== previews.length
+    ) {
+      setSellPublishMessage(
+        "Iklan belum siap ditayangkan."
+      );
+      return;
+    }
+
+    sellPublishRef.current = true;
+    setSellPublishing(true);
+    setSellPublishMessage("Memeriksa iklan...");
+
+    const controller = new AbortController();
+    sellAbortRef.current = controller;
+
+    const stillCurrent = () =>
+      !controller.signal.aborted &&
+      sellJobRef.current === job &&
+      draftOwnerRef.current === job.owner;
+
+    try {
+      const session = await accountRequest(
+        {action: "session"},
+        controller.signal
+      );
+
+      if (!stillCurrent()) return;
+
+      if (
+        !session.ok ||
+        !validAccount(session.data.account) ||
+        session.data.account.id !== job.owner
+      ) {
+        setSellPublishMessage(
+          "Silakan masuk kembali untuk menerbitkan iklan."
+        );
+        return;
+      }
+
+      setSellPublishMessage("Menerbitkan iklan...");
+
+      const response = await fetch(
+        "/api/cabuci-listing-publish",
+        {
+          method: "POST",
+          credentials: "same-origin",
+          signal: controller.signal,
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            action: "publish",
+            listing_id: job.listingId,
+            confirm: true
+          })
+        }
+      );
+
+      const data = await response.json().catch(() => null);
+
+      if (!stillCurrent()) return;
+
+      if (
+        !response.ok ||
+        data?.ok !== true ||
+        data?.listing_id !== job.listingId ||
+        data?.status !== "published"
+      ) {
+        setSellPublishMessage(
+          typeof data?.error === "string"
+            ? data.error
+            : "Status iklan belum terkonfirmasi. Coba lagi."
+        );
+        return;
+      }
+
+      setSellPublished(true);
+      setSellPublishMessage(
+        "Iklan berhasil diterbitkan!"
+      );
+
+    } catch {
+      if (stillCurrent()) {
+        setSellPublishMessage(
+          "Koneksi terputus. Coba lagi untuk memastikan status iklan."
+        );
+      }
+    } finally {
+      if (sellAbortRef.current === controller) {
+        sellAbortRef.current = null;
+      }
+      sellPublishRef.current = false;
+      if (stillCurrent()) {
+        setSellPublishing(false);
+      }
+    }
+  }
+
   function publishAd(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
 
@@ -1861,19 +1990,133 @@ export default function CabuciApp() {
             )}
 
             {sellSaved && (
-              <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
-                <h3 className="font-bold text-emerald-800">
-                  Draf berhasil disimpan!
-                </h3>
-                <p className="mt-2 font-bold">{newTitle}</p>
-                <p className="text-lg font-extrabold text-blue-700">
-                  {fmtRp(Number(newPrice))}
+              <section
+                aria-label="Preview iklan"
+                className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4">
+
+                <div className="rounded-xl bg-emerald-50 p-3">
+                  <h3 className="text-lg font-extrabold text-emerald-800">
+                    {sellPublished
+                      ? "Iklan berhasil diterbitkan!"
+                      : "Siap ditayangkan!"}
+                  </h3>
+                  <p className="mt-1 text-sm text-emerald-800">
+                    {sellPublished
+                      ? "Status iklan sudah tercatat sebagai terbit."
+                      : "Periksa informasi barang sebelum menerbitkan iklan."}
+                  </p>
+                </div>
+
+                {previews.length > 0 && (
+                  <div className="space-y-2">
+                    <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-slate-100">
+                      <Photo
+                        src={previews[Math.min(
+                          sellPreviewIndex,
+                          previews.length - 1
+                        )]}
+                        alt={newTitle}
+                        className="h-full w-full object-contain"
+                      />
+                      <span className="absolute bottom-3 right-3 rounded-full bg-black/70 px-3 py-1 text-xs font-bold text-white">
+                        {Math.min(
+                          sellPreviewIndex + 1,
+                          previews.length
+                        )}/{previews.length}
+                      </span>
+                    </div>
+
+                    <div className="flex gap-2 overflow-x-auto">
+                      {previews.map((src, i) => (
+                        <button
+                          key={i}
+                          type="button"
+                          aria-label={"Lihat foto " + (i + 1)}
+                          aria-pressed={sellPreviewIndex === i}
+                          onClick={() => setSellPreviewIndex(i)}
+                          className={
+                            "h-16 w-16 shrink-0 overflow-hidden rounded-xl border-2 " +
+                            (sellPreviewIndex === i
+                              ? "border-cyan-500"
+                              : "border-slate-200")
+                          }>
+                          <Photo
+                            src={src}
+                            alt={"Foto " + (i + 1)}
+                            className="h-full w-full object-cover"
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-2">
+                  <p className="text-2xl font-extrabold text-sky-700">
+                    {fmtRp(Number(newPrice))}
+                  </p>
+                  <h3 className="break-words text-lg font-bold">
+                    {newTitle}
+                  </h3>
+                  <p className="text-sm text-slate-500">
+                    {newDistrict} · {newCategory}
+                  </p>
+                </div>
+
+                <div className="space-y-2 border-t border-slate-200 pt-3">
+                  <h4 className="font-bold">Deskripsi barang</h4>
+                  <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">
+                    {newDesc}
+                  </p>
+                </div>
+
+                {!sellPublished && (
+                  <>
+                    <label className="flex cursor-pointer items-start gap-3 rounded-xl bg-slate-50 p-3 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={sellConfirmed}
+                        disabled={sellPublishing}
+                        onChange={e =>
+                          setSellConfirmed(e.target.checked)
+                        }
+                        className="mt-1 h-5 w-5 shrink-0 accent-cyan-600"
+                      />
+                      <span>
+                        Saya memastikan informasi dan foto barang
+                        sudah benar serta barang boleh diperjualbelikan.
+                      </span>
+                    </label>
+
+                    <button
+                      type="button"
+                      disabled={
+                        !sellConfirmed ||
+                        sellPublishing ||
+                        busy !== null
+                      }
+                      onClick={() => void publishSavedListing()}
+                      className="w-full rounded-2xl bg-gradient-to-r from-teal-500 via-sky-500 to-violet-500 px-4 py-4 font-bold text-white disabled:opacity-40">
+                      {sellPublishing
+                        ? "Menerbitkan..."
+                        : "Terbitkan Iklan"}
+                    </button>
+                  </>
+                )}
+
+                {sellPublishMessage && (
+                  <p
+                    role="status"
+                    aria-live="polite"
+                    className="rounded-xl bg-slate-50 p-3 text-sm font-medium">
+                    {sellPublishMessage}
+                  </p>
+                )}
+
+                <p className="text-center text-xs text-slate-500">
+                  Informasi pribadi akun tidak ditampilkan pada iklan.
                 </p>
-                <p className="text-sm">{newDistrict}</p>
-                <p className="mt-2 text-sm">
-                  Iklan belum ditayangkan.
-                </p>
-              </div>
+              </section>
             )}
 
           </form>}
