@@ -4,7 +4,7 @@ import { POST as reports } from '../cabuci-reports/route';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 const NAME = '__Host-cabuci_admin';
-const common = {'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
+const common = {'Cache-Control':'no-store','CDN-Cache-Control':'no-store','Vercel-CDN-Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
 const json = (data:unknown,status=200,cookie?:string)=>Response.json(data,{status,headers:{...common,...(cookie?{'Set-Cookie':cookie}:{})}});
 const cookie = (value:string,age:number)=>`${NAME}=${value}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${age}`;
 function tokenFrom(req:Request){const value=req.headers.get('cookie')?.split(';').map(s=>s.trim()).find(s=>s.startsWith(NAME+'='))?.slice(NAME.length+1)??'';return /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(value)&&value.length<3800?value:'';}
@@ -46,6 +46,7 @@ export async function POST(req:Request){
  }
  const payload=b.body;
  if(b.action!=='module'||!payload||typeof payload!=='object'||Array.isArray(payload))return json({error:'Operasi tidak valid.'},400);
+ if(b.module==='chat')return await chatModule(req,payload as Record<string,unknown>,t);
  const op=(payload as Record<string,unknown>).action;
  const allowed={ads:['list','preview','save','archive','restore','save_policy','analytics_report'],business:['list','advertiser','package','contract','status','payment','void','link','unlink'],reports:['catalog','report']} as const;
  const module=b.module;
@@ -57,4 +58,73 @@ export async function POST(req:Request){
  const h=new Headers(common);h.set('Content-Type','application/json');if(response.status===401)h.set('Set-Cookie',cookie('',0));
  return new Response(response.body,{status:response.status,headers:h});
  }catch{ return json({error:'Operasi admin gagal. Periksa koneksi server.'},500); }
+}
+
+// V13.1 / STEP 05G.2 — admin chat moderation; no additional login.
+const CHAT_REV='V13.1_ADMIN_CHAT_API';
+const CHAT_ORIGIN='https://batam-go-app-git-staging-batam-go.vercel.app';
+const CHAT_DB='https://fctgkpsdixykwctepgnv.supabase.co';
+const chatUuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)&&v!=='00000000-0000-0000-0000-000000000000';
+const chatTime=(v:unknown):v is string=>typeof v==='string'&&v.length<=40&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|[+-]\d\d:\d\d)$/.test(v)&&Number.isFinite(Date.parse(v));
+const chatStatuses=['open','in_review','resolved','dismissed'];
+const chatReasons=['fraud','personal_data','spam','harassment','prohibited_content','other'];
+const chatRole=(v:unknown)=>v==='buyer'||v==='seller';
+const chatCount=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0;
+function chatReply(data:Record<string,unknown>,status=200){return Response.json({...data,revision:CHAT_REV},{status,headers:{...common,'Cache-Control':'private, no-store, max-age=0','CDN-Cache-Control':'no-store','Vercel-CDN-Cache-Control':'no-store','Vary':'Cookie, Origin','Cross-Origin-Resource-Policy':'same-origin'}});}
+const chatFail=(status:number,error:string)=>chatReply({ok:false,error},status);
+function chatObject(v:unknown):v is Record<string,unknown>{return !!v&&typeof v==='object'&&!Array.isArray(v);}
+function chatReport(v:unknown,detail=false){
+ if(!chatObject(v)||!chatUuid(v.id)||typeof v.reason_code!=='string'||!chatReasons.includes(v.reason_code)||typeof v.status!=='string'||!chatStatuses.includes(v.status)||!chatTime(v.created_at)||(v.reviewed_at!==null&&!chatTime(v.reviewed_at))||typeof v.has_message_evidence!=='boolean'||(detail&&!chatRole(v.reporter_role)))throw Error('invalid report');
+ return {id:v.id,reason_code:v.reason_code,status:v.status,created_at:v.created_at,reviewed_at:v.reviewed_at,has_message_evidence:v.has_message_evidence,...(detail?{reporter_role:v.reporter_role}:{})};
+}
+async function chatModule(req:Request,b:Record<string,unknown>,token:string){
+ if(process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='staging'||new URL(req.url).origin!==CHAT_ORIGIN)return chatFail(404,'Tidak tersedia.');
+ if(req.headers.get('origin')!==CHAT_ORIGIN||req.headers.get('sec-fetch-site')==='cross-site')return chatFail(403,'Permintaan tidak diizinkan.');
+ if((req.headers.get('cookie')||'').split(';').filter(x=>x.trim().startsWith(NAME+'=')).length!==1)return chatFail(401,'Login admin diperlukan.');
+ const oldBase=process.env.CABUCI_ADS_SUPABASE_URL?.trim(),oldKey=process.env.CABUCI_ADS_SUPABASE_ANON_KEY?.trim();
+ const ids=process.env.CABUCI_ADS_ADMIN_IDS?.split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);
+ const base=process.env.CABUCI_SELLER_SUPABASE_URL?.trim().replace(/\/$/,'');
+ const secret=process.env.CABUCI_SELLER_SUPABASE_SECRET_KEY?.trim();
+ if(!oldBase||!oldKey||!ids?.length||base!==CHAT_DB||!secret?.startsWith('sb_secret_'))return chatFail(503,'Layanan belum tersedia.');
+ try{
+  const old=new URL(oldBase);
+  if(old.protocol!=='https:'||old.username||old.password||old.pathname!=='/'||old.search||old.hash||old.origin===CHAT_DB)return chatFail(503,'Layanan belum tersedia.');
+  const auth=await fetch(new URL('/auth/v1/user',old),{headers:{apikey:oldKey,Authorization:`Bearer ${token}`},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(12000)});
+  if(!auth.ok)return chatFail([400,401,403,404].includes(auth.status)?401:auth.status===429?429:503,'Validasi admin gagal.');
+  const user:unknown=await auth.json();
+  if(!chatObject(user)||!chatUuid(user.id)||user.is_anonymous===true||!ids.includes(user.id.toLowerCase()))return chatFail(403,'Akses admin ditolak.');
+  const actor=user.id;
+  let fn:string,args:Record<string,unknown>;
+  const op=b.action;
+  const only=(keys:string[])=>Object.keys(b).every(k=>keys.includes(k));
+  if(op==='queue'){
+   const status=b.status??null,limit=b.limit??30,at=b.before_at??null,id=b.before_id??null;
+   if(!only(['action','status','limit','before_at','before_id'])||(status!==null&&(typeof status!=='string'||!chatStatuses.includes(status)))||!chatCount(limit)||limit<1||limit>50||(at===null)!==(id===null)||(at!==null&&(!chatTime(at)||!chatUuid(id))))return chatFail(400,'Filter tidak valid.');
+   fn='cabuci_admin_chat_queue_v131';args={p_admin_id:actor,p_status:status,p_limit:limit,p_before_at:at,p_before_id:id};
+  }else if(op==='detail'){
+   const evidence=b.include_evidence??false;
+   if(!only(['action','report_id','include_evidence'])||!chatUuid(b.report_id)||typeof evidence!=='boolean')return chatFail(400,'Laporan tidak valid.');
+   fn='cabuci_admin_chat_report_detail_v131';args={p_admin_id:actor,p_report_id:b.report_id,p_include_evidence:evidence};
+  }else if(op==='review'){
+   if(!only(['action','report_id','outcome'])||!chatUuid(b.report_id)||(b.outcome!=='resolved'&&b.outcome!=='dismissed'))return chatFail(400,'Keputusan tidak valid.');
+   fn='cabuci_admin_chat_review_v131';args={p_admin_id:actor,p_report_id:b.report_id,p_outcome:b.outcome};
+  }else return chatFail(400,'Operasi modul tidak valid.');
+  const r=await fetch(CHAT_DB+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:secret,'Content-Type':'application/json'},body:JSON.stringify(args),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(12000)});
+  if(!r.ok){const e=await r.json().catch(()=>null);if(e?.code==='42501')return chatFail(403,'Akses ditolak.');if(e?.code==='22023')return chatFail(400,'Permintaan tidak valid.');if(e?.code==='P0002')return chatFail(404,'Laporan atau bukti tidak ditemukan.');if(e?.code==='55000')return chatFail(409,'Laporan sudah ditutup.');return chatFail(r.status===429?429:503,'Layanan belum tersedia.');}
+  const d:unknown=await r.json();if(!chatObject(d)||d.ok!==true)return chatFail(502,'Respons layanan tidak valid.');
+  if(op==='queue'){
+   const lim=Number(args.p_limit);
+   if(!Array.isArray(d.reports)||d.reports.length>lim||typeof d.has_more!=='boolean'||(d.has_more&&d.reports.length!==lim)||!chatObject(d.counts))return chatFail(502,'Respons layanan tidak valid.');
+   const items=d.reports.map(x=>chatReport(x));const counts:Record<string,number>={};for(const k of [...chatStatuses,'total']){const v=d.counts[k];if(!chatCount(v))return chatFail(502,'Respons layanan tidak valid.');counts[k]=v;}
+   const last=items[items.length-1];return chatReply({ok:true,reports:items,counts,has_more:d.has_more,next_cursor:d.has_more&&last?{before_at:last.created_at,before_id:last.id}:null});
+  }
+  if(op==='detail'){
+   const report=chatReport(d.report,true);if(report.id!==b.report_id)return chatFail(502,'Respons layanan tidak valid.');
+   let evidence:null|Record<string,unknown>=null;
+   if(d.evidence!==null){const v=d.evidence;if(args.p_include_evidence!==true||!report.has_message_evidence||!chatObject(v)||!chatCount(v.message_no)||v.message_no<1||typeof v.body!=='string'||v.body.length>8000||!chatRole(v.sender_role)||v.sender_role===report.reporter_role||!chatTime(v.created_at))return chatFail(502,'Respons layanan tidak valid.');evidence={message_no:v.message_no,body:v.body,sender_role:v.sender_role,created_at:v.created_at};}
+   return chatReply({ok:true,report,evidence});
+  }
+  if(d.report_id!==b.report_id||d.status!==b.outcome||!chatTime(d.reviewed_at))return chatFail(502,'Respons layanan tidak valid.');
+  return chatReply({ok:true,report_id:d.report_id,status:d.status,reviewed_at:d.reviewed_at});
+ }catch{return chatFail(503,'Layanan belum tersedia.');}
 }
