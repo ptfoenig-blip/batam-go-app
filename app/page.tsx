@@ -884,6 +884,13 @@ function ChatConversation({thread,accountId,onBack,onExpired}:{thread:ChatInboxR
   const [privacyWarning,setPrivacyWarning]=useState(false);
   const [draft,setDraft]=useState('');
   const [closed,setClosed]=useState(false);
+  const [block,setBlock]=useState<{blocked:boolean;blocked_by_me:boolean}|null>(null);
+  const [moderation,setModeration]=useState<'menu'|'report'|'block'|'unblock'|'reported'|null>(null);
+  const [reason,setReason]=useState('');
+  const [reportNo,setReportNo]=useState<number|null>(null);
+  const [moderationError,setModerationError]=useState('');
+  const readThrough=useRef(0);
+  const reasons=[['fraud','Indikasi penipuan'],['personal_data','Penyalahgunaan data pribadi'],['spam','Spam'],['harassment','Pelecehan'],['prohibited_content','Konten terlarang'],['other','Lainnya']];
   const pending=useRef<{body:string;id:string}|null>(null);
   const newest=useRef(0);
   const request=useRef<AbortController|null>(null);
@@ -892,7 +899,7 @@ function ChatConversation({thread,accountId,onBack,onExpired}:{thread:ChatInboxR
   const bottom=useRef<HTMLDivElement>(null);
   const scroller=useRef<HTMLDivElement>(null);
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;request.current?.abort();request.current=null;pending.current=null;};},[]);
-  function closeAccess(message:string){newest.current=0;setMessages([]);setReady(false);setOlder(null);setAck(null);setDraft('');pending.current=null;setPrivacyWarning(false);setError(message);setClosed(true);}
+  function closeAccess(message:string){newest.current=0;setMessages([]);setReady(false);setOlder(null);setAck(null);setDraft('');pending.current=null;setPrivacyWarning(false);setModeration(null);setBlock(null);setError(message);setClosed(true);}
   function deny(status:number){
     if(status===401){closeAccess('');expiredRef.current();return true;}
     if(status===403){closeAccess('Percakapan tidak dapat dibuka. Silakan kembali ke Pesan.');return true;}
@@ -906,8 +913,46 @@ function ChatConversation({thread,accountId,onBack,onExpired}:{thread:ChatInboxR
     try{await task(c.signal);}catch{if(alive.current){if(!quiet)setError('Koneksi terputus. Silakan coba lagi.');}}
     finally{window.clearTimeout(timeout);if(request.current===c){request.current=null;if(alive.current)setBusy(false);}}
   }
+  function validBlock(d:any){return d?.ok===true&&d.thread_id===thread.thread_id&&typeof d.blocked==='boolean'&&typeof d.blocked_by_me==='boolean'&&(!d.blocked_by_me||d.blocked);}
+  async function refreshBlock(signal:AbortSignal){
+    try{
+      const r=await chatAction({action:'block_state',thread_id:thread.thread_id},signal);
+      if(signal.aborted||!alive.current)return null;
+      if(deny(r.status))return null;
+      if(!r.ok||!validBlock(r.data))throw new Error('block state');
+      const next={blocked:r.data.blocked as boolean,blocked_by_me:r.data.blocked_by_me as boolean};setBlock(next);return next;
+    }catch(e){if(alive.current&&!signal.aborted)setBlock(null);throw e;}
+  }
+  function closeModeration(){if(!request.current){setModeration(null);setModerationError('');}}
+  function startReport(no:number|null){setError('');setReportNo(no);setReason('');setModerationError('');setModeration('report');}
+  function submitModeration(){
+    if(request.current||closed||!ack||!moderation)return;
+    const action=moderation;
+    if(action==='report'&&!reasons.some(x=>x[0]===reason))return;
+    if(action==='block'&&(!block||block.blocked_by_me))return;
+    if(action==='unblock'&&!block?.blocked_by_me)return;
+    if(!['report','block','unblock'].includes(action))return;
+    setModerationError('');
+    void run(async signal=>{
+      const session=await accountRequest({action:'session'},signal);
+      if(signal.aborted||!alive.current)return;
+      if(!session.ok||!validAccount(session.data.account)||session.data.account.id!==accountId){if(session.status===401||(session.ok&&validAccount(session.data.account)&&session.data.account.id!==accountId)){closeAccess('');expiredRef.current();}else setModerationError('Akun belum dapat diverifikasi. Coba lagi.');return;}
+      const r=await chatAction(action==='report'?{action:'report',thread_id:thread.thread_id,reason_code:reason,...(reportNo===null?{}:{message_no:reportNo})}:{action:'set_block',thread_id:thread.thread_id,blocked:action==='block'},signal);
+      if(signal.aborted||!alive.current)return;
+      if(deny(r.status))return;
+      if(!r.ok){setModerationError(r.status===429?'Terlalu banyak permintaan. Coba lagi nanti.':'Tindakan belum berhasil. Silakan coba lagi.');return;}
+      if(action==='report'){
+        if(!chatUuid(r.data?.report_id)||typeof r.data.duplicate!=='boolean')throw new Error('report');
+        setModeration('reported');
+      }else{
+        if(!validBlock(r.data)||r.data.blocked_by_me!==(action==='block'))throw new Error('block');
+        setBlock({blocked:r.data.blocked,blocked_by_me:r.data.blocked_by_me});setModeration(null);
+      }
+    });
+  }
   async function readPage(a:ChatAck,signal:AbortSignal,before?:number){
     if(Date.parse(a.expires_at)<=Date.now()){if(!signal.aborted)closeAccess('Silakan buka kembali percakapan untuk melanjutkan.');return;}
+    if(before===undefined&&!(await refreshBlock(signal)))return;
     const r=await chatAction({action:'read',thread_id:thread.thread_id,ack_id:a.ack_id,limit:30,...(before===undefined?{}:{before_no:before})},signal);
     if(signal.aborted||!alive.current)return;
     if(deny(r.status))return;
@@ -939,14 +984,33 @@ function ChatConversation({thread,accountId,onBack,onExpired}:{thread:ChatInboxR
   function refresh(){if(!ack||closed)return;setError('');void run(signal=>readPage(ack,signal));}
   useEffect(()=>{
     if(!ack||closed)return;
-    const tick=()=>{if(Date.parse(ack.expires_at)<=Date.now()){request.current?.abort();closeAccess('Silakan buka kembali percakapan untuk melanjutkan.');return;}if(document.visibilityState==='visible'&&!request.current)void run(signal=>readPage(ack,signal),true);};
+    const tick=()=>{if(Date.parse(ack.expires_at)<=Date.now()){request.current?.abort();closeAccess('Silakan buka kembali percakapan untuk melanjutkan.');return;}if(document.visibilityState==='visible'&&!request.current&&!moderation&&!privacyWarning)void run(signal=>readPage(ack,signal),true);};
     const timer=window.setInterval(tick,12000);window.addEventListener('focus',tick);
     return()=>{window.clearInterval(timer);window.removeEventListener('focus',tick);};
     // Refresh only for this acknowledged conversation; no background polling after leaving.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[ack,closed,ready]);
+  },[ack,closed,ready,moderation,privacyWarning]);
+  // Mark through the latest rendered message only when the active chat is at its bottom.
+  // Server returns the authoritative read cursor; do not fabricate sender read receipts.
+  useEffect(()=>{
+    if(!ack||closed||!ready||moderation||privacyWarning)return;
+    const tick=()=>{
+      const box=scroller.current;const n=newest.current;
+      if(!box||!n||n<=readThrough.current||request.current||document.visibilityState!=='visible'||!document.hasFocus()||Date.parse(ack.expires_at)<=Date.now()||box.scrollHeight-box.scrollTop-box.clientHeight>40)return;
+      if(!messages.some(m=>m.message_no===n))return;
+      void run(async signal=>{
+        const r=await chatAction({action:'mark_read',thread_id:thread.thread_id,ack_id:ack.ack_id,through_no:n},signal);
+        if(signal.aborted||!alive.current)return;
+        if(deny(r.status))return;
+        if(!r.ok||r.data.thread_id!==thread.thread_id||!Number.isSafeInteger(r.data.read_through_no)||r.data.read_through_no<n||!Number.isSafeInteger(r.data.unread_count)||r.data.unread_count<0)throw new Error('mark read');
+        readThrough.current=Math.max(readThrough.current,r.data.read_through_no);
+      },true);
+    };
+    const timer=window.setInterval(tick,3000);return()=>window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[ack,closed,ready,messages,moderation,privacyWarning]);
   function send(e:FormEvent<HTMLFormElement>){
-    e.preventDefault();if(!ack||closed||!ready||thread.blocked||request.current)return;
+    e.preventDefault();if(!ack||closed||!ready||!block||block.blocked||request.current||moderation!==null)return;
     const body=draft.trim();if(!body||body.length>2000)return;
     if(Date.parse(ack.expires_at)<=Date.now()){closeAccess('Silakan buka kembali percakapan untuk melanjutkan.');return;}
     if(!pending.current||pending.current.body!==body)pending.current={body,id:crypto.randomUUID()};
@@ -954,6 +1018,7 @@ function ChatConversation({thread,accountId,onBack,onExpired}:{thread:ChatInboxR
     void run(async signal=>{
       const r=await chatAction({action:'send',thread_id:thread.thread_id,ack_id:ack.ack_id,client_message_id:attempt.id,body:attempt.body},signal);
       if(signal.aborted||!alive.current)return;
+      if(r.status===403){const state=await refreshBlock(signal);if(state?.blocked)return;}
       if(deny(r.status))return;
       if(r.status===422&&r.data?.code==='PRIVACY_BLOCKED'){pending.current=null;setPrivacyWarning(true);return;}
       if(r.status===429){setError('Terlalu banyak pesan. Coba lagi nanti.');return;}
@@ -964,17 +1029,24 @@ function ChatConversation({thread,accountId,onBack,onExpired}:{thread:ChatInboxR
   }
   const label=thread.my_role==='buyer'?'Penjual':'Pembeli';
   return <section className={panel} aria-label="Percakapan">
-    <div className="flex items-center gap-3 border-b border-slate-100 pb-3"><button type="button" aria-label="Kembali ke Pesan" className={secondary} onClick={onBack}>←</button><div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-blue-50 text-blue-600"><span className="grid h-5 w-5 place-items-center"><UIIcon name="chat"/></span></div><h2 className="flex-1 font-extrabold">{label}</h2>{ack&&!closed&&<button type="button" className={secondary} onClick={refresh} disabled={busy}>Muat ulang</button>}</div>
+    <div className="flex items-center gap-3 border-b border-slate-100 pb-3"><button type="button" aria-label="Kembali ke Pesan" className={secondary} onClick={onBack}>←</button><div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-blue-50 text-blue-600"><span className="grid h-5 w-5 place-items-center"><UIIcon name="chat"/></span></div><h2 className="flex-1 font-extrabold">{label}</h2>{ack&&!closed&&<button type="button" className={secondary} onClick={refresh} disabled={busy}>Muat ulang</button>}{ack&&!closed&&<button type="button" aria-label="Opsi percakapan" className={secondary} disabled={busy} onClick={()=>{setError('');setModerationError('');setModeration('menu');}}>⋮</button>}</div>
     {error&&<p role="alert" className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">{error}</p>}
     {closed?<button type="button" className={primary} onClick={onBack}>Kembali ke Pesan</button>:!ack?<p className="py-6 text-center text-sm text-slate-500">Konfirmasi keamanan chat.</p>:<>
       <div ref={scroller} className="max-h-[48vh] min-h-[200px] space-y-3 overflow-y-auto rounded-xl bg-slate-50 p-3" aria-label="Isi percakapan">
         {older!==null&&<button type="button" className={`${secondary} w-full`} disabled={busy} onClick={()=>{setError('');void run(signal=>readPage(ack,signal,older));}}>Pesan sebelumnya</button>}
-        {!ready?<p role="status" className="py-8 text-center text-sm text-slate-500">{busy?'Memuat pesan…':'Pesan belum dapat dimuat.'}</p>:messages.length===0?<p className="py-8 text-center text-sm text-slate-500">Mulai percakapan Anda.</p>:messages.map(m=><div key={m.message_no} className={`flex ${m.is_mine?'justify-end':'justify-start'}`}><div className={`max-w-[85%] rounded-2xl px-3 py-2 ${m.is_mine?'bg-blue-600 text-white':'border border-slate-200 bg-white text-slate-900'}`}><p className="whitespace-pre-wrap break-words text-sm [overflow-wrap:anywhere]">{m.body}</p><p className={`mt-1 text-right text-[10px] ${m.is_mine?'text-blue-100':'text-slate-500'}`}>{new Date(m.created_at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',dateStyle:'short',timeStyle:'short'})}</p></div></div>)}
+        {!ready?<p role="status" className="py-8 text-center text-sm text-slate-500">{busy?'Memuat pesan…':'Pesan belum dapat dimuat.'}</p>:messages.length===0?<p className="py-8 text-center text-sm text-slate-500">Mulai percakapan Anda.</p>:messages.map(m=><div key={m.message_no} className={`flex ${m.is_mine?'justify-end':'justify-start'}`}><div className={`max-w-[85%] rounded-2xl px-3 py-2 ${m.is_mine?'bg-blue-600 text-white':'border border-slate-200 bg-white text-slate-900'}`}><p className="whitespace-pre-wrap break-words text-sm [overflow-wrap:anywhere]">{m.body}</p><p className={`mt-1 text-right text-[10px] ${m.is_mine?'text-blue-100':'text-slate-500'}`}>{new Date(m.created_at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',dateStyle:'short',timeStyle:'short'})}</p>{!m.is_mine&&<button type="button" className="mt-1 text-xs text-slate-500 underline" disabled={busy} onClick={()=>startReport(m.message_no)}>Laporkan</button>}</div></div>)}
         <div ref={bottom}/>
       </div>
-      {thread.blocked?<p className="text-center text-sm text-slate-500">Percakapan diblokir.</p>:<form onSubmit={send} className="flex items-end gap-2"><textarea aria-label="Tulis pesan" placeholder="Tulis pesan…" rows={2} maxLength={2000} className={`${field} min-w-0 resize-none`} value={draft} disabled={busy||!ready} onChange={e=>setDraft(e.target.value)}/><button type="submit" className="shrink-0 rounded-xl bg-blue-600 px-4 py-3 text-sm font-bold text-white disabled:opacity-50" disabled={busy||!ready||!draft.trim()}>Kirim</button></form>}
+      {!block?<p className="text-center text-sm text-slate-500">Status chat belum dapat diperiksa. Muat ulang.</p>:block.blocked?<div className="space-y-2 text-center"><p className="text-sm text-slate-500">{block.blocked_by_me?'Anda memblokir pengguna ini.':'Pengiriman pesan tidak tersedia.'}</p>{block.blocked_by_me&&<button type="button" className={secondary} disabled={busy} onClick={()=>{setModerationError('');setModeration('unblock');}}>Buka blokir</button>}</div>:<form onSubmit={send} className="flex items-end gap-2"><textarea aria-label="Tulis pesan" placeholder="Tulis pesan…" rows={2} maxLength={2000} className={`${field} min-w-0 resize-none`} value={draft} disabled={busy||!ready} onChange={e=>setDraft(e.target.value)}/><button type="submit" className="shrink-0 rounded-xl bg-blue-600 px-4 py-3 text-sm font-bold text-white disabled:opacity-50" disabled={busy||!ready||!draft.trim()}>Kirim</button></form>}
     </>}
     {!ack&&!closed&&<Modal title="Chat Aman" onClose={onBack}><ChatSafetyContent/><button type="button" className={primary} disabled={busy} onClick={accept}>{busy?'Memproses…':'Saya paham & lanjutkan'}</button>{error&&<p role="alert" className="text-center text-xs text-red-700">{error}</p>}<button type="button" className={`${secondary} w-full`} onClick={onBack}>Batal</button></Modal>}
+    {moderation&&<Modal title={moderation==='menu'?'Opsi percakapan':moderation==='report'?(reportNo===null?'Laporkan pengguna':'Laporkan pesan'):moderation==='block'?'Blokir pengguna?':moderation==='unblock'?'Buka blokir?':'Laporan diterima'} onClose={closeModeration} success={moderation==='reported'}>
+      {moderation==='menu'?<div className="space-y-2"><button type="button" className={`${secondary} w-full`} onClick={()=>startReport(null)}>Laporkan pengguna</button>{block&&<button type="button" className={`${secondary} w-full ${block.blocked_by_me?'':'text-red-700'}`} onClick={()=>setModeration(block.blocked_by_me?'unblock':'block')}>{block.blocked_by_me?'Buka blokir':'Blokir pengguna'}</button>}<button type="button" className={`${secondary} w-full`} onClick={closeModeration}>Batal</button></div>:moderation==='reported'?<div className="space-y-3 text-center"><div aria-hidden="true" className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-green-100 text-2xl font-bold text-green-700">✓</div><h2 className="font-extrabold">Laporan diterima</h2><p className="text-sm text-slate-600">Terima kasih telah membantu menjaga keamanan CABUCI.</p><button type="button" className={primary} onClick={closeModeration}>Selesai</button></div>:<>
+        {moderation==='report'?<fieldset className="space-y-2"><legend className="mb-2 text-sm text-slate-600">Pilih alasan laporan.</legend>{reasons.map(([code,label])=><label key={code} className="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 p-3 text-sm"><input type="radio" name="chat-report-reason" value={code} checked={reason===code} disabled={busy} onChange={()=>setReason(code)} className="accent-blue-600"/>{label}</label>)}</fieldset>:<p className="text-sm text-slate-600">{moderation==='block'?'Pesan baru antara Anda dan pengguna ini akan dihentikan. Riwayat percakapan tetap tersedia.':'Blokir Anda akan dibuka. Pesan dapat dikirim kembali jika tidak ada pembatasan lain.'}</p>}
+        {(moderationError||error)&&<p role="alert" className="text-sm text-red-700">{moderationError||error}</p>}
+        <button type="button" className={moderation==='block'?`${primary} !bg-red-600`:primary} disabled={busy||(moderation==='report'&&!reason)} onClick={submitModeration}>{busy?'Memproses…':moderation==='report'?'Kirim laporan':moderation==='block'?'Blokir':'Buka blokir'}</button><button type="button" className={`${secondary} w-full`} disabled={busy} onClick={closeModeration}>Batal</button>
+      </>}
+    </Modal>}
     {privacyWarning&&<Modal title="Pesan Tidak Dapat Dikirim" onClose={()=>setPrivacyWarning(false)}><div className="space-y-3 text-center"><div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-amber-100 text-2xl font-bold text-amber-700" aria-hidden="true">!</div><p className="text-sm text-slate-600">Jangan bagikan data pribadi, informasi pembayaran atau tautan eksternal. Silakan ubah pesan Anda.</p><button type="button" className={primary} onClick={()=>setPrivacyWarning(false)}>Ubah pesan</button></div></Modal>}
   </section>;
 }
