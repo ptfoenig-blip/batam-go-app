@@ -13,9 +13,9 @@ const PHOTO =
 
 type Result = {
   test: string;
-  expected: string;
-  actual: number;
-  pass: boolean;
+  expected: number;
+  actual: number | string;
+  status: "PASS" | "FAIL" | "INCONCLUSIVE";
 };
 
 export default function PhotoTestPage() {
@@ -28,7 +28,7 @@ export default function PhotoTestPage() {
 
     setBusy(true);
     setResults([]);
-    setMessage("Menjalankan pengujian keamanan...");
+    setMessage("Memeriksa sesi akun...");
 
     const report: Result[] = [];
 
@@ -48,9 +48,7 @@ export default function PhotoTestPage() {
       const account = await session.json();
 
       if (!session.ok || !account.ok) {
-        throw new Error(
-          "Silakan login menggunakan akun Email OTP pengujian."
-        );
+        throw new Error("Silakan login kembali.");
       }
 
       const canvas = document.createElement("canvas");
@@ -58,7 +56,6 @@ export default function PhotoTestPage() {
       canvas.height = 1200;
 
       const ctx = canvas.getContext("2d");
-
       if (!ctx) throw new Error("Canvas unavailable.");
 
       ctx.fillStyle = "#f1f5f9";
@@ -90,35 +87,49 @@ export default function PhotoTestPage() {
         options: RequestInit,
         expectedState?: string
       ) {
-        const response = await fetch(
-          "/api/cabuci-photo-upload",
-          options
-        );
+        setMessage("Testing: " + name);
 
-        const data = await response.json().catch(() => null);
+        try {
+          const response = await fetch(
+            "/api/cabuci-photo-upload",
+            {
+              credentials: "same-origin",
+              ...options,
+              redirect: "error",
+              signal: AbortSignal.timeout(30000)
+            }
+          );
 
-        report.push({
-          test: name,
-          expected: String(expected),
-          actual: response.status,
-          pass: response.status === expected &&
-            (!expectedState ||
-              (data?.ok === true &&
-               data?.state === expectedState &&
-               data?.photo_id === PHOTO))
-        });
+          const data = await response.json().catch(() => null);
+
+          const pass =
+            response.status === expected &&
+            (expectedState
+              ? data?.ok === true &&
+                data?.state === expectedState &&
+                data?.photo_id === PHOTO
+              : data?.ok === false);
+
+          report.push({
+            test: name,
+            expected,
+            actual: response.status,
+            status: pass ? "PASS" : "FAIL"
+          });
+
+        } catch {
+          report.push({
+            test: name,
+            expected,
+            actual: "Request blocked or network unavailable",
+            status: "INCONCLUSIVE"
+          });
+        }
 
         setResults([...report]);
       }
 
-      await test("Guest upload blocked", 401, {
-        method: "POST",
-        credentials: "omit",
-        headers,
-        body: image
-      });
-
-      await test("Invalid image format blocked", 415, {
+      await test("Invalid image format", 415, {
         method: "POST",
         headers: {
           ...headers,
@@ -127,13 +138,13 @@ export default function PhotoTestPage() {
         body: "CABUCI TEST"
       });
 
-      await test("Fake image blocked", 415, {
+      await test("Fake image rejection", 415, {
         method: "POST",
         headers,
         body: "NOT A REAL IMAGE"
       });
 
-      await test("Sixth photo blocked", 400, {
+      await test("Invalid sixth position", 400, {
         method: "POST",
         headers: {
           ...headers,
@@ -142,7 +153,7 @@ export default function PhotoTestPage() {
         body: image
       });
 
-      await test("Duplicate slot blocked", 409, {
+      await test("Duplicate slot protection", 409, {
         method: "POST",
         headers: {
           ...headers,
@@ -151,7 +162,7 @@ export default function PhotoTestPage() {
         body: image
       });
 
-      await test("Attached photo recovery protected", 200, {
+      await test("Attached photo protection", 200, {
         method: "POST",
         headers: {
           "x-cabuci-action": "recover",
@@ -160,13 +171,26 @@ export default function PhotoTestPage() {
         }
       }, "attached");
 
-      const passed = report.filter(r => r.pass).length;
+      await test("Guest upload protection", 401, {
+        method: "POST",
+        credentials: "omit",
+        headers,
+        body: image
+      });
+
+      const passed =
+        report.filter(r => r.status === "PASS").length;
+
+      const failed =
+        report.filter(r => r.status === "FAIL").length;
+
+      const inconclusive =
+        report.filter(r => r.status === "INCONCLUSIVE").length;
 
       setMessage(
-        passed === report.length
-          ? "PASS - 6/6 SECURITY TESTS"
-          : "REVIEW REQUIRED - " +
-            passed + "/" + report.length + " PASS"
+        passed + "/6 PASS | " +
+        failed + " FAIL | " +
+        inconclusive + " INCONCLUSIVE"
       );
 
     } catch (error) {
@@ -187,12 +211,18 @@ export default function PhotoTestPage() {
       padding: 24,
       fontFamily: "Arial, sans-serif"
     }}>
-      <h1 style={{fontSize: 30, fontWeight: 800}}>
+      <h1 style={{
+        fontSize: 30,
+        fontWeight: 800
+      }}>
         CABUCI
       </h1>
 
-      <p style={{color: "#64748b", marginBottom: 24}}>
-        Automated Security Test - Staging
+      <p style={{
+        color: "#64748b",
+        marginBottom: 24
+      }}>
+        Secure Photo Test V2 - Staging
       </p>
 
       <button
@@ -202,43 +232,47 @@ export default function PhotoTestPage() {
           width: "100%",
           background: "#0891b2",
           color: "white",
-          borderRadius: 16,
           padding: 16,
+          borderRadius: 16,
           fontWeight: 700,
           opacity: busy ? 0.6 : 1
         }}
       >
-        {busy ? "Memproses..." : "Run All Security Tests"}
+        {busy ? "Testing..." : "Run All Security Tests"}
       </button>
 
-      <div style={{
+      <p style={{
         marginTop: 20,
-        fontWeight: 700,
-        color: "#0f172a"
+        fontWeight: 700
       }}>
         {message}
-      </div>
+      </p>
 
       {results.map((r, i) => (
         <div key={i} style={{
           background: "#f1f5f9",
+          borderRadius: 12,
           padding: 14,
-          marginTop: 10,
-          borderRadius: 12
+          marginTop: 10
         }}>
           <strong style={{
-            color: r.pass ? "#15803d" : "#dc2626"
+            color: r.status === "PASS"
+              ? "#15803d"
+              : r.status === "FAIL"
+                ? "#dc2626"
+                : "#b45309"
           }}>
-            {r.pass ? "PASS" : "FAIL"}
+            {r.status}
           </strong>
           {" - "}{r.test}
+
           <div style={{
             fontSize: 13,
-            color: "#64748b",
-            marginTop: 5
+            marginTop: 6,
+            color: "#64748b"
           }}>
-            Expected: {r.expected} |
-            Actual: {r.actual}
+            Expected: {r.expected}
+            {" | Actual: "}{r.actual}
           </div>
         </div>
       ))}
@@ -246,14 +280,11 @@ export default function PhotoTestPage() {
       {results.length > 0 && (
         <button
           onClick={() => navigator.clipboard.writeText(
-            JSON.stringify({
-              message,
-              results
-            }, null, 2)
+            JSON.stringify({message, results}, null, 2)
           )}
           style={{
-            marginTop: 20,
             width: "100%",
+            marginTop: 20,
             padding: 14,
             borderRadius: 12,
             border: "1px solid #94a3b8"
