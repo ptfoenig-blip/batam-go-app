@@ -1205,9 +1205,27 @@ export default function CabuciApp() {
   const [newDistrict, setNewDistrict] = useState("Batam Center");
   const [newDesc, setNewDesc] = useState("");
   const [previews, setPreviews] = useState<string[]>([]);
+  const sellJobRef = useRef<{
+    listingId: string;
+    photoIds: string[];
+    owner: string;
+    signature: string;
+  } | null>(null);
+  const sellSavingRef = useRef(false);
+  const sellAbortRef = useRef<AbortController | null>(null);
+  const [sellLocked, setSellLocked] = useState(false);
+  const [sellSaved, setSellSaved] = useState(false);
+  const [sellProgress, setSellProgress] = useState("");
+  const [sellUploaded, setSellUploaded] = useState(0);
   const [draftOwner,setDraftOwner]=useState<string|null>(null);
   const draftOwnerRef=useRef<string|null>(null);
   function clearSellDraft(){
+    sellAbortRef.current?.abort();
+    sellJobRef.current = null;
+    setSellLocked(false);
+    setSellSaved(false);
+    setSellProgress("");
+    setSellUploaded(0);
     draftOwnerRef.current=null;setDraftOwner(null);setPreviews([]);setNewTitle("");setNewPrice("");setNewDesc("");setNewCategory("properti");setNewDistrict("Batam Center");
   }
   function claimSellDraft(id:string){
@@ -1400,18 +1418,221 @@ export default function CabuciApp() {
     if (!files.length||!sellAuthorized||!account) return;
     const owner=account.id;
     void run("images", async () => {
-      const images = await Promise.all(files.slice(0, Math.max(0, 4 - previews.length)).map(imageData));
+      const images = await Promise.all(files.slice(0, Math.max(0, 5 - previews.length)).map(imageData));
       await assertUniqueUploads(images, previews);
-      if(draftOwnerRef.current===owner)setPreviews(current => [...current, ...images].slice(0, 4));
+      if(draftOwnerRef.current===owner)setPreviews(current => [...current, ...images].slice(0, 5));
     });
   }
   function publishAd(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if(!sellAuthorized){beginAuthentication("sell-entry");return;}
-    if (!previews.length) { tell("Tambahkan minimal satu foto barang.", true); return; }
-    beginAuthentication("sell");
-  }
 
+    if (busy || sellSavingRef.current || sellSaved) return;
+
+    if (!sellAuthorized || !account) {
+      beginAuthentication("sell-entry");
+      return;
+    }
+
+    const owner = account.id;
+    const title = newTitle.trim();
+    const description = newDesc.trim();
+    const price = Number(newPrice);
+
+    const locationMap: Record<string, string> = {
+      "batam center": "batam-kota",
+      "batam centre": "batam-kota",
+      "batam-kota": "batam-kota",
+      "batu-aji": "batu-aji",
+      "batu-ampar": "batu-ampar",
+      "belakang-padang": "belakang-padang",
+      "bengkong": "bengkong",
+      "bulang": "bulang",
+      "galang": "galang",
+      "lubuk-baja": "lubuk-baja",
+      "nongsa": "nongsa",
+      "sagulung": "sagulung",
+      "sei-beduk": "sei-beduk",
+      "seibeduk": "sei-beduk",
+      "sungai-beduk": "sei-beduk",
+      "sekupang": "sekupang"
+    };
+
+    const rawLocation = newDistrict.trim().toLowerCase();
+    const district =
+      locationMap[rawLocation] ||
+      locationMap[rawLocation.replace(/\\s+/g, "-")];
+
+    if (title.length < 3 || !description) {
+      tell("Lengkapi nama dan deskripsi barang.", true);
+      return;
+    }
+
+    if (!Number.isSafeInteger(price) ||
+        price < 1 || price > 999999999999999) {
+      tell("Masukkan harga yang valid.", true);
+      return;
+    }
+
+    if (!district) {
+      tell("Pilih lokasi barang yang valid.", true);
+      return;
+    }
+
+    if (!previews.length || previews.length > 5) {
+      tell("Tambahkan 1 sampai 5 foto barang.", true);
+      return;
+    }
+
+    const images = [...previews];
+    const signature = JSON.stringify({
+      title, description, price,
+      category: newCategory,
+      district,
+      images
+    });
+
+    const previous = sellJobRef.current;
+
+    if (previous &&
+        (previous.owner !== owner ||
+         previous.signature !== signature)) {
+      tell("Informasi draf berubah. Draf belum dapat dilanjutkan.", true);
+      return;
+    }
+
+    const job = previous || {
+      listingId: crypto.randomUUID(),
+      photoIds: images.map(() => crypto.randomUUID()),
+      owner,
+      signature
+    };
+
+    sellJobRef.current = job;
+    sellSavingRef.current = true;
+    setSellLocked(true);
+
+    const controller = new AbortController();
+    sellAbortRef.current = controller;
+
+    const assertOwner = () => {
+      if (controller.signal.aborted ||
+          draftOwnerRef.current !== owner ||
+          sellJobRef.current !== job) {
+        throw new Error("Sesi akun berubah.");
+      }
+    };
+
+    void run("sell-save", async () => {
+      try {
+        setSellProgress("Memeriksa akun...");
+
+        const session = await accountRequest(
+          {action: "session"},
+          controller.signal
+        );
+
+        assertOwner();
+
+        if (!session.ok ||
+            !validAccount(session.data.account) ||
+            session.data.account.id !== owner) {
+          throw new Error("Silakan masuk kembali.");
+        }
+
+        setSellProgress("Menyimpan informasi barang...");
+
+        const draft = await api(
+          "/api/cabuci-listing-draft",
+          {
+            action: "create_draft",
+            listing_id: job.listingId,
+            title,
+            description,
+            price_idr: price,
+            category: newCategory,
+            district
+          },
+          controller.signal
+        );
+
+        assertOwner();
+
+        if (draft.ok !== true ||
+            draft.listing_id !== job.listingId ||
+            draft.status !== "draft") {
+          throw new Error("Draf belum dapat dikonfirmasi.");
+        }
+
+        for (let i = 0; i < images.length; i++) {
+          assertOwner();
+
+          setSellProgress(
+            "Mengunggah foto " +
+            (i + 1) + " dari " + images.length + "..."
+          );
+
+          const blob = await fetch(images[i], {
+            signal: controller.signal
+          }).then(r => r.blob());
+
+          assertOwner();
+
+          const upload = await fetch(
+            "/api/cabuci-photo-upload",
+            {
+              method: "POST",
+              credentials: "same-origin",
+              signal: controller.signal,
+              headers: {
+                "Content-Type": blob.type,
+                "x-cabuci-action": "upload",
+                "x-cabuci-listing-id": job.listingId,
+                "x-cabuci-photo-id": job.photoIds[i],
+                "x-cabuci-position": String(i + 1)
+              },
+              body: blob
+            }
+          );
+
+          const result = await upload.json().catch(() => null);
+
+          assertOwner();
+
+          if (!upload.ok ||
+              result?.ok !== true ||
+              result?.state !== "attached" ||
+              result?.photo_id !== job.photoIds[i] ||
+              result?.position !== i + 1) {
+            throw new Error(
+              "Foto belum selesai diunggah. Coba lagi."
+            );
+          }
+
+          setSellUploaded(i + 1);
+        }
+
+        assertOwner();
+
+        setSellSaved(true);
+        setSellProgress("Draf dan seluruh foto berhasil disimpan.");
+        tell("Draf iklan berhasil disimpan.");
+
+      } catch (error) {
+        if (!controller.signal.aborted &&
+            draftOwnerRef.current === owner) {
+          setSellProgress(
+            "Penyimpanan belum selesai. Silakan coba lagi."
+          );
+          throw error;
+        }
+      } finally {
+        if (sellAbortRef.current === controller) {
+          sellAbortRef.current = null;
+        }
+        sellSavingRef.current = false;
+      }
+    });
+  }
   return (
     <div className="cabuci-shell min-h-screen flex justify-center font-sans text-slate-900">
       <div className="cabuci-app min-h-screen flex flex-col relative" data-cabuci-revision="V13.1_05E01_FIX03">
@@ -1472,18 +1693,60 @@ export default function CabuciApp() {
             {radars.map((r) => <div key={r.id} className={panel}><p className="font-bold">{r.keyword}</p><p className="text-xs">{r.district}</p><div className="flex gap-2"><button type="button" className={secondary} onClick={() => applyRadar(r)}>Cari sekarang</button><button type="button" className={secondary} onClick={() => removeRadar(r.id)}>Hapus</button></div></div>)}
           </>}
           {activeTab === "sell" && sellAuthorized && <form onSubmit={publishAd} className={panel}>
-            <h2 className="font-extrabold">Pasang iklan</h2>
-            <p className="text-xs text-slate-500">Siapkan draf iklan Anda. Draf tersimpan selama halaman ini terbuka. Jangan sertakan informasi pribadi.</p>
-            <fieldset disabled={busy !== null} className="space-y-3">
+            <div className="rounded-2xl bg-gradient-to-r from-teal-400 via-sky-500 to-violet-500 p-4 text-white">
+              <h2 className="text-xl font-extrabold">Barangmu, peluangmu!</h2>
+              <p className="mt-1 text-sm">Jual barang dengan mudah bersama CABUCI.</p>
+            </div>
+            <p className="text-xs text-slate-500">Gunakan informasi yang benar dan foto asli barang. Jangan sertakan informasi pribadi.</p>
+            <fieldset disabled={busy !== null || sellLocked} className="space-y-3">
               <label className="block text-xs">Judul<input required maxLength={70} className={field} value={newTitle} onChange={(e) => { setNewTitle(e.target.value); }} /></label>
               <label className="block text-xs">Harga (Rp)<input required inputMode="numeric" pattern="[0-9]+" maxLength={15} className={field} value={newPrice} onChange={(e) => setNewPrice(e.target.value.replace(/\D/g, ""))} /></label>
               <label className="block text-xs">Kategori<select className={field} value={newCategory} onChange={(e) => { setNewCategory(e.target.value as Exclude<Category, "semua">); }}>{CATS.filter((c) => c.id !== "semua").map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select></label>
               <label className="block text-xs">Lokasi<select className={field} value={newDistrict} onChange={(e) => setNewDistrict(e.target.value)}>{LISTING_DISTRICTS.filter((d) => d !== "Semua Batam").map((d) => <option key={d}>{d}</option>)}</select></label>
               <label className="block text-xs">Deskripsi<textarea required maxLength={2000} rows={4} className={field} value={newDesc} onChange={(e) => { setNewDesc(e.target.value); }} /></label>
-              <label className="block text-xs">Foto objek (maks. 4)<input type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={previews.length >= 4} className={field} onChange={(e) => handleFiles(e)} /></label>
+              <label className="block text-xs">Foto barang (maks. 5)<input type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={previews.length >= 5} className={field} onChange={(e) => handleFiles(e)} /></label>
               <div className="grid grid-cols-4 gap-2">{previews.map((src, i) => <div key={`${i}-${src.slice(-24)}`}><Photo src={src} alt={`Foto ${i + 1}`} className="h-16 w-full rounded-lg object-cover" /><button type="button" className="text-xs text-red-700" onClick={() => setPreviews((current) => current.filter((_, j) => i !== j))}>Hapus</button></div>)}</div>
-              <button className={primary} disabled={busy !== null}>Lanjutkan penerbitan</button>
+
             </fieldset>
+
+            {sellProgress && (
+              <div role="status" aria-live="polite"
+                className="rounded-xl bg-sky-50 p-3 text-sm text-sky-900">
+                <p>{sellProgress}</p>
+                <p className="mt-1">
+                  Foto tersimpan: {sellUploaded}/{previews.length}
+                </p>
+              </div>
+            )}
+
+            {!sellSaved && (
+              <button type="submit"
+                className="w-full rounded-2xl bg-gradient-to-r from-teal-500 via-sky-500 to-violet-500 px-4 py-4 font-bold text-white"
+                disabled={busy !== null}>
+                {busy === "sell-save"
+                  ? "Menyimpan..."
+                  : sellLocked
+                    ? "Coba lagi"
+                    : "Simpan draf"}
+              </button>
+            )}
+
+            {sellSaved && (
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+                <h3 className="font-bold text-emerald-800">
+                  Draf berhasil disimpan!
+                </h3>
+                <p className="mt-2 font-bold">{newTitle}</p>
+                <p className="text-lg font-extrabold text-blue-700">
+                  {fmtRp(Number(newPrice))}
+                </p>
+                <p className="text-sm">{newDistrict}</p>
+                <p className="mt-2 text-sm">
+                  Iklan belum ditayangkan.
+                </p>
+              </div>
+            )}
+
           </form>}
           {activeTab === "chat" && (accountLoading ? <section className={panel}><p role="status" className="py-8 text-center text-sm text-slate-500">Memuat pesan…</p></section> : account ? <ChatInbox key={account.id} accountId={account.id} onExplore={()=>changeTab("home")} onExpired={()=>{setAccount(null);setAccountLoading(false);setAccountUnavailable(false);setActiveTab("home");setGate("chat-login");}}/> : null)}
           {activeTab === "account" && <section className={panel}><div className="cabuci-profile-brand"><Photo src={CABUCI_LOGO} alt="Logo CABUCI" className="cabuci-profile-logo" /></div><h2 className="font-extrabold">{account?"Akun saya":"Mode Tamu"}</h2>{accountLoading?<p role="status" className="text-sm text-slate-500">Memuat akun…</p>:account?<><div className="rounded-xl border border-slate-200 p-3"><p className="text-xs text-slate-500">Email akun</p><p className="text-sm font-semibold break-all">{account.email}</p></div><button type="button" className={primary} disabled={logoutBusy} onClick={()=>void logoutAccount()}>{logoutBusy?"Memproses…":"Keluar"}</button></>:<><p className="text-sm">{accountUnavailable?"Layanan akun belum tersedia.":"Jelajahi CABUCI tanpa registrasi."}</p><button type="button" className={primary} onClick={()=>beginAuthentication("account")}>Masuk</button></>}<label className="block text-xs">Lokasi pencarian<select className={field} value={selectedDistrict} onChange={e=>setSelectedDistrict(e.target.value)}>{DISTRICTS.map(d=><option key={d} value={d}>{d}</option>)}</select></label><button type="button" className={secondary} onClick={()=>{setSelectedCategory("semua");setSearchQuery("");changeTab("home");}}>Lihat iklan di lokasi ini</button><button type="button" className={secondary} onClick={()=>setShowLegal(true)}>Pusat bantuan & ketentuan</button></section>}
