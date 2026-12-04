@@ -1418,7 +1418,20 @@ export default function CabuciApp() {
     if (!files.length||!sellAuthorized||!account) return;
     const owner=account.id;
     void run("images", async () => {
-      const images = await Promise.all(files.slice(0, Math.max(0, 5 - previews.length)).map(imageData));
+      const remaining = Math.max(0, 5 - previews.length);
+      if (remaining === 0) {
+        tell("Maksimal 5 foto barang.", true);
+        return;
+      }
+
+      if (files.length > remaining) {
+        tell("Maksimal 5 foto. Hanya " + remaining + " foto pertama yang diproses.", true);
+      }
+
+      const images: string[] = [];
+      for (const file of files.slice(0, remaining)) {
+        images.push(await imageData(file));
+      }
       await assertUniqueUploads(images, previews);
       if(draftOwnerRef.current===owner)setPreviews(current => [...current, ...images].slice(0, 5));
     });
@@ -1704,8 +1717,124 @@ export default function CabuciApp() {
               <label className="block text-xs">Kategori<select className={field} value={newCategory} onChange={(e) => { setNewCategory(e.target.value as Exclude<Category, "semua">); }}>{CATS.filter((c) => c.id !== "semua").map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select></label>
               <label className="block text-xs">Lokasi<select className={field} value={newDistrict} onChange={(e) => setNewDistrict(e.target.value)}>{LISTING_DISTRICTS.filter((d) => d !== "Semua Batam").map((d) => <option key={d}>{d}</option>)}</select></label>
               <label className="block text-xs">Deskripsi<textarea required maxLength={2000} rows={4} className={field} value={newDesc} onChange={(e) => { setNewDesc(e.target.value); }} /></label>
-              <label className="block text-xs">Foto barang (maks. 5)<input type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={previews.length >= 5} className={field} onChange={(e) => handleFiles(e)} /></label>
-              <div className="grid grid-cols-4 gap-2">{previews.map((src, i) => <div key={`${i}-${src.slice(-24)}`}><Photo src={src} alt={`Foto ${i + 1}`} className="h-16 w-full rounded-lg object-cover" /><button type="button" className="text-xs text-red-700" onClick={() => setPreviews((current) => current.filter((_, j) => i !== j))}>Hapus</button></div>)}</div>
+              <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-bold">Foto barang</h3>
+                  <span aria-live="polite"
+                    className="rounded-full bg-cyan-50 px-3 py-1 text-sm font-bold text-cyan-800">
+                    {previews.length}/5 Foto
+                  </span>
+                </div>
+
+                <div className="h-1.5 overflow-hidden rounded-full bg-slate-200">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-teal-400 via-sky-500 to-violet-500 transition-all"
+                    style={{width: (previews.length / 5 * 100) + "%"}}
+                  />
+                </div>
+
+                <input
+                  id="cabuci-sell-photos"
+                  type="file"
+                  multiple
+                  accept="image/jpeg,image/png,image/webp"
+                  className="sr-only"
+                  tabIndex={-1}
+                  aria-label="Pilih foto barang"
+                  disabled={previews.length >= 5 || busy !== null || sellLocked}
+                  onChange={(e) => handleFiles(e)}
+                />
+
+                <div className="grid grid-cols-3 gap-2">
+                  {Array.from({length: 5}, (_, i) => {
+                    const src = previews[i];
+
+                    return src ? (
+                      <div key={i}
+                        className="relative aspect-square overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
+                        <Photo
+                          src={src}
+                          alt={"Foto barang " + (i + 1)}
+                          className="h-full w-full object-cover"
+                        />
+
+                        <span className="absolute bottom-0 left-0 rounded-tr-lg bg-slate-900/80 px-2 py-1 text-[11px] font-medium text-white">
+                          {i === 0 ? "Foto utama" : "Foto " + (i + 1)}
+                        </span>
+
+                        {i < sellUploaded && (
+                          <span aria-label="Foto tersimpan"
+                            className="absolute right-1 top-1 flex h-7 w-7 items-center justify-center rounded-full bg-emerald-600 text-sm font-bold text-white">
+                            ✓
+                          </span>
+                        )}
+
+                        {!sellLocked && busy === null && (
+                          <button
+                            type="button"
+                            aria-label={"Hapus foto " + (i + 1)}
+                            className="absolute right-1 top-1 flex h-9 w-9 items-center justify-center rounded-full bg-slate-900/80 text-lg text-white"
+                            onClick={() => setPreviews(current =>
+                              current.filter((_, j) => i !== j)
+                            )}>
+                            ×
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <button key={i}
+                        type="button"
+                        disabled={busy !== null || sellLocked || previews.length >= 5}
+                        onClick={() =>
+                          document.getElementById("cabuci-sell-photos")?.click()
+                        }
+                        aria-label={"Tambah foto " + (i + 1)}
+                        className="flex aspect-square flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-cyan-200 bg-cyan-50 text-cyan-800 disabled:opacity-50">
+
+                        <svg width="27" height="27"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.6"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true">
+                          <rect x="3" y="4" width="18" height="16" rx="3"/>
+                          <circle cx="8" cy="9" r="1.5"/>
+                          <path d="m3 16 5-4 4 4 4-4 5 5"/>
+                          <path d="M17 6v5M14.5 8.5h5"/>
+                        </svg>
+
+                        <span className="text-xs font-semibold">
+                          Tambah foto
+                        </span>
+
+                        <span className="text-[11px]">
+                          {i + 1}/5
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div role="status" aria-live="polite"
+                  className="text-xs leading-relaxed text-slate-600">
+                  {busy === "images"
+                    ? "Sedang memproses foto..."
+                    : busy === "sell-save"
+                      ? "Foto tersimpan: " + sellUploaded + "/" + previews.length
+                      : sellSaved
+                        ? "Seluruh foto berhasil disimpan."
+                        : previews.length === 5
+                          ? "5/5 Foto penuh. Hapus foto untuk menggantinya."
+                          : "Masih bisa menambahkan " + (5 - previews.length) + " foto."}
+                </div>
+
+                <p className="text-xs leading-relaxed text-slate-500">
+                  Maksimal 5 foto. Gunakan foto asli barang.
+                  Format JPEG, PNG atau WebP.
+                </p>
+              </section>
 
             </fieldset>
 
