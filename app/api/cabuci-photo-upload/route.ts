@@ -436,8 +436,20 @@ export async function POST(req: Request) {
 
     if (action === 'recover') {
 
-      if (req.body !== null) {
-        throw new ApiError(400, 'Permintaan tidak valid.');
+      if (req.body) {
+        const reader = req.body.getReader();
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (value && value.byteLength > 0) {
+              await reader.cancel().catch(() => {});
+              throw new ApiError(400, 'Permintaan tidak valid.');
+            }
+          }
+        } finally {
+          reader.releaseLock();
+        }
       }
 
       const recovered = await rpc(

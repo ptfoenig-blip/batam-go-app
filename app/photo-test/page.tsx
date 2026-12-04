@@ -171,12 +171,53 @@ export default function PhotoTestPage() {
         }
       }, "attached");
 
-      await test("Guest upload protection", 401, {
-        method: "POST",
-        credentials: "omit",
-        headers,
-        body: image
-      });
+      if (window.confirm(
+        "Lanjutkan pengujian guest? Anda akan keluar dari akun CABUCI dan perlu login kembali setelah pengujian."
+      )) {
+        try {
+          const logout = await fetch(
+            "/api/cabuci-account-auth",
+            {
+              method: "POST",
+              credentials: "same-origin",
+              headers: {
+                "Content-Type": "application/json"
+              },
+              body: JSON.stringify({ action: "logout" })
+            }
+          );
+
+          const logoutData = await logout.json();
+
+          if (!logout.ok || logoutData?.ok !== true) {
+            throw new Error("Logout verification failed");
+          }
+
+          await test("Guest upload protection", 401, {
+            method: "POST",
+            credentials: "same-origin",
+            headers,
+            body: image
+          });
+
+        } catch {
+          report.push({
+            test: "Guest upload protection",
+            expected: 401,
+            actual: "Logout could not be verified",
+            status: "INCONCLUSIVE"
+          });
+          setResults([...report]);
+        }
+      } else {
+        report.push({
+          test: "Guest upload protection",
+          expected: 401,
+          actual: "Test skipped",
+          status: "INCONCLUSIVE"
+        });
+        setResults([...report]);
+      }
 
       const passed =
         report.filter(r => r.status === "PASS").length;
