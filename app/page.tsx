@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ChangeEvent, FormEvent, ReactNode } from "react";
+import { createPortal } from "react-dom";
 import Image from "next/image";
 import { BATAM_DISTRICTS } from "./data";
 import type { AdItem, Category } from "./data";
@@ -1095,6 +1096,11 @@ function mergeChatMessages(old:ChatMessageRow[],incoming:ChatMessageRow[]){
 function ChatConversation({thread,accountId,onBack,onExpired,initialAck,listing}:{thread:ChatThreadRef;accountId:string;onBack:()=>void;onExpired:()=>void;initialAck?:ChatAck;listing?:ChatListingContext}){
   const [ack,setAck]=useState<ChatAck|null>(initialAck??null);
   const composer=useRef<HTMLTextAreaElement>(null);
+  // CABUCI_CHAT_FULLSCREEN_V134: a dedicated viewport, without changing marketplace layout.
+  const chatScreen=useRef<HTMLElement>(null);
+  const backRef=useRef(onBack);backRef.current=onBack;
+  const [viewportBox,setViewportBox]=useState<{top:number;left:number;width:number;height:number}|null>(null);
+  const [fetchedListing,setFetchedListing]=useState<ChatListingContext|null>(null);
   const [messages,setMessages]=useState<ChatMessageRow[]>([]);
   const [older,setOlder]=useState<number|null>(null);
   const [ready,setReady]=useState(false);
@@ -1103,8 +1109,45 @@ function ChatConversation({thread,accountId,onBack,onExpired,initialAck,listing}
   const [privacyWarning,setPrivacyWarning]=useState(false);
   const [draft,setDraft]=useState('');
   const [closed,setClosed]=useState(false);
-  useEffect(()=>{const el=composer.current;if(el){el.style.height='auto';el.style.height=Math.min(el.scrollHeight,120)+'px';}},[draft,ready,busy]);
-  useEffect(()=>{const viewport=window.visualViewport;if(!viewport)return;let frame=0;const resize=()=>{if(document.activeElement!==composer.current)return;window.cancelAnimationFrame(frame);frame=window.requestAnimationFrame(()=>composer.current?.scrollIntoView({block:'nearest'}));};viewport.addEventListener('resize',resize);return()=>{window.cancelAnimationFrame(frame);viewport.removeEventListener('resize',resize);};},[]);
+  useEffect(()=>{const el=composer.current;if(el){el.style.height='auto';el.style.overflowY='hidden';const h=el.scrollHeight+2;el.style.height=Math.min(Math.max(h,44),120)+'px';el.style.overflowY=h>120?'auto':'hidden';}},[draft,ready,busy]);
+  useEffect(()=>{
+    const root=document.documentElement,old=root.style.overflow;
+    root.style.overflow='hidden';
+    const vp=window.visualViewport;
+    let frame=0,followFrame=0;
+    const update=()=>{
+      window.cancelAnimationFrame(frame);window.cancelAnimationFrame(followFrame);
+      frame=window.requestAnimationFrame(()=>{
+        const box=scroller.current;
+        const nearEnd=!!box&&box.scrollHeight-box.scrollTop-box.clientHeight<100;
+        const next={top:vp?.offsetTop??0,left:vp?.offsetLeft??0,width:vp?.width??window.innerWidth,height:vp?.height??window.innerHeight};
+        setViewportBox(old=>old&&old.top===next.top&&old.left===next.left&&old.width===next.width&&old.height===next.height?old:next);
+        if(nearEnd)followFrame=window.requestAnimationFrame(()=>{const el=scroller.current;if(el)el.scrollTop=el.scrollHeight;});
+      });
+    };
+    const keys=(e:KeyboardEvent)=>{
+      const screen=chatScreen.current;
+      if(!screen||screen.querySelector('[role="dialog"]'))return;
+      if(e.key==='Escape'){e.preventDefault();backRef.current();return;}
+      if(e.key!=='Tab')return;
+      const items=Array.from(screen.querySelectorAll<HTMLElement>('button:not([disabled]),textarea:not([disabled]),input:not([disabled]),a[href],[tabindex="0"]')).filter(el=>el.getClientRects().length>0);
+      if(!items.length)return;
+      const first=items[0],last=items[items.length-1],active=document.activeElement as HTMLElement|null;
+      if(e.shiftKey&&(!active||!items.includes(active)||active===first)){e.preventDefault();last.focus();}
+      else if(!e.shiftKey&&(!active||!items.includes(active)||active===last)){e.preventDefault();first.focus();}
+    };
+    update();vp?.addEventListener('resize',update);vp?.addEventListener('scroll',update);window.addEventListener('resize',update);document.addEventListener('keydown',keys);
+    return()=>{window.cancelAnimationFrame(frame);window.cancelAnimationFrame(followFrame);vp?.removeEventListener('resize',update);vp?.removeEventListener('scroll',update);window.removeEventListener('resize',update);document.removeEventListener('keydown',keys);root.style.overflow=old;};
+  },[]);
+  useEffect(()=>{
+    // Existing public listing endpoint only. Do not expose private draft media or hidden listings.
+    setFetchedListing(null);
+    if(!ack||closed||listing?.id===thread.listing_id||!chatUuid(thread.listing_id))return;
+    const controller=new AbortController();const id=thread.listing_id;
+    const timer=window.setTimeout(()=>controller.abort(),12000);
+    void (async()=>{try{const r=await fetch('/api/cabuci-marketplace-detail?listing_id='+encodeURIComponent(id),{credentials:'same-origin',cache:'no-store',signal:controller.signal});if(!r.ok)return;const d=decodeLiveDetail(await r.json(),id);if(!controller.signal.aborted)setFetchedListing({id:d.id,title:d.title,price:d.price,district:d.district,category:d.category});}catch{/* Closed/hidden/offline: no product information required to continue an authorized chat. */}finally{window.clearTimeout(timer);}})();
+    return()=>{window.clearTimeout(timer);controller.abort();};
+  },[ack,closed,listing?.id,thread.listing_id]);
   const [block,setBlock]=useState<{blocked:boolean;blocked_by_me:boolean}|null>(null);
   const [moderation,setModeration]=useState<'menu'|'report'|'block'|'unblock'|'reported'|null>(null);
   const [reason,setReason]=useState('');
@@ -1254,17 +1297,20 @@ function ChatConversation({thread,accountId,onBack,onExpired,initialAck,listing}
     });
   }
   const label=thread.my_role==='buyer'?'Penjual':'Pembeli';
-  return <section className={panel} aria-label="Percakapan">
-    <div className="flex items-center gap-3 border-b border-slate-100 pb-3"><button type="button" aria-label="Kembali ke Pesan" className={secondary} onClick={onBack}>←</button><div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-blue-50 text-blue-600"><span className="grid h-5 w-5 place-items-center"><UIIcon name="chat"/></span></div><h2 className="flex-1 font-extrabold">{label}</h2>{ack&&!closed&&<button type="button" className={secondary} onClick={refresh} disabled={busy}>Muat ulang</button>}{ack&&!closed&&<button type="button" aria-label="Opsi percakapan" className={secondary} disabled={busy} onClick={()=>{setError('');setModerationError('');setModeration('menu');}}>⋮</button>}</div>
-    {listing&&listing.id===thread.listing_id&&<div className="rounded-xl border border-slate-200 p-3"><p className="break-words text-sm font-semibold">{listing.title}</p><p className="text-sm font-bold text-blue-700">{fmtRp(listing.price)}</p><p className="text-xs text-slate-500">{listing.district} · {listing.category}</p></div>}
-    {error&&<p role="alert" className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">{error}</p>}
+  const shownListing=listing?.id===thread.listing_id?listing:fetchedListing?.id===thread.listing_id?fetchedListing:null;
+  if(typeof document==='undefined')return null;
+  return createPortal(<div className="fixed inset-0 z-[60] flex justify-center overflow-hidden overscroll-none bg-slate-100" style={viewportBox?{top:viewportBox.top,left:viewportBox.left,width:viewportBox.width,height:viewportBox.height,right:'auto',bottom:'auto'}:{height:'100dvh'}}>
+    <section ref={chatScreen} role="dialog" aria-modal="true" aria-label="Percakapan" className="flex h-full min-h-0 w-full max-w-md flex-col overflow-hidden bg-white shadow-sm" style={{paddingTop:'env(safe-area-inset-top)',paddingBottom:'env(safe-area-inset-bottom)'}}>
+    <div className="flex shrink-0 items-center gap-2 border-b border-slate-100 px-3 py-2"><button type="button" aria-label="Kembali ke Pesan" className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-xl text-slate-800 hover:bg-slate-100" onClick={onBack}>←</button><div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-blue-50 text-blue-600"><span className="grid h-5 w-5 place-items-center"><UIIcon name="chat"/></span></div><h2 className="flex-1 font-extrabold">{label}</h2>{ack&&!closed&&<button type="button" aria-label="Muat ulang pesan" className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-600 hover:bg-slate-100 disabled:opacity-40" onClick={refresh} disabled={busy}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M20 11a8 8 0 1 0-2.3 6M20 4v7h-7"/></svg></button>}{ack&&!closed&&<button type="button" aria-label="Opsi percakapan" className="grid h-11 w-9 shrink-0 place-items-center rounded-full text-xl text-slate-700 hover:bg-slate-100 disabled:opacity-40" disabled={busy} onClick={()=>{setError('');setModerationError('');setModeration('menu');}}>⋮</button>}</div>
+    {ack&&!closed&&shownListing&&<div className="flex shrink-0 items-center gap-3 border-b border-slate-100 px-3 py-2"><Photo key={shownListing.id} src={'/api/cabuci-marketplace-photo?listing_id='+encodeURIComponent(shownListing.id)+'&position=1&size=thumb'} alt="Foto barang" className="h-14 w-14 shrink-0 rounded-lg object-cover"/><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{shownListing.title}</p><p className="text-sm font-bold text-blue-700">{fmtRp(shownListing.price)}</p><p className="truncate text-xs text-slate-500">{shownListing.district} · {shownListing.category}</p></div></div>}
+    {error&&<p role="alert" className="mx-3 my-1 shrink-0 rounded-xl bg-slate-50 p-2 text-sm text-slate-600">{error}</p>}
     {closed?<button type="button" className={primary} onClick={onBack}>Kembali ke Pesan</button>:!ack?<p className="py-6 text-center text-sm text-slate-500">Konfirmasi keamanan chat.</p>:<>
-      <div ref={scroller} className="max-h-[48vh] min-h-[200px] space-y-3 overflow-y-auto rounded-xl bg-slate-50 p-3" aria-label="Isi percakapan">
+      <div ref={scroller} className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain bg-slate-50 p-3" aria-label="Isi percakapan">
         {older!==null&&<button type="button" className={`${secondary} w-full`} disabled={busy} onClick={()=>{setError('');void run(signal=>readPage(ack,signal,older));}}>Pesan sebelumnya</button>}
         {!ready?<p role="status" className="py-8 text-center text-sm text-slate-500">{busy?'Memuat pesan…':'Pesan belum dapat dimuat.'}</p>:messages.length===0?<p className="py-8 text-center text-sm text-slate-500">Mulai percakapan Anda.</p>:messages.map(m=><div key={m.message_no} className={`flex ${m.is_mine?'justify-end':'justify-start'}`}><div className={`max-w-[85%] rounded-2xl px-3 py-2 ${m.is_mine?'bg-blue-600 text-white':'border border-slate-200 bg-white text-slate-900'}`}><p className="whitespace-pre-wrap break-words text-sm [overflow-wrap:anywhere]">{m.body}</p><p className={`mt-1 text-right text-[10px] ${m.is_mine?'text-blue-100':'text-slate-500'}`}>{new Date(m.created_at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',dateStyle:'short',timeStyle:'short'})}</p>{!m.is_mine&&<button type="button" className="mt-1 text-xs text-slate-500 underline" disabled={busy} onClick={()=>startReport(m.message_no)}>Laporkan</button>}</div></div>)}
         <div ref={bottom}/>
       </div>
-      {!block?<p className="text-center text-sm text-slate-500">Status chat belum dapat diperiksa. Muat ulang.</p>:block.blocked?<div className="space-y-2 text-center"><p className="text-sm text-slate-500">{block.blocked_by_me?'Anda memblokir pengguna ini.':'Pengiriman pesan tidak tersedia.'}</p>{block.blocked_by_me&&<button type="button" className={secondary} disabled={busy} onClick={()=>{setModerationError('');setModeration('unblock');}}>Buka blokir</button>}</div>:<div className="space-y-2">{ready&&!draft.trim()&&thread.my_role==='buyer'&&messages.length===0&&<div className="flex flex-wrap gap-2">{['Masih tersedia?','Bisa nego?','Bagaimana kondisi barang?','Di mana lokasi barang?'].map(text=><button key={text} type="button" className="rounded-full border border-slate-200 px-3 py-2 text-xs font-semibold text-blue-700" onClick={()=>{setDraft(text);composer.current?.focus();}}>{text}</button>)}</div>}<form onSubmit={send} className="flex items-end gap-2"><textarea ref={composer} aria-label="Tulis pesan" placeholder="Tulis pesan…" rows={1} maxLength={2000} inputMode="text" autoCapitalize="sentences" autoCorrect="on" spellCheck enterKeyHint="enter" className={`${field} min-w-0 resize-none !text-base min-h-[44px] max-h-[120px] overflow-y-auto scroll-mb-24`} value={draft} disabled={!ready} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.nativeEvent.isComposing){e.preventDefault();if(!busy&&ready&&draft.trim())e.currentTarget.form?.requestSubmit();}}}/><button type="submit" aria-label="Kirim pesan" className="grid min-h-[44px] min-w-[44px] shrink-0 place-items-center rounded-xl bg-blue-600 px-3 text-white disabled:opacity-50" disabled={busy||!ready||!draft.trim()}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m22 2-7 20-4-9-9-4 20-7ZM22 2 11 13"/></svg></button></form></div>}
+      {!block?<p className="text-center text-sm text-slate-500">Status chat belum dapat diperiksa. Muat ulang.</p>:block.blocked?<div className="space-y-2 text-center"><p className="text-sm text-slate-500">{block.blocked_by_me?'Anda memblokir pengguna ini.':'Pengiriman pesan tidak tersedia.'}</p>{block.blocked_by_me&&<button type="button" className={secondary} disabled={busy} onClick={()=>{setModerationError('');setModeration('unblock');}}>Buka blokir</button>}</div>:<div className="shrink-0 space-y-2 border-t border-slate-100 bg-white px-3 py-2">{ready&&!draft.trim()&&thread.my_role==='buyer'&&messages.length===0&&<div className="flex flex-wrap gap-2">{['Masih tersedia?','Bisa nego?','Bagaimana kondisi barang?','Di mana lokasi barang?'].map(text=><button key={text} type="button" className="rounded-full border border-slate-200 px-3 py-2 text-xs font-semibold text-blue-700" onClick={()=>{setDraft(text);composer.current?.focus();}}>{text}</button>)}</div>}<form onSubmit={send} className="flex items-end gap-2"><textarea ref={composer} aria-label="Tulis pesan" placeholder="Tulis pesan…" rows={1} maxLength={2000} inputMode="text" autoCapitalize="sentences" autoCorrect="on" spellCheck enterKeyHint="enter" className={`${field} min-w-0 resize-none !text-base min-h-[44px] max-h-[120px] overflow-y-hidden`} value={draft} disabled={!ready} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.nativeEvent.isComposing){e.preventDefault();if(!busy&&ready&&draft.trim())e.currentTarget.form?.requestSubmit();}}}/><button type="submit" aria-label="Kirim pesan" onMouseDown={e=>{if(document.activeElement===composer.current)e.preventDefault();}} className="grid min-h-[44px] min-w-[44px] shrink-0 place-items-center rounded-xl bg-blue-600 px-3 text-white disabled:opacity-50" disabled={busy||!ready||!draft.trim()}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m22 2-7 20-4-9-9-4 20-7ZM22 2 11 13"/></svg></button></form></div>}
     </>}
     {!ack&&!closed&&<Modal title="Chat Aman" onClose={onBack}><ChatSafetyContent/><button type="button" className={primary} disabled={busy} onClick={accept}>{busy?'Memproses…':'Saya paham & lanjutkan'}</button>{error&&<p role="alert" className="text-center text-xs text-red-700">{error}</p>}<button type="button" className={`${secondary} w-full`} onClick={onBack}>Batal</button></Modal>}
     {moderation&&<Modal title={moderation==='menu'?'Opsi percakapan':moderation==='report'?(reportNo===null?'Laporkan pengguna':'Laporkan pesan'):moderation==='block'?'Blokir pengguna?':moderation==='unblock'?'Buka blokir?':'Laporan diterima'} onClose={closeModeration} success={moderation==='reported'}>
@@ -1275,7 +1321,8 @@ function ChatConversation({thread,accountId,onBack,onExpired,initialAck,listing}
       </>}
     </Modal>}
     {privacyWarning&&<Modal title="Pesan Tidak Dapat Dikirim" onClose={()=>setPrivacyWarning(false)}><div className="space-y-3 text-center"><div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-amber-100 text-2xl font-bold text-amber-700" aria-hidden="true">!</div><p className="text-sm text-slate-600">Jangan bagikan data pribadi, informasi pembayaran atau tautan eksternal. Silakan ubah pesan Anda.</p><button type="button" className={primary} onClick={()=>setPrivacyWarning(false)}>Ubah pesan</button></div></Modal>}
-  </section>;
+    </section>
+  </div>,document.body);
 }
 
 function ListingChatStart({listing,onClose,onOpened}:{listing:ChatListingContext;onClose:()=>void;onOpened:(account:Account,thread:ChatThreadRef,ack:ChatAck)=>void}){
