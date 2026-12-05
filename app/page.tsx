@@ -863,7 +863,7 @@ function decodeLiveDetail(data: unknown, id: string): LiveDetail {
   }
   return {id, title:d.title, description:d.description, price:d.price_idr, district:DISTRICT_LABELS[district], category:category.label, photos};
 }
-function LiveDetailModal({id, favorite, onFavorite, onClose}: {id:string; favorite:boolean; onFavorite:()=>void; onClose:()=>void}) {
+function LiveDetailModal({id, favorite, onFavorite, onClose, onChat}: {id:string; favorite:boolean; onFavorite:()=>void; onClose:()=>void; onChat:(detail:LiveDetail)=>void}) {
   const [attempt,setAttempt] = useState(0);
   const [detail,setDetail] = useState<LiveDetail|null>(null);
   const [status,setStatus] = useState<"loading"|"ready"|"missing"|"error">("loading");
@@ -916,7 +916,8 @@ function LiveDetailModal({id, favorite, onFavorite, onClose}: {id:string; favori
       {STAGING_TEST_IDS.has(id) && <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-900">Iklan uji coba. Barang tidak untuk dijual.</p>}
       <section className="space-y-2 border-t border-slate-200 pt-3"><h4 className="font-bold text-sm">Deskripsi barang</h4><p className="whitespace-pre-wrap break-words text-sm text-slate-700">{detail.description}</p></section>
       <div className="grid grid-cols-2 gap-2"><button type="button" className={secondary} aria-pressed={favorite} onClick={onFavorite}>{favorite?"Hapus favorit":"Simpan favorit"}</button><button type="button" className={secondary} onClick={()=>void copyLink()}>Salin link</button></div>
-      <button type="button" className={primary} onClick={()=>void shareListing()}>Bagikan iklan</button>
+      <button type="button" className={primary} onClick={()=>onChat(detail)}>Chat penjual</button>
+      <button type="button" className={secondary} onClick={()=>void shareListing()}>Bagikan iklan</button>
       {shareNote && <p role="status" className="text-xs text-slate-600">{shareNote}</p>}
       {link && <input readOnly aria-label="Link iklan" value={link} onFocus={e=>e.currentTarget.select()} className={field}/>}
     </>}
@@ -1072,6 +1073,10 @@ function ChatSafetyContent(){return <>
 const CHAT_POLICY_VERSION = 'CABUCI_CHAT_SAFETY_1';
 type ChatMessageRow = {message_no:number;is_mine:boolean;body:string;created_at:string};
 type ChatAck = {ack_id:string;expires_at:string};
+// CABUCI_SMART_CHAT_V134: use only a server-created thread, bound to the authenticated account.
+type ChatThreadRef = Pick<ChatInboxRow,'thread_id'|'listing_id'|'my_role'>;
+type ChatListingContext = Pick<LiveDetail,'id'|'title'|'price'|'district'|'category'>;
+type OpenedListingChat = {accountId:string;thread:ChatThreadRef;ack:ChatAck;listing:ChatListingContext};
 function validChatMessage(v:unknown):v is ChatMessageRow {
   if(!v||typeof v!=='object')return false;
   const m=v as Partial<ChatMessageRow>;
@@ -1087,8 +1092,9 @@ function mergeChatMessages(old:ChatMessageRow[],incoming:ChatMessageRow[]){
   const byNo=new Map<number,ChatMessageRow>();for(const m of [...old,...incoming])byNo.set(m.message_no,m);
   return [...byNo.values()].sort((a,b)=>a.message_no-b.message_no);
 }
-function ChatConversation({thread,accountId,onBack,onExpired}:{thread:ChatInboxRow;accountId:string;onBack:()=>void;onExpired:()=>void}){
-  const [ack,setAck]=useState<ChatAck|null>(null);
+function ChatConversation({thread,accountId,onBack,onExpired,initialAck,listing}:{thread:ChatThreadRef;accountId:string;onBack:()=>void;onExpired:()=>void;initialAck?:ChatAck;listing?:ChatListingContext}){
+  const [ack,setAck]=useState<ChatAck|null>(initialAck??null);
+  const composer=useRef<HTMLTextAreaElement>(null);
   const [messages,setMessages]=useState<ChatMessageRow[]>([]);
   const [older,setOlder]=useState<number|null>(null);
   const [ready,setReady]=useState(false);
@@ -1097,6 +1103,8 @@ function ChatConversation({thread,accountId,onBack,onExpired}:{thread:ChatInboxR
   const [privacyWarning,setPrivacyWarning]=useState(false);
   const [draft,setDraft]=useState('');
   const [closed,setClosed]=useState(false);
+  useEffect(()=>{const el=composer.current;if(el){el.style.height='auto';el.style.height=Math.min(el.scrollHeight,120)+'px';}},[draft,ready,busy]);
+  useEffect(()=>{const viewport=window.visualViewport;if(!viewport)return;let frame=0;const resize=()=>{if(document.activeElement!==composer.current)return;window.cancelAnimationFrame(frame);frame=window.requestAnimationFrame(()=>composer.current?.scrollIntoView({block:'nearest'}));};viewport.addEventListener('resize',resize);return()=>{window.cancelAnimationFrame(frame);viewport.removeEventListener('resize',resize);};},[]);
   const [block,setBlock]=useState<{blocked:boolean;blocked_by_me:boolean}|null>(null);
   const [moderation,setModeration]=useState<'menu'|'report'|'block'|'unblock'|'reported'|null>(null);
   const [reason,setReason]=useState('');
@@ -1184,6 +1192,11 @@ function ChatConversation({thread,accountId,onBack,onExpired}:{thread:ChatInboxR
     setReady(true);
     if(preserve||stick)window.requestAnimationFrame(()=>{if(!alive.current||signal.aborted)return;if(preserve&&scroller.current)scroller.current.scrollTop=preserve.top+scroller.current.scrollHeight-preserve.height;else bottom.current?.scrollIntoView({block:'nearest'});});
   }
+  useEffect(()=>{
+    if(initialAck)void run(signal=>readPage(initialAck,signal));
+    // The initial acknowledgment belongs to this mounted thread and account only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[]);
   function accept(){setError('');void run(async signal=>{
     const s=await accountRequest({action:'session'},signal);
     if(signal.aborted||!alive.current)return;
@@ -1237,12 +1250,13 @@ function ChatConversation({thread,accountId,onBack,onExpired}:{thread:ChatInboxR
       if(r.status===429){setError('Terlalu banyak pesan. Coba lagi nanti.');return;}
       if(!r.ok||r.data.thread_id!==thread.thread_id||!Number.isSafeInteger(r.data.message_no)||r.data.message_no<1||typeof r.data.duplicate!=='boolean')throw new Error('send');
       // Never show unscreened local text as a delivered message. Read it back from the server.
-      pending.current=null;setDraft('');await readPage(ack,signal);
+      pending.current=null;setDraft(current=>current.trim()===attempt.body?'':current);await readPage(ack,signal);
     });
   }
   const label=thread.my_role==='buyer'?'Penjual':'Pembeli';
   return <section className={panel} aria-label="Percakapan">
     <div className="flex items-center gap-3 border-b border-slate-100 pb-3"><button type="button" aria-label="Kembali ke Pesan" className={secondary} onClick={onBack}>←</button><div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-blue-50 text-blue-600"><span className="grid h-5 w-5 place-items-center"><UIIcon name="chat"/></span></div><h2 className="flex-1 font-extrabold">{label}</h2>{ack&&!closed&&<button type="button" className={secondary} onClick={refresh} disabled={busy}>Muat ulang</button>}{ack&&!closed&&<button type="button" aria-label="Opsi percakapan" className={secondary} disabled={busy} onClick={()=>{setError('');setModerationError('');setModeration('menu');}}>⋮</button>}</div>
+    {listing&&listing.id===thread.listing_id&&<div className="rounded-xl border border-slate-200 p-3"><p className="break-words text-sm font-semibold">{listing.title}</p><p className="text-sm font-bold text-blue-700">{fmtRp(listing.price)}</p><p className="text-xs text-slate-500">{listing.district} · {listing.category}</p></div>}
     {error&&<p role="alert" className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">{error}</p>}
     {closed?<button type="button" className={primary} onClick={onBack}>Kembali ke Pesan</button>:!ack?<p className="py-6 text-center text-sm text-slate-500">Konfirmasi keamanan chat.</p>:<>
       <div ref={scroller} className="max-h-[48vh] min-h-[200px] space-y-3 overflow-y-auto rounded-xl bg-slate-50 p-3" aria-label="Isi percakapan">
@@ -1250,7 +1264,7 @@ function ChatConversation({thread,accountId,onBack,onExpired}:{thread:ChatInboxR
         {!ready?<p role="status" className="py-8 text-center text-sm text-slate-500">{busy?'Memuat pesan…':'Pesan belum dapat dimuat.'}</p>:messages.length===0?<p className="py-8 text-center text-sm text-slate-500">Mulai percakapan Anda.</p>:messages.map(m=><div key={m.message_no} className={`flex ${m.is_mine?'justify-end':'justify-start'}`}><div className={`max-w-[85%] rounded-2xl px-3 py-2 ${m.is_mine?'bg-blue-600 text-white':'border border-slate-200 bg-white text-slate-900'}`}><p className="whitespace-pre-wrap break-words text-sm [overflow-wrap:anywhere]">{m.body}</p><p className={`mt-1 text-right text-[10px] ${m.is_mine?'text-blue-100':'text-slate-500'}`}>{new Date(m.created_at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',dateStyle:'short',timeStyle:'short'})}</p>{!m.is_mine&&<button type="button" className="mt-1 text-xs text-slate-500 underline" disabled={busy} onClick={()=>startReport(m.message_no)}>Laporkan</button>}</div></div>)}
         <div ref={bottom}/>
       </div>
-      {!block?<p className="text-center text-sm text-slate-500">Status chat belum dapat diperiksa. Muat ulang.</p>:block.blocked?<div className="space-y-2 text-center"><p className="text-sm text-slate-500">{block.blocked_by_me?'Anda memblokir pengguna ini.':'Pengiriman pesan tidak tersedia.'}</p>{block.blocked_by_me&&<button type="button" className={secondary} disabled={busy} onClick={()=>{setModerationError('');setModeration('unblock');}}>Buka blokir</button>}</div>:<form onSubmit={send} className="flex items-end gap-2"><textarea aria-label="Tulis pesan" placeholder="Tulis pesan…" rows={2} maxLength={2000} className={`${field} min-w-0 resize-none`} value={draft} disabled={busy||!ready} onChange={e=>setDraft(e.target.value)}/><button type="submit" className="shrink-0 rounded-xl bg-blue-600 px-4 py-3 text-sm font-bold text-white disabled:opacity-50" disabled={busy||!ready||!draft.trim()}>Kirim</button></form>}
+      {!block?<p className="text-center text-sm text-slate-500">Status chat belum dapat diperiksa. Muat ulang.</p>:block.blocked?<div className="space-y-2 text-center"><p className="text-sm text-slate-500">{block.blocked_by_me?'Anda memblokir pengguna ini.':'Pengiriman pesan tidak tersedia.'}</p>{block.blocked_by_me&&<button type="button" className={secondary} disabled={busy} onClick={()=>{setModerationError('');setModeration('unblock');}}>Buka blokir</button>}</div>:<div className="space-y-2">{ready&&!draft.trim()&&thread.my_role==='buyer'&&messages.length===0&&<div className="flex flex-wrap gap-2">{['Masih tersedia?','Bisa nego?','Bagaimana kondisi barang?','Di mana lokasi barang?'].map(text=><button key={text} type="button" className="rounded-full border border-slate-200 px-3 py-2 text-xs font-semibold text-blue-700" onClick={()=>{setDraft(text);composer.current?.focus();}}>{text}</button>)}</div>}<form onSubmit={send} className="flex items-end gap-2"><textarea ref={composer} aria-label="Tulis pesan" placeholder="Tulis pesan…" rows={1} maxLength={2000} inputMode="text" autoCapitalize="sentences" autoCorrect="on" spellCheck enterKeyHint="enter" className={`${field} min-w-0 resize-none !text-base min-h-[44px] max-h-[120px] overflow-y-auto scroll-mb-24`} value={draft} disabled={!ready} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.nativeEvent.isComposing){e.preventDefault();if(!busy&&ready&&draft.trim())e.currentTarget.form?.requestSubmit();}}}/><button type="submit" aria-label="Kirim pesan" className="grid min-h-[44px] min-w-[44px] shrink-0 place-items-center rounded-xl bg-blue-600 px-3 text-white disabled:opacity-50" disabled={busy||!ready||!draft.trim()}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m22 2-7 20-4-9-9-4 20-7ZM22 2 11 13"/></svg></button></form></div>}
     </>}
     {!ack&&!closed&&<Modal title="Chat Aman" onClose={onBack}><ChatSafetyContent/><button type="button" className={primary} disabled={busy} onClick={accept}>{busy?'Memproses…':'Saya paham & lanjutkan'}</button>{error&&<p role="alert" className="text-center text-xs text-red-700">{error}</p>}<button type="button" className={`${secondary} w-full`} onClick={onBack}>Batal</button></Modal>}
     {moderation&&<Modal title={moderation==='menu'?'Opsi percakapan':moderation==='report'?(reportNo===null?'Laporkan pengguna':'Laporkan pesan'):moderation==='block'?'Blokir pengguna?':moderation==='unblock'?'Buka blokir?':'Laporan diterima'} onClose={closeModeration} success={moderation==='reported'}>
@@ -1262,6 +1276,38 @@ function ChatConversation({thread,accountId,onBack,onExpired}:{thread:ChatInboxR
     </Modal>}
     {privacyWarning&&<Modal title="Pesan Tidak Dapat Dikirim" onClose={()=>setPrivacyWarning(false)}><div className="space-y-3 text-center"><div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-amber-100 text-2xl font-bold text-amber-700" aria-hidden="true">!</div><p className="text-sm text-slate-600">Jangan bagikan data pribadi, informasi pembayaran atau tautan eksternal. Silakan ubah pesan Anda.</p><button type="button" className={primary} onClick={()=>setPrivacyWarning(false)}>Ubah pesan</button></div></Modal>}
   </section>;
+}
+
+function ListingChatStart({listing,onClose,onOpened}:{listing:ChatListingContext;onClose:()=>void;onOpened:(account:Account,thread:ChatThreadRef,ack:ChatAck)=>void}){
+  const [account,setAccount]=useState<Account|null>(null);
+  const [busy,setBusy]=useState(false),[error,setError]=useState('');
+  const lock=useRef(false),request=useRef<AbortController|null>(null);
+  useEffect(()=>()=>{request.current?.abort();request.current=null;},[]);
+  async function open(){
+    if(!account||lock.current||!chatUuid(listing.id))return;
+    const c=new AbortController();request.current=c;lock.current=true;setBusy(true);setError('');
+    const timer=window.setTimeout(()=>c.abort(),20000);
+    try{
+      const session=await accountRequest({action:'session'},c.signal);
+      if(c.signal.aborted)return;
+      if(session.status===401||(session.ok&&validAccount(session.data.account)&&session.data.account.id!==account.id)){setAccount(null);return;}
+      if(!session.ok||!validAccount(session.data.account)||session.data.account.id!==account.id){setError('Akun belum dapat diverifikasi. Coba lagi.');return;}
+      const r=await chatAction({action:'open',listing_id:listing.id,policy_version:CHAT_POLICY_VERSION,accepted:true},c.signal);
+      if(c.signal.aborted)return;
+      if(r.status===401){setAccount(null);return;}
+      if(r.status===403){setError('Chat tidak tersedia untuk iklan sendiri atau iklan yang dibatasi.');return;}
+      if(r.status===429){setError('Terlalu banyak permintaan. Coba lagi nanti.');return;}
+      const d=r.data;
+      if(!r.ok||!chatUuid(d?.thread_id)||d.listing_id!==listing.id||!chatUuid(d.ack_id)||d.policy_version!==CHAT_POLICY_VERSION||typeof d.expires_at!=='string'||!Number.isFinite(Date.parse(d.expires_at))||Date.parse(d.expires_at)<=Date.now()){setError('Percakapan belum dapat dibuka. Coba lagi.');return;}
+      const verified=await accountRequest({action:'session'},c.signal);
+      if(c.signal.aborted)return;
+      if(!verified.ok||!validAccount(verified.data.account)||verified.data.account.id!==account.id){setAccount(null);return;}
+      onOpened(verified.data.account,{thread_id:d.thread_id,listing_id:listing.id,my_role:'buyer'},{ack_id:d.ack_id,expires_at:d.expires_at});
+    }catch{if(request.current===c)setError('Koneksi terganggu. Coba lagi.');}
+    finally{window.clearTimeout(timer);if(request.current===c){request.current=null;lock.current=false;setBusy(false);}}
+  }
+  if(!account)return <AccountGate intent="chat-entry" onClose={onClose} onAuthenticated={setAccount} onUnavailable={()=>{}}/>;
+  return <Modal title="Chat Aman" onClose={()=>{if(!lock.current)onClose();}}><p className="break-words text-sm font-bold">{listing.title} · {fmtRp(listing.price)}</p><ChatSafetyContent/>{error&&<p role="alert" className="text-sm text-red-700">{error}</p>}<button type="button" className={primary} disabled={busy} onClick={()=>void open()}>{busy?'Memproses…':'Saya paham & lanjutkan'}</button><button type="button" className={`${secondary} w-full`} disabled={busy} onClick={onClose}>Batal</button></Modal>;
 }
 
 function ChatInbox({accountId,onExplore,onExpired}:{accountId:string;onExplore:()=>void;onExpired:()=>void}){
@@ -1587,12 +1633,14 @@ export default function CabuciApp() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedAd, setSelectedAd] = useState<HybridItem | null>(null);
   const [liveDetailId,setLiveDetailId] = useState<string|null>(null);
+  const [listingChat,setListingChat]=useState<ChatListingContext|null>(null);
+  const [openedListingChat,setOpenedListingChat]=useState<OpenedListingChat|null>(null);
   useEffect(()=>{
     function syncDetail() {
       const q = new URLSearchParams(window.location.search);
       const values = q.getAll("listing");
       const id = values.length===0 ? null : values.length===1 ? values[0].toLowerCase() : "";
-      setLiveDetailId(id);
+      setLiveDetailId(id);setListingChat(null);setOpenedListingChat(null);
       if (id!==null) {setSelectedAd(null);setGate(null);setActiveTab("home");setOnlyFavorites(false);}
     }
     syncDetail();window.addEventListener("popstate",syncDetail);
@@ -1686,6 +1734,7 @@ export default function CabuciApp() {
   },[campaigns]);
 
   const accountTabOpen=activeTab==="account";
+  useEffect(()=>{if(!accountLoading&&openedListingChat&&account?.id!==openedListingChat.accountId)setOpenedListingChat(null);},[accountLoading,account?.id,openedListingChat]);
   useEffect(()=>{
     if(authIntent||logoutBusy||gate==="chat-check"||gate==="chat-confirm"||gate==="chat")return;
     if(window.location.origin!==ACCOUNT_ORIGIN){setAccountLoading(false);setAccountUnavailable(true);return;}
@@ -1716,7 +1765,7 @@ export default function CabuciApp() {
     if(logoutLock.current)return;logoutLock.current=true;setLogoutBusy(true);setNotice(null);
     try{const r=await accountRequest({action:"logout"});const session=await accountRequest({action:"session"});
       if(!r.ok||session.status!==401){setNotice({text:"Belum dapat keluar. Coba lagi.",error:true});return;}
-      setAccount(null);setAuthIntent(null);setGate(null);setSelectedAd(null);clearSellDraft();setActiveTab("account");
+      setAccount(null);setAuthIntent(null);setGate(null);setSelectedAd(null);setOpenedListingChat(null);setListingChat(null);clearSellDraft();setActiveTab("account");
       setNotice({text:r.data.remote_logout_confirmed===false?"Anda telah keluar dari perangkat ini.":"Anda sudah keluar.",error:false});
     }catch{setNotice({text:"Koneksi terganggu. Coba lagi.",error:true});}finally{logoutLock.current=false;setLogoutBusy(false);}
   }
@@ -1826,6 +1875,7 @@ export default function CabuciApp() {
   }
   function changeTab(tab: TabType) {
     if (busy) return;
+    setOpenedListingChat(null);setListingChat(null);
     if (tab === "sell") {
       if(logoutLock.current||authIntent||gate)return;
       // AccountGate always asks the server before returning an account.
@@ -2439,13 +2489,14 @@ export default function CabuciApp() {
             )}
 
           </form>}
-          {activeTab === "chat" && (accountLoading ? <section className={panel}><p role="status" className="py-8 text-center text-sm text-slate-500">Memuat pesan…</p></section> : account ? <ChatInbox key={account.id} accountId={account.id} onExplore={()=>changeTab("home")} onExpired={()=>{setAccount(null);setAccountLoading(false);setAccountUnavailable(false);setActiveTab("home");setGate("chat-login");}}/> : null)}
+          {activeTab === "chat" && (accountLoading ? <section className={panel}><p role="status" className="py-8 text-center text-sm text-slate-500">Memuat pesan…</p></section> : account ? openedListingChat&&openedListingChat.accountId===account.id ? <ChatConversation key={account.id+':'+openedListingChat.thread.thread_id} thread={openedListingChat.thread} accountId={account.id} initialAck={openedListingChat.ack} listing={openedListingChat.listing} onBack={()=>setOpenedListingChat(null)} onExpired={()=>{setOpenedListingChat(null);setAccount(null);setAccountLoading(false);setAccountUnavailable(false);setActiveTab("home");setGate("chat-login");}}/> : <ChatInbox key={account.id} accountId={account.id} onExplore={()=>changeTab("home")} onExpired={()=>{setAccount(null);setAccountLoading(false);setAccountUnavailable(false);setActiveTab("home");setGate("chat-login");}}/> : null)}
           {activeTab === "account" && <section className={panel}><div className="cabuci-profile-brand"><Photo src={CABUCI_LOGO} alt="Logo CABUCI" className="cabuci-profile-logo" /></div><h2 className="font-extrabold">{account?"Akun saya":"Mode Tamu"}</h2>{accountLoading?<p role="status" className="text-sm text-slate-500">Memuat akun…</p>:account?<><div className="rounded-xl border border-slate-200 p-3"><p className="text-xs text-slate-500">Email akun</p><p className="text-sm font-semibold break-all">{account.email}</p></div>{!logoutBusy&&!authIntent&&<SellerStudioPanel key={account.id} accountId={account.id} onChanged={()=>marketplace.retry()} onSignIn={()=>beginAuthentication("account")} onOpen={id=>{const url=new URL(window.location.href);url.searchParams.set("listing",id);window.history.pushState(null,"",url.href);setLiveDetailId(id);}}/>}<button type="button" className={primary} disabled={logoutBusy} onClick={()=>void logoutAccount()}>{logoutBusy?"Memproses…":"Keluar"}</button></>:<><p className="text-sm">{accountUnavailable?"Layanan akun belum tersedia.":"Jelajahi CABUCI tanpa registrasi."}</p><button type="button" className={primary} onClick={()=>beginAuthentication("account")}>Masuk</button></>}<label className="block text-xs">Lokasi pencarian<select className={field} value={selectedDistrict} onChange={e=>setSelectedDistrict(e.target.value)}>{DISTRICTS.map(d=><option key={d} value={d}>{d}</option>)}</select></label><button type="button" className={secondary} onClick={()=>{setSelectedCategory("semua");setSearchQuery("");changeTab("home");}}>Lihat iklan di lokasi ini</button><button type="button" className={secondary} onClick={()=>setShowLegal(true)}>Pusat bantuan & ketentuan</button></section>}
         </main>
         <nav aria-label="Navigasi utama" className="cabuci-nav">{TABS.map((t) => <button type="button" key={t.id} aria-label={t.label} aria-current={activeTab === t.id ? "page" : undefined} onClick={() => changeTab(t.id)} disabled={busy !== null} className={`cabuci-nav-item ${t.id === "sell" ? "cabuci-nav-sell" : ""} ${activeTab === t.id ? "cabuci-nav-active" : ""}`}>
           <span className={t.id === "sell" ? "cabuci-sell-circle" : "cabuci-nav-icon"}><UIIcon name={t.icon} /></span>{t.id !== "sell" && <span>{t.label}</span>}
         </button>)}</nav>
-        {liveDetailId!==null && <LiveDetailModal key={liveDetailId} id={liveDetailId} favorite={favorites.includes(liveDetailId)} onFavorite={()=>toggleFavorite(liveDetailId)} onClose={closeLiveDetail}/> }
+        {listingChat&&<ListingChatStart key={listingChat.id} listing={listingChat} onClose={()=>setListingChat(null)} onOpened={(a,thread,ack)=>{setAccount(a);setAccountLoading(false);setAccountUnavailable(false);setOpenedListingChat({accountId:a.id,thread,ack,listing:listingChat});setListingChat(null);setGate(null);setNotice(null);setOnlyFavorites(false);setActiveTab("chat");window.scrollTo({top:0,behavior:"auto"});}}/>}
+        {liveDetailId!==null && <LiveDetailModal key={liveDetailId} id={liveDetailId} favorite={favorites.includes(liveDetailId)} onFavorite={()=>toggleFavorite(liveDetailId)} onClose={closeLiveDetail} onChat={detail=>{closeLiveDetail();setListingChat({id:detail.id,title:detail.title,price:detail.price,district:detail.district,category:detail.category});}}/> }
         {selectedAd && <Modal title="Detail iklan" onClose={() => setSelectedAd(null)}><Photo key={selectedAd.image} src={selectedAd.image} alt={selectedAd.title} className="h-52 w-full rounded-xl object-cover" />{isDemoListing(selectedAd) && Array.isArray(selectedAd.images) && <div className="grid grid-cols-4 gap-2">{listingImages(selectedAd).filter(src => imageKey(src) !== imageKey(selectedAd.image)).slice(0, 3).map((src, i) => <Photo key={i} src={src} alt={`Foto ${i + 1}`} className="h-16 w-full rounded-lg object-cover" />)}</div>}<h3 className="font-bold">{selectedAd.title}</h3><p className="text-lg font-extrabold text-blue-700">{fmtRp(selectedAd.price)}</p><p className="text-xs text-slate-500">{selectedAd.district} · {CATS.find(c => c.id === selectedAd.category)?.label ?? selectedAd.category}{isDemoListing(selectedAd) ? " · Contoh" : ""}</p>{isDemoListing(selectedAd) ? <><p className="whitespace-pre-wrap break-words text-sm">{selectedAd.description}</p><p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-900">Contoh katalog, bukan barang yang ditawarkan penjual. Chat tidak tersedia.</p></> : <><p className="text-sm text-slate-600">{STAGING_TEST_IDS.has(selectedAd.id) ? "Iklan pengujian. Barang ini tidak untuk dijual." : "Detail lengkap dan fitur kontak belum tersedia."}</p></>}<button type="button" className={secondary} onClick={() => toggleFavorite(selectedAd.id)}>{favorites.includes(selectedAd.id) ? "Hapus favorit" : "Simpan favorit"}</button></Modal>}
         {gate === "chat-login" && <Modal title="Masuk untuk Memulai Chat" onClose={()=>setGate(null)}><div className="space-y-3 text-center"><div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-blue-50 text-blue-600" aria-hidden="true"><span className="grid h-7 w-7 place-items-center"><UIIcon name="chat" /></span></div><p className="text-sm text-slate-600">Masuk dengan email Anda untuk mengirim dan menerima pesan.</p><button type="button" className={primary} onClick={()=>beginAuthentication("chat-entry")}>Masuk</button><button type="button" className={`${secondary} w-full`} onClick={()=>setGate(null)}>Nanti saja</button></div></Modal>}
         {chatChecking && <Modal title="Pesan" onClose={()=>setGate(null)}><p role="status" className="py-4 text-center text-sm text-slate-600">Memeriksa akun…</p></Modal>}
