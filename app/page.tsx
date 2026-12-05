@@ -1227,6 +1227,8 @@ export default function CabuciApp() {
   const draftOwnerRef=useRef<string|null>(null);
   function clearSellDraft(){
     sellAbortRef.current?.abort();
+    sellAbortRef.current = null;
+    sellPublishRef.current = false;
     sellJobRef.current = null;
     setSellLocked(false);
     setSellSaved(false);
@@ -1447,125 +1449,7 @@ export default function CabuciApp() {
       if(draftOwnerRef.current===owner)setPreviews(current => [...current, ...images].slice(0, 5));
     });
   }
-  async function publishSavedListing() {
-    if (
-      sellPublishRef.current ||
-      sellPublishing ||
-      sellPublished ||
-      !sellSaved ||
-      !sellConfirmed ||
-      busy !== null
-    ) return;
-
-    const job = sellJobRef.current;
-
-    if (
-      !job ||
-      !account ||
-      !sellAuthorized ||
-      job.owner !== account.id ||
-      draftOwnerRef.current !== job.owner ||
-      previews.length < 1 ||
-      previews.length > 5 ||
-      sellUploaded !== previews.length
-    ) {
-      setSellPublishMessage(
-        "Iklan belum siap ditayangkan."
-      );
-      return;
-    }
-
-    sellPublishRef.current = true;
-    setSellPublishing(true);
-    setSellPublishMessage("Memeriksa iklan...");
-
-    const controller = new AbortController();
-    sellAbortRef.current = controller;
-
-    const stillCurrent = () =>
-      !controller.signal.aborted &&
-      sellJobRef.current === job &&
-      draftOwnerRef.current === job.owner;
-
-    try {
-      const session = await accountRequest(
-        {action: "session"},
-        controller.signal
-      );
-
-      if (!stillCurrent()) return;
-
-      if (
-        !session.ok ||
-        !validAccount(session.data.account) ||
-        session.data.account.id !== job.owner
-      ) {
-        setSellPublishMessage(
-          "Silakan masuk kembali untuk menerbitkan iklan."
-        );
-        return;
-      }
-
-      setSellPublishMessage("Menerbitkan iklan...");
-
-      const response = await fetch(
-        "/api/cabuci-listing-publish",
-        {
-          method: "POST",
-          credentials: "same-origin",
-          signal: controller.signal,
-          headers: {
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({
-            action: "publish",
-            listing_id: job.listingId,
-            confirm: true
-          })
-        }
-      );
-
-      const data = await response.json().catch(() => null);
-
-      if (!stillCurrent()) return;
-
-      if (
-        !response.ok ||
-        data?.ok !== true ||
-        data?.listing_id !== job.listingId ||
-        data?.status !== "published"
-      ) {
-        setSellPublishMessage(
-          typeof data?.error === "string"
-            ? data.error
-            : "Status iklan belum terkonfirmasi. Coba lagi."
-        );
-        return;
-      }
-
-      setSellPublished(true);
-      setSellPublishMessage(
-        "Iklan berhasil diterbitkan!"
-      );
-
-    } catch {
-      if (stillCurrent()) {
-        setSellPublishMessage(
-          "Koneksi terputus. Coba lagi untuk memastikan status iklan."
-        );
-      }
-    } finally {
-      if (sellAbortRef.current === controller) {
-        sellAbortRef.current = null;
-      }
-      sellPublishRef.current = false;
-      if (stillCurrent()) {
-        setSellPublishing(false);
-      }
-    }
-  }
-
-  function publishAd(e: FormEvent<HTMLFormElement>) {
+  async function publishSavedListing() {     if (sellPublishRef.current || sellPublishing || sellPublished) return;      if (busy !== null || sellSavingRef.current) {       setSellPublishMessage("Penyimpanan masih berlangsung.");       return;     }      if (!sellSaved || !sellConfirmed) {       setSellPublishMessage("Periksa dan konfirmasi informasi iklan terlebih dahulu.");       return;     }      const job = sellJobRef.current;      if (!job || !account || !sellAuthorized ||         job.owner !== account.id ||         draftOwnerRef.current !== job.owner) {       setSellPublishMessage("Sesi draf tidak tersedia. Silakan masuk kembali.");       return;     }      if (previews.length < 1 || previews.length > 5 ||         sellUploaded !== previews.length ||         job.photoIds.length !== previews.length) {       setSellPublishMessage("Pastikan seluruh foto telah berhasil disimpan.");       return;     }      const controller = new AbortController();      sellPublishRef.current = true;     sellAbortRef.current = controller;     setSellPublishing(true);     setSellPublishMessage("Menerbitkan iklan...");      const stillCurrent = () =>       !controller.signal.aborted &&       sellJobRef.current === job &&       draftOwnerRef.current === job.owner;      const timer = setTimeout(() => controller.abort(), 30000);      try {       const response = await fetch("/api/cabuci-listing-publish", {         method: "POST",         credentials: "same-origin",         cache: "no-store",         signal: controller.signal,         headers: {"Content-Type": "application/json"},         body: JSON.stringify({           action: "publish",           listing_id: job.listingId,           confirm: true         })       });        const data = await response.json().catch(() => null);        if (!stillCurrent()) return;        if (response.status === 401) {         setSellPublishMessage("Sesi masuk telah berakhir. Silakan masuk kembali.");         return;       }        if (!response.ok || data?.ok !== true ||           data?.listing_id !== job.listingId ||           data?.status !== "published") {         setSellPublishMessage(           typeof data?.error === "string"             ? data.error             : "Penerbitan belum terkonfirmasi. Silakan coba lagi."         );         return;       }        setSellPublished(true);       setSellPublishMessage("Iklan berhasil diterbitkan!");      } catch {       if (sellJobRef.current === job &&           draftOwnerRef.current === job.owner) {         setSellPublishMessage(           "Status penerbitan belum terkonfirmasi. Silakan coba lagi."         );       }     } finally {       clearTimeout(timer);        if (sellAbortRef.current === controller) {         sellAbortRef.current = null;         sellPublishRef.current = false;          if (sellJobRef.current === job &&             draftOwnerRef.current === job.owner) {           setSellPublishing(false);         }       }     }   }    function publishAd(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
 
     if (busy || sellSavingRef.current || sellSaved) return;
@@ -1602,7 +1486,7 @@ export default function CabuciApp() {
     const rawLocation = newDistrict.trim().toLowerCase();
     const district =
       locationMap[rawLocation] ||
-      locationMap[rawLocation.replace(/\\s+/g, "-")];
+      locationMap[rawLocation.replace(/\s+/g, "-")];
 
     if (title.length < 3 || !description) {
       tell("Lengkapi nama dan deskripsi barang.", true);
