@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import type { ChangeEvent, FormEvent, ReactNode } from "react";
 import Image from "next/image";
 import { BATAM_DISTRICTS } from "./data";
-import type { Category } from "./data";
+import type { AdItem, Category } from "./data";
 import { activeCampaign, campaignImage, validCampaign, chooseCampaigns, validSlotPolicy, DEFAULT_SLOT_POLICY, adContext, matchesAudience, audienceWeight, DISTRICT_TARGETS, DISTRICT_LABELS } from "./cabuci-advertising";
 import type { Campaign, SlotPolicy, AdContext } from "./cabuci-advertising";
 
@@ -329,13 +329,13 @@ const DEMO_PHOTOS: DemoPhoto[] = [
   }
 ];
 // END CABUCI LOCAL DEMO ASSETS
-void DEMO_PHOTOS; // Retain generated asset block for build tooling; never used by live feed.
 const ALL_DISTRICT = "Semua Batam";
 // V12.7.2: official district filters plus legacy area labels. Preserve listing input
 // options and demo locations until the listing API/data migration is audited.
 const LISTING_DISTRICTS = Array.from(new Set<string>([ALL_DISTRICT, ...BATAM_DISTRICTS]));
 const OFFICIAL_DISTRICTS = DISTRICT_TARGETS.map(d => DISTRICT_LABELS[d]);
 const DISTRICTS = Array.from(new Set<string>([...OFFICIAL_DISTRICTS, ...LISTING_DISTRICTS]));
+const DEMO_DISTRICTS = LISTING_DISTRICTS.filter((d) => d !== ALL_DISTRICT && d.trim());
 const districtText = (value: string) => value.trim().toLocaleLowerCase("id-ID").replace(/\s+/g, " ");
 function canonicalDistrict(value: string): string {
   const name = districtText(value);
@@ -346,6 +346,33 @@ function canonicalDistrict(value: string): string {
   const context = adContext(value, "semua");
   return context.district === "unknown" ? value : DISTRICT_LABELS[context.district];
 }
+function isOfficialDistrict(value: string): boolean {
+  return OFFICIAL_DISTRICTS.some(d => districtText(d) === districtText(value));
+}
+function matchesListingDistrict(listing: string, selected: string): boolean {
+  if (selected === ALL_DISTRICT) return true;
+  if (districtText(listing) === districtText(selected)) return true;
+  return isOfficialDistrict(selected) && districtText(canonicalDistrict(listing)) === districtText(selected);
+}
+const DEMO_PREFIX = "cabuci-demo-v7:";
+// Demo objects are assigned ONCE. Never clone a listing for another district.
+const DEMO_ADS: AdItem[] = DEMO_PHOTOS.flatMap((photo, i): AdItem[] => {
+  const district = DEMO_DISTRICTS[i % DEMO_DISTRICTS.length];
+  if (!district) return [];
+  return [{
+    id: `${DEMO_PREFIX}${photo.slug}`,
+    title: photo.title, price: photo.price, category: photo.category, district,
+    distanceKm: 0, sellerName: "Katalog demo CABUCI", isVerified: false, whatsapp: "",
+    views: 0, waClicks: 0,
+    description: `${photo.description}
+
+Harga dan wilayah hanya simulasi. Foto stok Pexels, bukan foto objek penjual atau bukti lokasi. Sumber: ${photo.origin}`,
+    image: photo.image, images: [photo.image], moderationStatus: "approved", availability: "Available",
+    objectChecked: false, ownershipDocsReviewed: false, isPriority: i === 0,
+  }];
+});
+const isDemoListing = (ad: HybridItem): ad is AdItem => /^cabuci-demo(?:-v\d+)?:/i.test(ad.id);
+const normalizeText = (value: string) => value.normalize("NFKC").toLocaleLowerCase("id-ID").replace(/[^\w\u00C0-\u024F]+/g, " ").trim();
 function imageKey(src: string): string {
   const trimmed = src.trim();
   const data = /^data:image\/(?:jpeg|png|webp);base64,([\s\S]*)$/i.exec(trimmed);
@@ -359,10 +386,57 @@ function imageKey(src: string): string {
     return url.href;
   } catch { return trimmed; }
 }
+function uniqueImages(sources: string[]): string[] {
+  const seen = new Set<string>();
+  return sources.filter((src) => {
+    if (!src.trim()) return false;
+    const key = imageKey(src);
+    if (seen.has(key)) return false;
+    seen.add(key); return true;
+  });
+}
+function listingImages(ad: AdItem): string[] {
+  return uniqueImages([ad.image, ...(ad.images ?? [])]);
+}
+function objectKey(ad: AdItem): string {
+  // Cross-account / cross-district metadata supplied by the server, if available.
+  const record = ad as unknown as Record<string, unknown>;
+  for (const key of ["objectId", "objectFingerprint", "objectDna", "objectDNA", "objectHash"]) {
+    const value = record[key];
+    if (typeof value === "string" && value.trim()) return normalizeText(value);
+  }
+  return "";
+}
+function textKey(ad: Pick<AdItem, "title" | "description" | "category">): string {
+  const title = normalizeText(ad.title), desc = normalizeText(ad.description);
+  // Generic titles alone are not sufficient evidence of duplication.
+  return title && desc ? `${ad.category}|${title}|${desc}` : "";
+}
+function dedupeListings(input: AdItem[]): AdItem[] {
+  const ids = new Set<string>(), objects = new Set<string>(), texts = new Set<string>(), photos = new Set<string>();
+  const output: AdItem[] = [];
+  for (const ad of input) {
+    const images = listingImages(ad), object = objectKey(ad), text = textKey(ad);
+    const keys = images.map(imageKey);
+    if (!images.length || ids.has(ad.id) || (object && objects.has(object)) || (text && texts.has(text)) || keys.some((key) => photos.has(key))) continue;
+    ids.add(ad.id); if (object) objects.add(object); if (text) texts.add(text);
+    keys.forEach((key) => photos.add(key));
+    output.push({ ...ad, image: images[0], images });
+  }
+  return output;
+}
+function filterDemoAds(query: string, district: string, category: Category, favoritesOnly: boolean, favorites: string[]) {
+  const words = query.trim().toLocaleLowerCase("id-ID").split(/\s+/).filter(Boolean);
+  return dedupeListings(DEMO_ADS).filter((ad) => matchesListingDistrict(ad.district, district) &&
+    (category === "semua" || ad.category === category) && (!favoritesOnly || favorites.includes(ad.id)) &&
+    words.every((word) => `${ad.title} ${ad.category} ${ad.district} ${ad.description}`.toLocaleLowerCase("id-ID").includes(word)));
+}
+
 type MarketplaceItem = {
   id: string; title: string; price: number; category: Exclude<Category, "semua">;
   district: string; image: string; publishedAt: string;
 };
+type HybridItem = AdItem | MarketplaceItem;
 type MarketplaceCursor = { before_at: string; before_id: string };
 type MarketplacePage = { items: MarketplaceItem[]; cursor: MarketplaceCursor | null };
 type MarketplaceState = MarketplacePage & { key: string; loading: boolean; error: boolean };
@@ -395,7 +469,7 @@ async function loadMarketplacePage(query: string, cursor: MarketplaceCursor | nu
     next = {before_at: c.before_at, before_id: c.before_id};
     if (cursor && next.before_at === cursor.before_at && next.before_id === cursor.before_id) throw new Error("Repeated cursor");
   }
-  return {items, cursor: next};
+  return {items: Array.from(new Map(items.map(item => [item.id, item])).values()), cursor: next};
 }
 function useMarketplaceFeed(query: string | null) {
   const [attempt, setAttempt] = useState(0);
@@ -434,6 +508,15 @@ function useMarketplaceFeed(query: string | null) {
   return {...view,more,retry:() => setAttempt(n => n + 1)};
 }
 
+// Seed policy: preserve all assets; reduce only the visible example count.
+function hybridSeedLimit(liveCount: number) {
+  return Math.max(0, 30 - Math.max(0, liveCount - 10));
+}
+const STAGING_TEST_IDS = new Set([
+  "23adb5ac-9a5d-4da0-8cf1-43a2d2ab19e9",
+  "4c31d6a1-f61d-4a10-b74b-000a384eafe0"
+]);
+
 // V11 — independent CABUCI house campaigns, never duplicate product listings.
 // Replace campaign copy/targets with approved sponsor creative only after commercial approval.
 type PromoFormat = "strip" | "tile" | "feature" | "portrait" | "compact";
@@ -443,12 +526,12 @@ function asPromo(c: Campaign): FeedPromo {
   const target: PromoTarget = c.target === "sell" || c.target === "radar" || c.target === "favorites" || c.target === "spotlight" ? { tab: c.target } : { tab: "home", category: c.target };
   return { id:c.id, format:c.format === "top" ? "strip" : c.format, theme:c.theme, title:c.title, description:c.description, cta:c.cta, target, image:campaignImage(c), priority:c.priority, placement:c.placement, relevanceWeight:audienceWeight(c), frequencyCap:c.frequency_cap??0 };
 }
-type FeedEntry = { kind: "listing"; ad: MarketplaceItem } | { kind: "promo"; promo: FeedPromo };
+type FeedEntry = { kind: "listing"; ad: HybridItem } | { kind: "promo"; promo: FeedPromo };
 function feedRandom(seed: number) {
   let state = seed >>> 0;
   return () => { state = (Math.imul(state, 1664525) + 1013904223) >>> 0; return state / 4294967296; };
 }
-function buildHomeFeed(listings: readonly MarketplaceItem[], enabled: boolean, seed: number, source: readonly FeedPromo[], policy: Readonly<SlotPolicy> = DEFAULT_SLOT_POLICY): FeedEntry[] {
+function buildHomeFeed(listings: readonly HybridItem[], enabled: boolean, seed: number, source: readonly FeedPromo[], policy: Readonly<SlotPolicy> = DEFAULT_SLOT_POLICY): FeedEntry[] {
   if (!enabled || listings.length < 6) return listings.map((ad) => ({ kind: "listing", ad }));
   const random = feedRandom(seed);
   const selected = chooseCampaigns(source, Math.min(5, Math.floor(listings.length / 6)), feedRandom(seed ^ 0x6ac813), policy);
@@ -1191,13 +1274,14 @@ export default function CabuciApp() {
   const [favorites, saveFavorites] = useLocalData("batamgo_fav_v1", emptyFav, isFavorites);
   const [radars, saveRadars] = useLocalData("cabuci_radars_v1", emptyRadars, isRadars);
   const [onlyFavorites, setOnlyFavorites] = useState(false);
+  const [spotlightIdx, setSpotlightIdx] = useState(0);
   const [feedSeed, setFeedSeed] = useState(0);
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [slotPolicy, setSlotPolicy] = useState<Readonly<SlotPolicy>>(DEFAULT_SLOT_POLICY);
   const [selectedCategory, setSelectedCategory] = useState<Category>("semua");
   const [selectedDistrict, setSelectedDistrict] = useState("Semua Batam");
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedAd, setSelectedAd] = useState<MarketplaceItem | null>(null);
+  const [selectedAd, setSelectedAd] = useState<HybridItem | null>(null);
   const [radarKeyword, setRadarKeyword] = useState("");
   const [radarDistrict, setRadarDistrict] = useState("Semua Batam");
   const [newTitle, setNewTitle] = useState("");
@@ -1263,7 +1347,8 @@ export default function CabuciApp() {
         if(validSlotPolicy(data.slot_policy)) setSlotPolicy(data.slot_policy);
       }
     }).catch(()=>{ /* catalog remains available; advertising fails closed */ });
-    return () => { controller.abort(); };
+    const timer = window.setInterval(() => setSpotlightIdx((i) => (i + 1) % 1000000), 4000);
+    return () => { controller.abort(); window.clearInterval(timer); };
   }, []);
   useEffect(() => {
     const now=Date.now(); const ends=campaigns.flatMap(c=>c.ends_at ? [Date.parse(c.ends_at)] : []).filter(t=>Number.isFinite(t));
@@ -1383,7 +1468,13 @@ export default function CabuciApp() {
     return q.toString();
   }, [discoveryActive, invalidDistrict, selectedCategory, districtFilter, searchQuery]);
   const marketplace = useMarketplaceFeed(feedQuery);
-  const filteredAds = useMemo(() => onlyFavorites ? marketplace.items.filter(ad => favorites.includes(ad.id)) : marketplace.items, [marketplace.items, onlyFavorites, favorites]);
+  const seedAds = useMemo(() => filterDemoAds(searchQuery, selectedDistrict, selectedCategory, onlyFavorites, favorites), [searchQuery, selectedDistrict, selectedCategory, onlyFavorites, favorites]);
+  const filteredAds = useMemo<HybridItem[]>(() => {
+    const live = onlyFavorites ? marketplace.items.filter(ad => favorites.includes(ad.id)) : marketplace.items;
+    // Favorites retain their saved examples regardless of feed transition.
+    const seeds = onlyFavorites ? seedAds : seedAds.slice(0, hybridSeedLimit(marketplace.items.length));
+    return [...live, ...seeds];
+  }, [marketplace.items, seedAds, onlyFavorites, favorites]);
   const showFeedPromos = activeTab === "home" && !onlyFavorites && !searchQuery.trim();
   const audienceContext=useMemo(()=>adContext(canonicalDistrict(selectedDistrict),selectedCategory),[selectedDistrict,selectedCategory]);
   // Capture counts when context or eligible inventory changes, not while scrolling.
@@ -1392,7 +1483,8 @@ export default function CabuciApp() {
   const topCampaign = useMemo(()=>chooseCampaigns(eligibleCampaigns.filter(c=>c.format==="top").map(c=>({...c,relevanceWeight:audienceWeight(c)})), 1, feedRandom(feedSeed ^ 0x35a827))[0], [eligibleCampaigns,feedSeed]);
   const topVisibilityRef=useAdVisibility<HTMLButtonElement>(topCampaign?.id,Boolean(showFeedPromos&&topCampaign&&(topCampaign.id==="top-original"||topCampaign.image_hash)),audienceContext,topCampaign?.frequency_cap??0);
   const homeFeed = useMemo(() => buildHomeFeed(filteredAds, showFeedPromos, feedSeed, feedCampaigns, slotPolicy), [filteredAds, showFeedPromos, feedSeed, feedCampaigns, slotPolicy]);
-  const spot = filteredAds[0] ?? null;
+  const prios = filteredAds.filter(isDemoListing).filter(a => a.isPriority);
+  const spot = filteredAds.find(a => !isDemoListing(a)) ?? (prios.length ? prios[spotlightIdx % prios.length] : null);
   const tell = (text: string, error = false) => setNotice({ text, error });
   async function run(name: string, action: () => Promise<void>) {
     if (busy) return;
@@ -1672,7 +1764,7 @@ export default function CabuciApp() {
   }
   return (
     <div className="cabuci-shell min-h-screen flex justify-center font-sans text-slate-900">
-      <div className="cabuci-app min-h-screen flex flex-col relative" data-cabuci-revision="V13.1_LIVE_MARKETPLACE">
+      <div className="cabuci-app min-h-screen flex flex-col relative" data-cabuci-revision="V13.1_HYBRID_MARKETPLACE">
         <style>{CABUCI_CSS}</style>
         <header className="cabuci-header">
           <div className="cabuci-brand-row">
@@ -1713,17 +1805,20 @@ export default function CabuciApp() {
             </section>}
             {activeTab === "favorites" && <h2 className="cabuci-section-title">Favorit</h2>}
             {selectedDistrict !== "Semua Batam" && <button type="button" className={secondary} onClick={() => setSelectedDistrict("Semua Batam")}>{selectedDistrict} · Hapus filter ×</button>}
-            {invalidDistrict ? <p className={panel}>Pilih kecamatan atau Semua Batam untuk mencari barang.</p> : filteredAds.length === 0 ? <div className={panel} role="status">{marketplace.loading ? "Memuat barang…" : marketplace.error ? "Barang belum dapat dimuat." : onlyFavorites ? (marketplace.cursor ? "Belum ada favorit pada halaman ini. Muat barang lainnya." : "Belum ada barang favorit yang tersedia.") : "Belum ada barang yang sesuai. Coba pencarian lain."}</div> : <div className="cabuci-listings" aria-label={onlyFavorites ? "Iklan favorit" : "Iklan di Batam"}>{homeFeed.map((entry) => {
+            {marketplace.loading && !marketplace.items.length && <p role="status" className="text-xs text-slate-500">Memuat iklan terbaru…</p>}
+            {invalidDistrict && <p role="status" className="text-xs text-slate-500">Pilih kecamatan untuk melihat iklan aktual.</p>}
+            {filteredAds.length === 0 ? <p className={panel}>{marketplace.loading ? "Memuat barang…" : marketplace.error ? "Barang belum dapat dimuat." : onlyFavorites && marketplace.cursor ? "Belum ada favorit pada halaman ini. Muat barang lainnya." : "Belum ada barang yang sesuai. Coba pencarian lain."}</p> : <div className="cabuci-listings" aria-label={onlyFavorites ? "Iklan favorit" : "Iklan di Batam"}>{homeFeed.map((entry) => {
               if (entry.kind === "promo") return <FeedPromoCard key={`promo:${entry.promo.id}`} promo={entry.promo} onActivate={activateFeedPromo} context={audienceContext} />;
               const ad = entry.ad;
               return <article key={`listing:${ad.id}`} className="cabuci-listing">
               <button type="button" className="cabuci-listing-open" onClick={() => setSelectedAd(ad)}>
-                <div className="cabuci-listing-media"><Photo key={ad.image} src={ad.image} alt={ad.title} className="cabuci-listing-photo" /></div>
-                <div className="cabuci-listing-copy"><h3 title={ad.title}>{ad.title}</h3><p title={fmtRp(ad.price)}>{compactRp(ad.price)}</p><span className="cabuci-listing-location">{ad.district}</span></div>
+                <div className="cabuci-listing-media"><Photo key={ad.image} src={ad.image} alt={ad.title} className="cabuci-listing-photo" />{isDemoListing(ad) ? <span className="cabuci-demo-tag" title={`Lokasi simulasi: ${ad.district}`}>Contoh</span> : STAGING_TEST_IDS.has(ad.id) ? <span className="cabuci-demo-tag">Uji coba</span> : null}</div>
+                <div className="cabuci-listing-copy"><h3 title={ad.title}>{ad.title}</h3><p title={fmtRp(ad.price)}>{compactRp(ad.price)}</p>{!isDemoListing(ad) && <span className="cabuci-listing-location">{ad.district}</span>}</div>
               </button>
               <button type="button" aria-label={`Favorit ${ad.title}`} aria-pressed={favorites.includes(ad.id)} onClick={() => toggleFavorite(ad.id)} className={`cabuci-heart ${favorites.includes(ad.id) ? "cabuci-heart-active" : ""}`}><UIIcon name="heart" filled={favorites.includes(ad.id)} /></button>
             </article>; })}</div>}
-            {marketplace.error && <button type="button" className={`${secondary} w-full`} onClick={() => marketplace.cursor ? void marketplace.more() : marketplace.retry()}>Coba lagi</button>}
+            {filteredAds.some(isDemoListing) && <p className="cabuci-catalog-note">Iklan berlabel Contoh adalah ilustrasi, bukan barang yang dijual.</p>}
+            {marketplace.error && <div role="status" className="space-y-2"><p className="text-xs text-slate-600">Iklan aktual belum dapat dimuat.</p><button type="button" className={`${secondary} w-full`} onClick={() => marketplace.cursor ? void marketplace.more() : marketplace.retry()}>Coba lagi</button></div>}
             {!marketplace.error && marketplace.cursor && <button type="button" className={`${secondary} w-full`} disabled={marketplace.loading} onClick={() => void marketplace.more()}>{marketplace.loading ? "Memuat…" : "Muat lebih banyak"}</button>}
           </>}
           {activeTab === "radar" && <>
@@ -2023,13 +2118,7 @@ export default function CabuciApp() {
         <nav aria-label="Navigasi utama" className="cabuci-nav">{TABS.map((t) => <button type="button" key={t.id} aria-label={t.label} aria-current={activeTab === t.id ? "page" : undefined} onClick={() => changeTab(t.id)} disabled={busy !== null} className={`cabuci-nav-item ${t.id === "sell" ? "cabuci-nav-sell" : ""} ${activeTab === t.id ? "cabuci-nav-active" : ""}`}>
           <span className={t.id === "sell" ? "cabuci-sell-circle" : "cabuci-nav-icon"}><UIIcon name={t.icon} /></span>{t.id !== "sell" && <span>{t.label}</span>}
         </button>)}</nav>
-        {selectedAd && <Modal title="Detail iklan" onClose={() => setSelectedAd(null)}>
-          <Photo key={selectedAd.image} src={selectedAd.image} alt={selectedAd.title} className="h-52 w-full rounded-xl object-contain bg-slate-100" />
-          <h3 className="font-bold break-words">{selectedAd.title}</h3>
-          <p className="text-lg font-extrabold text-blue-700">{fmtRp(selectedAd.price)}</p>
-          <p className="text-xs text-slate-500">{selectedAd.district} · {CATS.find(c => c.id === selectedAd.category)?.label}</p>
-          <button type="button" className={secondary} onClick={() => toggleFavorite(selectedAd.id)}>{favorites.includes(selectedAd.id) ? "Hapus favorit" : "Simpan favorit"}</button>
-        </Modal>}
+        {selectedAd && <Modal title="Detail iklan" onClose={() => setSelectedAd(null)}><Photo key={selectedAd.image} src={selectedAd.image} alt={selectedAd.title} className="h-52 w-full rounded-xl object-cover" />{isDemoListing(selectedAd) && Array.isArray(selectedAd.images) && <div className="grid grid-cols-4 gap-2">{listingImages(selectedAd).filter(src => imageKey(src) !== imageKey(selectedAd.image)).slice(0, 3).map((src, i) => <Photo key={i} src={src} alt={`Foto ${i + 1}`} className="h-16 w-full rounded-lg object-cover" />)}</div>}<h3 className="font-bold">{selectedAd.title}</h3><p className="text-lg font-extrabold text-blue-700">{fmtRp(selectedAd.price)}</p><p className="text-xs text-slate-500">{selectedAd.district} · {CATS.find(c => c.id === selectedAd.category)?.label ?? selectedAd.category}{isDemoListing(selectedAd) ? " · Contoh" : ""}</p>{isDemoListing(selectedAd) ? <><p className="whitespace-pre-wrap break-words text-sm">{selectedAd.description}</p><p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-900">Contoh katalog, bukan barang yang ditawarkan penjual. Chat tidak tersedia.</p></> : <><p className="text-sm text-slate-600">{STAGING_TEST_IDS.has(selectedAd.id) ? "Iklan pengujian. Barang ini tidak untuk dijual." : "Detail lengkap dan fitur kontak belum tersedia."}</p></>}<button type="button" className={secondary} onClick={() => toggleFavorite(selectedAd.id)}>{favorites.includes(selectedAd.id) ? "Hapus favorit" : "Simpan favorit"}</button></Modal>}
         {gate === "chat-login" && <Modal title="Masuk untuk Memulai Chat" onClose={()=>setGate(null)}><div className="space-y-3 text-center"><div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-blue-50 text-blue-600" aria-hidden="true"><span className="grid h-7 w-7 place-items-center"><UIIcon name="chat" /></span></div><p className="text-sm text-slate-600">Masuk dengan email Anda untuk mengirim dan menerima pesan.</p><button type="button" className={primary} onClick={()=>beginAuthentication("chat-entry")}>Masuk</button><button type="button" className={`${secondary} w-full`} onClick={()=>setGate(null)}>Nanti saja</button></div></Modal>}
         {chatChecking && <Modal title="Pesan" onClose={()=>setGate(null)}><p role="status" className="py-4 text-center text-sm text-slate-600">Memeriksa akun…</p></Modal>}
         {gate === "chat-unavailable" && <Modal title="Pesan belum dapat dibuka" onClose={()=>setGate(null)}><p className="text-sm text-slate-600">Akun belum dapat diverifikasi. Silakan coba lagi.</p><button type="button" className={primary} onClick={()=>setGate("chat-check")}>Coba lagi</button><button type="button" className={`${secondary} w-full`} onClick={()=>setGate(null)}>Batal</button></Modal>}
