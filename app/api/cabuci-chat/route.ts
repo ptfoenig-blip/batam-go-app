@@ -122,7 +122,7 @@ export async function POST(req:Request){
       if(!only(['action','thread_id','ack_id','limit','before_no'])||!uuid(b.ack_id))return fail(400,'Permintaan tidak valid.');
       const limit=b.limit===undefined?30:b.limit,before=b.before_no===undefined?null:b.before_no;
       if(!positiveInt(limit)||limit>50||(before!==null&&!positiveInt(before)))return fail(400,'Permintaan tidak valid.');
-      name='cabuci_chat_read_v131';args={...common,p_ack_id:b.ack_id,p_limit:limit,p_before_no:before};
+      name='cabuci_chat_read_v134';args={...common,p_ack_id:b.ack_id,p_limit:limit,p_before_no:before};
     }else if(b.action==='send'){
       if(!only(['action','thread_id','ack_id','client_message_id','body'])||!uuid(b.ack_id)||!uuid(b.client_message_id))return fail(400,'Permintaan tidak valid.');
       const screened=screenChatText(b.body);
@@ -179,7 +179,8 @@ export async function POST(req:Request){
         const checked=screenChatText(m.body);
         messages.push({message_no:m.message_no,is_mine:m.is_mine,body:checked.ok?checked.body:'Pesan disembunyikan demi keamanan.',created_at:m.created_at});
       }
-      return reply({ok:true,thread_id:d.thread_id,messages,has_more:d.has_more,next_before_no:d.next_before_no});
+      if(!nonnegativeInt(d.peer_read_no))return fail(502,'Layanan belum tersedia.');
+      return reply({ok:true,thread_id:d.thread_id,messages,has_more:d.has_more,next_before_no:d.next_before_no,peer_read_no:d.peer_read_no});
     }
     if(!positiveInt(d.message_no)||!timestamp(d.created_at)||typeof d.duplicate!=='boolean')return fail(502,'Layanan belum tersedia.');
     return reply({ok:true,thread_id:d.thread_id,message_no:d.message_no,created_at:d.created_at,duplicate:d.duplicate});

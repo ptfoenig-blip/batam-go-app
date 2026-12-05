@@ -1154,6 +1154,9 @@ function ChatConversation({thread,accountId,onBack,onExpired,initialAck,listing}
   const [reportNo,setReportNo]=useState<number|null>(null);
   const [moderationError,setModerationError]=useState('');
   const readThrough=useRef(0);
+  // CABUCI_CHAT_SYNC_V134 — server-backed read receipts and foreground-only adaptive sync.
+  const [peerRead,setPeerRead]=useState(0);
+  const lastChatActivity=useRef(Date.now());
   const reasons=[['fraud','Indikasi penipuan'],['personal_data','Penyalahgunaan data pribadi'],['spam','Spam'],['harassment','Pelecehan'],['prohibited_content','Konten terlarang'],['other','Lainnya']];
   const pending=useRef<{body:string;id:string}|null>(null);
   const newest=useRef(0);
@@ -1163,7 +1166,7 @@ function ChatConversation({thread,accountId,onBack,onExpired,initialAck,listing}
   const bottom=useRef<HTMLDivElement>(null);
   const scroller=useRef<HTMLDivElement>(null);
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;request.current?.abort();request.current=null;pending.current=null;};},[]);
-  function closeAccess(message:string){newest.current=0;setMessages([]);setReady(false);setOlder(null);setAck(null);setDraft('');pending.current=null;setPrivacyWarning(false);setModeration(null);setBlock(null);setError(message);setClosed(true);}
+  function closeAccess(message:string){setPeerRead(0);newest.current=0;setMessages([]);setReady(false);setOlder(null);setAck(null);setDraft('');pending.current=null;setPrivacyWarning(false);setModeration(null);setBlock(null);setError(message);setClosed(true);}
   function deny(status:number){
     if(status===401){closeAccess('');expiredRef.current();return true;}
     if(status===403){closeAccess('Percakapan tidak dapat dibuka. Silakan kembali ke Pesan.');return true;}
@@ -1222,6 +1225,8 @@ function ChatConversation({thread,accountId,onBack,onExpired,initialAck,listing}
     if(deny(r.status))return;
     const d=r.data;
     if(!r.ok||d.thread_id!==thread.thread_id||!Array.isArray(d.messages)||d.messages.length>30||!d.messages.every(validChatMessage)||typeof d.has_more!=='boolean'||(d.has_more?(!Number.isSafeInteger(d.next_before_no)||d.next_before_no<1):d.next_before_no!==null))throw new Error('read');
+    if(!Number.isSafeInteger(d.peer_read_no)||d.peer_read_no<0)throw new Error('read cursor');
+    setPeerRead(old=>Math.max(old,d.peer_read_no));
     const page=d.messages as ChatMessageRow[];
     if(page.some((m,i)=>i>0&&m.message_no<=page[i-1].message_no))throw new Error('order');
     if(before!==undefined&&page.some(m=>m.message_no>=before))throw new Error('cursor');
@@ -1229,8 +1234,15 @@ function ChatConversation({thread,accountId,onBack,onExpired,initialAck,listing}
     const box=scroller.current;const preserve=before!==undefined&&box?{height:box.scrollHeight,top:box.scrollTop}:null;
     const stick=!box||box.scrollHeight-box.scrollTop-box.clientHeight<100;
     const gap=before===undefined&&newest.current>0&&page.length>0&&page[0].message_no>newest.current+1;
-    if(before===undefined&&page.length)newest.current=page[page.length-1].message_no;
-    setMessages(old=>mergeChatMessages(gap?[]:old,page));
+    if(before===undefined&&page.length){
+      const n=page[page.length-1].message_no;
+      if(n>newest.current)lastChatActivity.current=Date.now();
+      newest.current=n;
+    }
+    setMessages(old=>{
+      const next=mergeChatMessages(gap?[]:old,page);
+      return next.length===old.length&&next.every((m,i)=>m.message_no===old[i].message_no&&m.body===old[i].body&&m.created_at===old[i].created_at&&m.is_mine===old[i].is_mine)?old:next;
+    });
     if(before!==undefined||!ready||gap)setOlder(d.has_more?d.next_before_no:null);
     setReady(true);
     if(preserve||stick)window.requestAnimationFrame(()=>{if(!alive.current||signal.aborted)return;if(preserve&&scroller.current)scroller.current.scrollTop=preserve.top+scroller.current.scrollHeight-preserve.height;else bottom.current?.scrollIntoView({block:'nearest'});});
@@ -1253,9 +1265,21 @@ function ChatConversation({thread,accountId,onBack,onExpired,initialAck,listing}
   function refresh(){if(!ack||closed)return;setError('');void run(signal=>readPage(ack,signal));}
   useEffect(()=>{
     if(!ack||closed)return;
-    const tick=()=>{if(Date.parse(ack.expires_at)<=Date.now()){request.current?.abort();closeAccess('Silakan buka kembali percakapan untuk melanjutkan.');return;}if(document.visibilityState==='visible'&&!request.current&&!moderation&&!privacyWarning)void run(signal=>readPage(ack,signal),true);};
-    const timer=window.setInterval(tick,12000);window.addEventListener('focus',tick);
-    return()=>{window.clearInterval(timer);window.removeEventListener('focus',tick);};
+    let timer=0, stopped=false, inTick=false;
+    const schedule=()=>{
+      window.clearTimeout(timer);
+      if(stopped||document.visibilityState!=='visible'||moderation||privacyWarning)return;
+      timer=window.setTimeout(()=>void tick(),Date.now()-lastChatActivity.current<60000?4000:12000);
+    };
+    const tick=async()=>{
+      if(stopped||inTick||document.visibilityState!=='visible'||moderation||privacyWarning)return;
+      if(Date.parse(ack.expires_at)<=Date.now()){request.current?.abort();closeAccess('Silakan buka kembali percakapan untuk melanjutkan.');return;}
+      inTick=true;
+      try{if(!request.current)await run(signal=>readPage(ack,signal),true);}finally{inTick=false;schedule();}
+    };
+    const wake=()=>{window.clearTimeout(timer);if(document.visibilityState==='visible'){lastChatActivity.current=Date.now();void tick();}};
+    schedule();window.addEventListener('focus',wake);document.addEventListener('visibilitychange',wake);
+    return()=>{stopped=true;window.clearTimeout(timer);window.removeEventListener('focus',wake);document.removeEventListener('visibilitychange',wake);};
     // Refresh only for this acknowledged conversation; no background polling after leaving.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[ack,closed,ready,moderation,privacyWarning]);
@@ -1293,7 +1317,7 @@ function ChatConversation({thread,accountId,onBack,onExpired,initialAck,listing}
       if(r.status===429){setError('Terlalu banyak pesan. Coba lagi nanti.');return;}
       if(!r.ok||r.data.thread_id!==thread.thread_id||!Number.isSafeInteger(r.data.message_no)||r.data.message_no<1||typeof r.data.duplicate!=='boolean')throw new Error('send');
       // Never show unscreened local text as a delivered message. Read it back from the server.
-      pending.current=null;setDraft(current=>current.trim()===attempt.body?'':current);await readPage(ack,signal);
+      pending.current=null;lastChatActivity.current=Date.now();setDraft(current=>current.trim()===attempt.body?'':current);await readPage(ack,signal);
     });
   }
   const label=thread.my_role==='buyer'?'Penjual':'Pembeli';
@@ -1307,7 +1331,7 @@ function ChatConversation({thread,accountId,onBack,onExpired,initialAck,listing}
     {closed?<button type="button" className={primary} onClick={onBack}>Kembali ke Pesan</button>:!ack?<p className="py-6 text-center text-sm text-slate-500">Konfirmasi keamanan chat.</p>:<>
       <div ref={scroller} className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain bg-slate-50 p-3" aria-label="Isi percakapan">
         {older!==null&&<button type="button" className={`${secondary} w-full`} disabled={busy} onClick={()=>{setError('');void run(signal=>readPage(ack,signal,older));}}>Pesan sebelumnya</button>}
-        {!ready?<p role="status" className="py-8 text-center text-sm text-slate-500">{busy?'Memuat pesan…':'Pesan belum dapat dimuat.'}</p>:messages.length===0?<p className="py-8 text-center text-sm text-slate-500">Mulai percakapan Anda.</p>:messages.map(m=><div key={m.message_no} className={`flex ${m.is_mine?'justify-end':'justify-start'}`}><div className={`max-w-[85%] rounded-2xl px-3 py-2 ${m.is_mine?'bg-blue-600 text-white':'border border-slate-200 bg-white text-slate-900'}`}><p className="whitespace-pre-wrap break-words text-sm [overflow-wrap:anywhere]">{m.body}</p><p className={`mt-1 text-right text-[10px] ${m.is_mine?'text-blue-100':'text-slate-500'}`}>{new Date(m.created_at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',dateStyle:'short',timeStyle:'short'})}</p>{!m.is_mine&&<button type="button" className="mt-1 text-xs text-slate-500 underline" disabled={busy} onClick={()=>startReport(m.message_no)}>Laporkan</button>}</div></div>)}
+        {!ready?<p role="status" className="py-8 text-center text-sm text-slate-500">{busy?'Memuat pesan…':'Pesan belum dapat dimuat.'}</p>:messages.length===0?<p className="py-8 text-center text-sm text-slate-500">Mulai percakapan Anda.</p>:messages.map(m=><div key={m.message_no} className={`flex ${m.is_mine?'justify-end':'justify-start'}`}><div className={`max-w-[85%] rounded-2xl px-3 py-2 ${m.is_mine?'bg-blue-600 text-white':'border border-slate-200 bg-white text-slate-900'}`}><p className="whitespace-pre-wrap break-words text-sm [overflow-wrap:anywhere]">{m.body}</p><p className={`mt-1 text-right text-[10px] ${m.is_mine?'text-blue-100':'text-slate-500'}`}>{new Date(m.created_at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',dateStyle:'short',timeStyle:'short'})}{m.is_mine&&<span role="img" aria-label={m.message_no<=peerRead?'Dibaca':'Terkirim'} title={m.message_no<=peerRead?'Dibaca':'Terkirim'} className={`ml-1 inline-block text-xs font-bold ${m.message_no<=peerRead?'text-cyan-200':'text-blue-100'}`}>{m.message_no<=peerRead?'✓✓':'✓'}</span>}</p>{!m.is_mine&&<button type="button" className="mt-1 text-xs text-slate-500 underline" disabled={busy} onClick={()=>startReport(m.message_no)}>Laporkan</button>}</div></div>)}
         <div ref={bottom}/>
       </div>
       {!block?<p className="text-center text-sm text-slate-500">Status chat belum dapat diperiksa. Muat ulang.</p>:block.blocked?<div className="space-y-2 text-center"><p className="text-sm text-slate-500">{block.blocked_by_me?'Anda memblokir pengguna ini.':'Pengiriman pesan tidak tersedia.'}</p>{block.blocked_by_me&&<button type="button" className={secondary} disabled={busy} onClick={()=>{setModerationError('');setModeration('unblock');}}>Buka blokir</button>}</div>:<div className="shrink-0 space-y-2 border-t border-slate-100 bg-white px-3 py-2">{ready&&!draft.trim()&&thread.my_role==='buyer'&&messages.length===0&&<div className="flex flex-wrap gap-2">{['Masih tersedia?','Bisa nego?','Bagaimana kondisi barang?','Di mana lokasi barang?'].map(text=><button key={text} type="button" className="rounded-full border border-slate-200 px-3 py-2 text-xs font-semibold text-blue-700" onClick={()=>{setDraft(text);composer.current?.focus();}}>{text}</button>)}</div>}<form onSubmit={send} className="flex items-end gap-2"><textarea ref={composer} aria-label="Tulis pesan" placeholder="Tulis pesan…" rows={1} maxLength={2000} inputMode="text" autoCapitalize="sentences" autoCorrect="on" spellCheck enterKeyHint="enter" className={`${field} min-w-0 resize-none !text-base min-h-[44px] max-h-[120px] overflow-y-hidden`} value={draft} disabled={!ready} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.nativeEvent.isComposing){e.preventDefault();if(!busy&&ready&&draft.trim())e.currentTarget.form?.requestSubmit();}}}/><button type="submit" aria-label="Kirim pesan" onMouseDown={e=>{if(document.activeElement===composer.current)e.preventDefault();}} className="grid min-h-[44px] min-w-[44px] shrink-0 place-items-center rounded-xl bg-blue-600 px-3 text-white disabled:opacity-50" disabled={busy||!ready||!draft.trim()}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m22 2-7 20-4-9-9-4 20-7ZM22 2 11 13"/></svg></button></form></div>}
