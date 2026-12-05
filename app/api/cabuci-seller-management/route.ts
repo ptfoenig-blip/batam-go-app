@@ -1,11 +1,10 @@
 import { NextRequest } from "next/server";
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { resolvePersistentSession, SessionError } from '../../lib/cabuci-account-session-v132';
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const TARGET = "https://fctgkpsdixykwctepgnv.supabase.co";
 const ORIGIN = "https://batam-go-app-git-staging-batam-go.vercel.app";
-const COOKIE = "__Host-cabuci_account";
 const categories = new Set(["properti","otomotif","elektronik","perkakas","lainnya"]);
 const districts = new Set(["batam-kota","batu-aji","batu-ampar","belakang-padang","bengkong","bulang","galang","lubuk-baja","nongsa","sagulung","sei-beduk","sekupang"]);
 const uuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
@@ -17,16 +16,6 @@ function reply(data: object, status = 200) {
 const fail = (error:string,status:number) => reply({ok:false,error},status);
 function staging(req:NextRequest) {
   return process.env.VERCEL_ENV === "preview" && process.env.VERCEL_GIT_COMMIT_REF === "staging" && req.nextUrl.origin === ORIGIN;
-}
-function tokenOf(req:NextRequest,key:string):string|null {
-  const found=(req.headers.get("cookie")||"").split(";").map(x=>x.trim()).filter(x=>x.startsWith(COOKIE+"="));
-  if(found.length!==1)return null;
-  const value=found[0].slice(COOKIE.length+1), split=value.lastIndexOf("~");
-  if(value.length>8192||split<1)return null;
-  const token=value.slice(0,split),sig=value.slice(split+1);
-  if(!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)||!/^[a-f0-9]{64}$/.test(sig))return null;
-  const expected=createHmac("sha256",key).update("cabuci-account-otp-v1:"+token).digest();
-  return timingSafeEqual(expected,Buffer.from(sig,"hex"))?token:null;
 }
 export async function GET(req:NextRequest) {
   if(!staging(req))return fail("Tidak tersedia.",404);
@@ -43,7 +32,9 @@ export async function POST(req:NextRequest) {
   const key=process.env.CABUCI_SELLER_SUPABASE_SECRET_KEY?.trim();
   const pub=process.env.CABUCI_SELLER_SUPABASE_PUBLISHABLE_KEY?.trim();
   if(base!==TARGET||!key?.startsWith("sb_secret_")||!pub?.startsWith("sb_publishable_"))return fail("Layanan belum tersedia.",503);
-  const token=tokenOf(req,key);
+  let token: string | undefined;
+  try { token = (await resolvePersistentSession(req))?.access; }
+  catch (error) { if (error instanceof SessionError) return fail(error.status === 401 ? "Silakan masuk kembali." : error.status === 403 ? "Akun tidak dapat digunakan." : "Layanan akun belum tersedia.",error.status); return fail("Layanan akun belum tersedia.",503); }
   if(!token)return fail("Silakan masuk terlebih dahulu.",401);
   if(req.headers.get("content-type")?.split(";")[0].trim().toLowerCase()!=="application/json")return fail("Format tidak valid.",415);
   const len=req.headers.get("content-length"),max=16384;

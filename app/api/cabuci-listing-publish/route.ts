@@ -2,14 +2,13 @@
 // STEP 06C.2B.5C - Secure Publication API
 // STAGING ONLY
 
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { resolvePersistentSession, SessionError } from '../../lib/cabuci-account-session-v132';
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const TARGET = "https://fctgkpsdixykwctepgnv.supabase.co";
 const ORIGIN = "https://batam-go-app-git-staging-batam-go.vercel.app";
-const COOKIE = "__Host-cabuci_account";
 const REVISION = "V13.1_SECURE_PUBLICATION";
 const MAX_BODY = 4096;
 
@@ -56,37 +55,6 @@ function isUuid(v: unknown): v is string {
     && v !== "00000000-0000-0000-0000-000000000000";
 }
 
-function tokenFrom(req: Request, secret: string) {
-  const raw = req.headers.get("cookie")
-    ?.split(";")
-    .map(v => v.trim())
-    .find(v => v.startsWith(COOKIE + "="))
-    ?.slice(COOKIE.length + 1) || "";
-
-  if (raw.length > 3800) return "";
-
-  const split = raw.lastIndexOf("~");
-
-  if (split < 1) return "";
-
-  const token = raw.slice(0, split);
-  const signature = raw.slice(split + 1);
-
-  if (
-    token.length >= 3700
-    || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)
-    || !/^[0-9a-f]{64}$/.test(signature)
-  ) return "";
-
-  const expected = createHmac("sha256", secret)
-    .update("cabuci-account-otp-v1:" + token)
-    .digest("hex");
-
-  return timingSafeEqual(
-    Buffer.from(signature, "hex"),
-    Buffer.from(expected, "hex")
-  ) ? token : "";
-}
 
 function call(
   path: string,
@@ -214,7 +182,8 @@ export async function POST(req: Request) {
   }
 
   try {
-    const token = tokenFrom(req, cfg.secret);
+    const session = await resolvePersistentSession(req);
+    const token = session?.access;
 
     if (!token) {
       return fail("Silakan masuk terlebih dahulu.", 401);
@@ -361,7 +330,8 @@ export async function POST(req: Request) {
       changed: data.changed
     });
 
-  } catch {
+  } catch (error) {
+    if (error instanceof SessionError) return fail(error.status === 401 ? "Silakan masuk kembali." : error.status === 403 ? "Akun tidak dapat digunakan." : "Layanan akun belum tersedia.", error.status);
     return fail(
       "Layanan belum tersedia. Silakan coba kembali.",
       503

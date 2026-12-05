@@ -1,7 +1,7 @@
 // CABUCI V13.1 - Secure Photo Upload API
 // STEP 06C.2B.3J - STAGING ONLY
 
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { resolvePersistentSession, SessionError } from '../../lib/cabuci-account-session-v132';
 import sharp from 'sharp';
 
 export const runtime = 'nodejs';
@@ -10,7 +10,6 @@ export const maxDuration = 60;
 
 const TARGET = 'https://fctgkpsdixykwctepgnv.supabase.co';
 const ORIGIN = 'https://batam-go-app-git-staging-batam-go.vercel.app';
-const COOKIE = '__Host-cabuci_account';
 const BUCKET = 'cabuci-listing-photos';
 const REVISION = 'V13.1_SECURE_PHOTO_UPLOAD';
 
@@ -86,36 +85,6 @@ function isUuid(value: unknown): value is string {
     && value !== '00000000-0000-0000-0000-000000000000';
 }
 
-function sessionToken(req: Request, secret: string) {
-  const raw = req.headers.get('cookie')
-    ?.split(';')
-    .map(v => v.trim())
-    .find(v => v.startsWith(COOKIE + '='))
-    ?.slice(COOKIE.length + 1) || '';
-
-  if (raw.length > 3800) return '';
-
-  const split = raw.lastIndexOf('~');
-  if (split < 1) return '';
-
-  const token = raw.slice(0, split);
-  const sig = raw.slice(split + 1);
-
-  if (
-    token.length >= 3700
-    || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)
-    || !/^[0-9a-f]{64}$/.test(sig)
-  ) return '';
-
-  const expected = createHmac('sha256', secret)
-    .update('cabuci-account-otp-v1:' + token)
-    .digest('hex');
-
-  return timingSafeEqual(
-    Buffer.from(sig, 'hex'),
-    Buffer.from(expected, 'hex')
-  ) ? token : '';
-}
 
 function call(
   path: string,
@@ -135,7 +104,9 @@ function call(
 }
 
 async function authenticate(req: Request, cfg: Config) {
-  const token = sessionToken(req, cfg.secret);
+  let token: string | undefined;
+  try { token = (await resolvePersistentSession(req))?.access; }
+  catch (error) { if (error instanceof SessionError) throw new ApiError(error.status, error.status === 401 ? "Silakan masuk kembali." : error.status === 403 ? "Akun tidak dapat digunakan." : "Layanan akun belum tersedia."); throw error; }
 
   if (!token) {
     throw new ApiError(401, 'Silakan masuk terlebih dahulu.');

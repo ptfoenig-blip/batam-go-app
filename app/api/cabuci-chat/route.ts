@@ -1,13 +1,13 @@
 // CABUCI V13.1 / STEP 05F.3 — inbox, messages, report, read status and block, staging only.
 // Session contract matches 04C_01_ACCOUNT_AUTH_API.txt. Never accept an actor ID from the browser.
-import { createHmac, createHash, timingSafeEqual, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
+import { resolvePersistentSession, SessionError } from '../../lib/cabuci-account-session-v132';
 import { screenChatText } from './_privacy';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 const TARGET = 'https://fctgkpsdixykwctepgnv.supabase.co';
 const ORIGIN = 'https://batam-go-app-git-staging-batam-go.vercel.app';
-const COOKIE = '__Host-cabuci_account';
 const REVISION = 'V13.1_CHAT_MODERATION_API';
 const uuid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 const timestamp = (v: unknown): v is string => typeof v === 'string' && v.length <= 40 && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|[+-]\d\d:\d\d)$/.test(v) && Number.isFinite(Date.parse(v));
@@ -19,16 +19,6 @@ function config(){
   const secret=process.env.CABUCI_SELLER_SUPABASE_SECRET_KEY?.trim();
   return base===TARGET && pub?.startsWith('sb_publishable_') && secret?.startsWith('sb_secret_') ? {pub,secret} : null;
 }
-function tokenFrom(req: Request,secret: string){
-  const matches=(req.headers.get('cookie')||'').split(';').map(v=>v.trim()).filter(v=>v.startsWith(COOKIE+'='));
-  if(matches.length!==1)return '';
-  const raw=matches[0].slice(COOKIE.length+1), split=raw.lastIndexOf('~');
-  if(split<1)return '';
-  const token=raw.slice(0,split), sig=raw.slice(split+1);
-  if(token.length>=3700||! /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)||! /^[0-9a-f]{64}$/.test(sig))return '';
-  const expected=createHmac('sha256',secret).update('cabuci-account-otp-v1:'+token).digest('hex');
-  return timingSafeEqual(Buffer.from(sig,'hex'),Buffer.from(expected,'hex'))?token:'';
-}
 function call(path:string,key:string,init:RequestInit={}){
   return fetch(TARGET+path,{...init,headers:{apikey:key,...init.headers},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(12000)});
 }
@@ -38,9 +28,7 @@ export async function GET(req:Request){
   const origin=req.headers.get('origin'),site=req.headers.get('sec-fetch-site');
   if((origin&&origin!==ORIGIN)||site==='cross-site')return fail(403,'Permintaan tidak diizinkan.');
   // Fail closed before configuration or upstream access if no account cookie.
-  if(!(req.headers.get('cookie')||'').split(';').some(v=>v.trim().startsWith(COOKIE+'=')))return fail(401,'Silakan masuk.');
   const cfg=config();if(!cfg)return fail(503,'Layanan belum tersedia.');
-  const token=tokenFrom(req,cfg.secret);if(!token)return fail(401,'Silakan masuk.');
   // All input is pagination only. No actor, seller, email or thread ID override.
   const p=url.searchParams;
   for(const k of p.keys())if(!['limit','before_at','before_id','probe'].includes(k)||p.getAll(k).length!==1)return fail(400,'Permintaan tidak valid.');
@@ -50,7 +38,8 @@ export async function GET(req:Request){
   const limit=Number(rawLimit);
   if(!/^\d{1,2}$/.test(rawLimit)||limit<1||limit>50||(beforeAt===null)!==(beforeId===null)||(beforeAt!==null&&(!timestamp(beforeAt)||!uuid(beforeId))))return fail(400,'Permintaan tidak valid.');
   try{
-    // Validate token remotely, not from decoded JWT claims. Only OTP-signed cookie accepted.
+    const session=await resolvePersistentSession(req);if(!session)return fail(401,'Silakan masuk.');
+    const token=session.access;
     const auth=await call('/auth/v1/user',cfg.pub,{headers:{Authorization:`Bearer ${token}`}});
     if(!auth.ok)return fail([400,401,403,404].includes(auth.status)?401:auth.status===429?429:503,'Silakan masuk kembali atau coba nanti.');
     const u=await auth.json();
@@ -73,7 +62,7 @@ export async function GET(req:Request){
     }
     const last=threads[threads.length-1];
     return reply({ok:true,revision:REVISION,scope:'preview',threads,has_more:d.has_more,next_cursor:d.has_more&&last?{before_at:last.updated_at,before_id:last.thread_id}:null});
-  }catch{return fail(503,'Layanan belum tersedia. Silakan coba kembali.');}
+  }catch(error){if(error instanceof SessionError)return fail(error.status,error.status===401?'Silakan masuk kembali.':error.status===403?'Akun tidak dapat digunakan.':'Layanan akun belum tersedia.');return fail(503,'Layanan belum tersedia. Silakan coba kembali.');}
 }
 
 // New conversations require a published listing and atomic safety acknowledgment. No listing publication here.
@@ -98,16 +87,16 @@ export async function POST(req:Request){
   if(process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='staging'||url.origin!==ORIGIN)return fail(404,'Tidak tersedia.');
   if(req.headers.get('origin')!==ORIGIN||req.headers.get('sec-fetch-site')==='cross-site')return fail(403,'Permintaan tidak diizinkan.');
   if(url.search)return fail(400,'Permintaan tidak valid.');
-  if(!(req.headers.get('cookie')||'').split(';').some(v=>v.trim().startsWith(COOKIE+'=')))return fail(401,'Silakan masuk.');
   const cfg=config();if(!cfg)return fail(503,'Layanan belum tersedia.');
-  const token=tokenFrom(req,cfg.secret);if(!token)return fail(401,'Silakan masuk.');
   try{
+    const session=await resolvePersistentSession(req);if(!session)return fail(401,'Silakan masuk.');
+    const token=session.access;
     const auth=await call('/auth/v1/user',cfg.pub,{headers:{Authorization:`Bearer ${token}`}});
     if(!auth.ok)return fail([400,401,403,404].includes(auth.status)?401:auth.status===429?429:503,'Silakan masuk kembali atau coba nanti.');
     const u=await auth.json();
     if(!uuid(u?.id)||typeof u.email!=='string'||!u.email_confirmed_at||u.is_anonymous===true)return fail(403,'Akun tidak dapat digunakan.');
     const b=await readBody(req);if(!b)return fail(400,'Permintaan tidak valid.');
-    const sessionHash=createHash('sha256').update(token).digest('hex');
+    const sessionHash=session.sessionHash;
     if(b.action==='open'){
       if(!Object.keys(b).every(k=>['action','listing_id','policy_version','accepted'].includes(k))||!uuid(b.listing_id)||b.policy_version!==POLICY||b.accepted!==true)return fail(400,'Persetujuan diperlukan atau iklan tidak valid.');
       const rpc=await call('/rest/v1/rpc/cabuci_chat_open_v131',cfg.secret,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({p_actor_id:u.id,p_listing_id:b.listing_id,p_session_hash:sessionHash,p_policy_version:POLICY,p_accepted:true})});
@@ -194,5 +183,5 @@ export async function POST(req:Request){
     }
     if(!positiveInt(d.message_no)||!timestamp(d.created_at)||typeof d.duplicate!=='boolean')return fail(502,'Layanan belum tersedia.');
     return reply({ok:true,thread_id:d.thread_id,message_no:d.message_no,created_at:d.created_at,duplicate:d.duplicate});
-  }catch{return fail(503,'Layanan belum tersedia. Silakan coba kembali.');}
+  }catch(error){if(error instanceof SessionError)return fail(error.status,error.status===401?'Silakan masuk kembali.':error.status===403?'Akun tidak dapat digunakan.':'Layanan akun belum tersedia.');return fail(503,'Layanan belum tersedia. Silakan coba kembali.');}
 }

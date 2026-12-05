@@ -1,17 +1,20 @@
 // CABUCI V13.1 - OTP-only account authentication, staging / existing users only.
 // No KYC, phone, public signup, profile writes, or access to legacy sessions.
+import { createPersistentSession, resolvePersistentSession, revokePersistentSession, sessionCookie, SessionError } from '../../lib/cabuci-account-session-v132';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 const TARGET = 'https://fctgkpsdixykwctepgnv.supabase.co';
 const ORIGIN = 'https://batam-go-app-git-staging-batam-go.vercel.app';
 const COOKIE = '__Host-cabuci_account';
-const REVISION = 'V13.1_ACCOUNT_AUTH';
+const REVISION = 'V13.2_ACCOUNT_AUTH';
 const enabled = (req: Request) => process.env.VERCEL_ENV === 'preview' && process.env.VERCEL_GIT_COMMIT_REF === 'staging' && new URL(req.url).origin === ORIGIN;
 const isJwt = (v: unknown): v is string => typeof v === 'string' && v.length < 3700 && /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(v);
 const isId = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 const cookie = (token: string, age: number) => `${COOKIE}=${token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${age}`;
 const clear = () => cookie('', 0);
+// Legacy cookie is used only for best-effort revocation, never for authorization.
+function clearLegacy(response: Response) { response.headers.append('Set-Cookie',clear()); return response; }
 const reply = (data: Record<string, unknown>, status = 200, setCookie?: string) => Response.json(data, {status, headers: {'Cache-Control':'private, no-store, max-age=0','X-Content-Type-Options':'nosniff', ...(setCookie ? {'Set-Cookie':setCookie} : {})}});
 const fail = (error: string, status: number, setCookie?: string) => reply({ok:false,error},status,setCookie);
 function config() {
@@ -60,7 +63,7 @@ async function revoke(token: string, cfg: Config) {
 export async function GET(req: Request) {
   if (!enabled(req)) return fail('Tidak tersedia.',404);
   if (!config()) return fail('Layanan belum tersedia.',503);
-  return reply({ok:true,revision:REVISION,scope:'preview',registration_enabled:false,authentication:'email_otp',session:'http_only_cookie'});
+  return reply({ok:true,revision:REVISION,scope:'preview',registration_enabled:false,authentication:'email_otp',session:'http_only_cookie',persistent_session:true,automatic_refresh:true,idle_days:30,maximum_days:90});
 }
 export async function POST(req: Request) {
   if (!enabled(req)) return fail('Tidak tersedia.',404);
@@ -76,14 +79,19 @@ export async function POST(req: Request) {
     if (!['request_otp','verify_otp','session','logout'].includes(String(action)) || Object.keys(b).some(k=>!keys.includes(k))) return fail('Permintaan tidak valid.',400);
     const cfg=config(); if(!cfg) return fail('Layanan belum tersedia.',503);
     if (action==='logout') {
-      const token=tokenFrom(req,cfg.secret);
-      const revoked=token?await revoke(token,cfg):true;
-      return reply({ok:true,remote_logout_confirmed:revoked},200,clear());
+      const old=tokenFrom(req,cfg.secret);
+      let result: Awaited<ReturnType<typeof revokePersistentSession>>;
+      try { result=await revokePersistentSession(req); }
+      catch(error) { if(!(error instanceof SessionError)||error.status!==401)throw error; result={cookie:sessionCookie('',0),remoteLogoutConfirmed:false}; }
+      const legacyRevoked=old?await revoke(old,cfg):true;
+      return clearLegacy(reply({ok:true,remote_logout_confirmed:result.remoteLogoutConfirmed&&legacyRevoked},200,result.cookie));
     }
     if (action==='session') {
-      const token=tokenFrom(req,cfg.secret); if(!token)return fail('Silakan masuk.',401,clear());
-      const state=await check(token,cfg);
-      if(state.status!==200)return fail(state.status===401?'Silakan masuk kembali.':state.status===403?'Akun tidak dapat digunakan.':'Layanan belum tersedia.',state.status,[401,403].includes(state.status)?clear():undefined);
+      const current=await resolvePersistentSession(req);
+      if(!current)return fail('Silakan masuk.',401);
+      const state=await check(current.access,cfg);
+      if(state.status!==200)return fail(state.status===401?'Silakan masuk kembali.':state.status===403?'Akun tidak dapat digunakan.':'Layanan belum tersedia.',state.status);
+      if(state.account?.id!==current.actor)return fail('Akun tidak dapat digunakan.',403);
       return reply({ok:true,account:state.account});
     }
     const email=emailFrom(b.email);if(!email)return fail('Masukkan alamat email yang valid.',400);
@@ -104,8 +112,16 @@ export async function POST(req: Request) {
     let state:Awaited<ReturnType<typeof check>>;
     try {state=await check(token,cfg);} catch {await revoke(token,cfg);return fail('Verifikasi belum tersedia.',503);}
     if(state.status!==200||!state.account||state.account.email!==email||state.account.id!==d.user?.id){await revoke(token,cfg);return fail('Akun tidak dapat digunakan.',state.status===200?403:state.status);}
-    // Only OTP-issued access token is set; never send tokens in JSON or retain refresh token.
-    const previous=tokenFrom(req,cfg.secret);if(previous&&previous!==token)await revoke(previous,cfg);
-    return reply({ok:true,account:state.account},200,cookie(token+'~'+mac(token,cfg.secret),age));
-  } catch {return fail('Layanan belum tersedia. Silakan coba kembali.',503);}
+    // Never return access or refresh credentials in JSON. Revoke prior local handle before issuing a new one.
+    try {
+      try { await revokePersistentSession(req); }
+      catch(error) { if(!(error instanceof SessionError)||error.status!==401)throw error; }
+      const previous=tokenFrom(req,cfg.secret);if(previous&&previous!==token)await revoke(previous,cfg);
+      const created=await createPersistentSession(req,d,state.account.id);
+      return clearLegacy(reply({ok:true,account:state.account},200,created.cookie));
+    } catch(error) { await revoke(token,cfg); throw error; }
+  } catch(error) {
+    if(error instanceof SessionError)return fail(error.status===401?'Silakan masuk kembali.':error.status===403?'Akun tidak dapat digunakan.':'Layanan akun belum tersedia. Silakan coba kembali.',error.status);
+    return fail('Layanan belum tersedia. Silakan coba kembali.',503);
+  }
 }
