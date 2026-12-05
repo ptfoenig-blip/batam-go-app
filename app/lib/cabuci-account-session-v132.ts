@@ -76,9 +76,9 @@ async function call(path: string,key: string,init: RequestInit={}) {
   const headers=new Headers(init.headers);headers.set('apikey',key);
   try{return await fetch(TARGET+path,{...init,headers,cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000)});}catch{return bad();}
 }
-async function rpc(c:Config,h:string,action:string,args:Obj={},testClaim=false):Promise<Obj>{
+async function rpc(c:Config,h:string,action:string,args:Obj={}):Promise<Obj>{
   if(!HASH.test(h))bad();
-  const r=await call(testClaim?'/rest/v1/rpc/cabuci_session_test_claim_v132':'/rest/v1/rpc/cabuci_account_session_v132',c.secret,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({p_action:action,p_handle_hash:h,...args})});
+  const r=await call('/rest/v1/rpc/cabuci_account_session_v132',c.secret,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({p_action:action,p_handle_hash:h,...args})});
   if(!r.ok)bad(r.status===429?429:503);
   return obj(await r.json());
 }
@@ -101,8 +101,7 @@ export async function createPersistentSession(req:Request, issued:unknown, expec
 }
 const delay=(ms:number)=>new Promise<void>(r=>setTimeout(r,ms));
 // Always validate remotely, even after decrypting a stored token.
-export async function resolvePersistentSession(req:Request,earlyTest=false):Promise<Session|null>{
-  if(earlyTest)requirePost(req);
+export async function resolvePersistentSession(req:Request):Promise<Session|null>{
   const c=cfg(req);if(req.headers.get('sec-fetch-site')==='cross-site'||(req.headers.get('origin')&&req.headers.get('origin')!==ORIGIN))bad(403);
   const raw=handle(req);if(!raw)return null;const h=hash(raw);
   for(let attempt=0;attempt<4;attempt++){
@@ -112,11 +111,9 @@ export async function resolvePersistentSession(req:Request,earlyTest=false):Prom
     let p=unseal(c,h,row);let generation=gen(row.generation);
     const exp=Date.parse(String(row.access_expires_at));
     if(!Number.isFinite(exp)||Math.abs(exp-p.exp*1000)>1000)bad();
-    const forced=earlyTest&&generation===1&&exp>Date.now()+90000;
-    if(forced)await validate(c,p);
-    if(exp<=Date.now()+90000||forced){
+    if(exp<=Date.now()+90000){
       const lease=randomUUID();
-      const claim=await rpc(c,h,'claim',{p_lease_id:lease,p_generation:generation},forced);
+      const claim=await rpc(c,h,'claim',{p_lease_id:lease,p_generation:generation});
       if(['busy','stale','fresh'].includes(String(claim.state))){await delay(250*(attempt+1));continue;}
       if(['missing','expired','denied'].includes(String(claim.state)))bad(401);
       if(claim.state!=='claimed'||gen(claim.generation)!==generation)bad();
