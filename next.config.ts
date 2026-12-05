@@ -14,6 +14,14 @@ const nextConfig: NextConfig = {
       "./node_modules/@img/sharp-linux-x64/node_modules/**/*",
       "./node_modules/sharp/node_modules/**/*",
     ],
+    // CABUCI_PRIVATE_DRAFT_THUMB_V133
+    "/api/cabuci-seller-draft": [
+      "./node_modules/sharp/**/*",
+      "./node_modules/@img/sharp-linux-x64/**/*",
+      "./node_modules/@img/sharp-libvips-linux-x64/**/*",
+      "./node_modules/@img/sharp-linux-x64/node_modules/**/*",
+      "./node_modules/sharp/node_modules/**/*",
+    ],
     // CABUCI_LIVE_THUMBS_V133: reuse existing Sharp native file trace.
     "/api/cabuci-marketplace-photo": [
       "./node_modules/sharp/**/*",

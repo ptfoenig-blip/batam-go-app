@@ -40,8 +40,10 @@ export async function GET(req:Request){
   if(process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='staging'||url.origin!==ORIGIN)return fail(404,'Tidak tersedia.');
   if(req.headers.get('sec-fetch-site')==='cross-site'||(req.headers.get('origin')&&req.headers.get('origin')!==ORIGIN))return fail(403,'Permintaan tidak diizinkan.');
   const q=url.searchParams;
-  for(const k of q.keys())if(!['listing_id','position'].includes(k)||q.getAll(k).length!==1)return fail(400,'Permintaan tidak valid.');
+  for(const k of q.keys())if(!['listing_id','position','size'].includes(k)||q.getAll(k).length!==1)return fail(400,'Permintaan tidak valid.');
   const id=q.get('listing_id')?.toLowerCase(),p=q.get('position');
+  const size=q.get('size');
+  if(size!==null&&(size!=='thumb'||p!=='1'))return fail(400,'Permintaan tidak valid.');
   if(!uuid(id)||(p!==null&&!/^[1-5]$/.test(p)))return fail(400,'Permintaan tidak valid.');
   const base=process.env.CABUCI_SELLER_SUPABASE_URL?.trim().replace(/\/$/,'');
   const key=process.env.CABUCI_SELLER_SUPABASE_SECRET_KEY?.trim();
@@ -62,11 +64,24 @@ export async function GET(req:Request){
     const reader=r.body.getReader();const bytes=new Uint8Array(photo.size);let n=0;
     try{while(true){const {done,value}=await reader.read();if(done)break;if(n+value.byteLength>bytes.length){await reader.cancel().catch(()=>{});return unavailable();}bytes.set(value,n);n+=value.byteLength;}}finally{reader.releaseLock();}
     if(n!==photo.size||bytes[0]!==255||bytes[1]!==216||bytes[n-2]!==255||bytes[n-1]!==217)return unavailable();
-    // Recheck session and ownership after storage read. Never expose storage path or tokens.
+    // CABUCI_PRIVATE_DRAFT_THUMB_V133: transform only a validated owner-only cover.
+    let output=bytes;
+    let mime='image/jpeg';
+    if(size==='thumb'){
+      try{
+        const {default:sharp}=await import('sharp');
+        const make=(quality:number)=>sharp(bytes,{limitInputPixels:1280*1280,failOn:'error'}).rotate().resize({width:240,height:240,fit:'inside',withoutEnlargement:true}).webp({quality,effort:3}).toBuffer();
+        let thumb=await make(72);
+        if(thumb.length>15000)thumb=await make(55);
+        if(thumb.length>15000)thumb=await make(45);
+        output=new Uint8Array(thumb);mime='image/webp';
+      }catch{console.warn('CABUCI private draft thumbnail unavailable');}
+    }
+    // Recheck session and ownership after storage read and conversion. Never expose storage path or tokens.
     const latestSession=await resolvePersistentSession(req);
     if(!latestSession||latestSession.actor!==session.actor||latestSession.sessionHash!==session.sessionHash)return sessionFailure(401);
     const latest=await lookup(key,session.actor,id);
     if(!latest?.photos.some(x=>x.position===photo.position&&x.path===photo.path&&x.size===photo.size&&x.width===photo.width&&x.height===photo.height))return unavailable();
-    return new Response(bytes,{headers:{...common,'Content-Type':'image/jpeg','Content-Length':String(n),'Content-Disposition':'inline','Content-Security-Policy':"default-src 'none'; sandbox"}});
+    return new Response(output,{headers:{...common,'Content-Type':mime,'Content-Length':String(output.byteLength),'Content-Disposition':'inline','Content-Security-Policy':"default-src 'none'; sandbox"}});
   }catch(e){return sessionFailure(e instanceof SessionError?e.status:503);}
 }
