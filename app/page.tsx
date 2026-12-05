@@ -795,6 +795,86 @@ function Modal({ title, onClose, children, success = false }: { title: string; o
   </div>;
 }
 
+// V13.1 — live detail and share; no seller contact details or checkout.
+type LiveDetail = { id: string; title: string; description: string; price: number; district: string; category: string; photos: string[] };
+function decodeLiveDetail(data: unknown, id: string): LiveDetail {
+  if (!isRecord(data) || data.ok !== true || !isRecord(data.listing)) throw new Error("Invalid detail");
+  const d = data.listing;
+  const category = CATS.find(c => c.id === d.category && c.id !== "semua");
+  const district = DISTRICT_TARGETS.find(v => v === d.district);
+  if (d.id !== id || typeof d.title !== "string" || d.title.length < 3 || d.title.length > 160 ||
+      typeof d.description !== "string" || d.description.length < 1 || d.description.length > 2000 ||
+      typeof d.price_idr !== "number" || !Number.isSafeInteger(d.price_idr) || d.price_idr < 1 || d.price_idr > 999999999999999 ||
+      !category || !district || !Array.isArray(d.photos) || d.photos.length < 1 || d.photos.length > 5) throw new Error("Invalid detail");
+  const photos: string[] = []; let previous = 0;
+  for (const photo of d.photos) {
+    if (!isRecord(photo) || typeof photo.position !== "number" || !Number.isInteger(photo.position) || photo.position <= previous || photo.position > 5 || (!photos.length && photo.position !== 1)) throw new Error("Invalid photo");
+    const path = "/api/cabuci-marketplace-photo?listing_id=" + id + "&position=" + photo.position;
+    if (photo.image_url !== path) throw new Error("Invalid photo URL");
+    photos.push(path); previous = photo.position;
+  }
+  return {id, title:d.title, description:d.description, price:d.price_idr, district:DISTRICT_LABELS[district], category:category.label, photos};
+}
+function LiveDetailModal({id, favorite, onFavorite, onClose}: {id:string; favorite:boolean; onFavorite:()=>void; onClose:()=>void}) {
+  const [attempt,setAttempt] = useState(0);
+  const [detail,setDetail] = useState<LiveDetail|null>(null);
+  const [status,setStatus] = useState<"loading"|"ready"|"missing"|"error">("loading");
+  const [index,setIndex] = useState(0);
+  const [link,setLink] = useState("");
+  const [shareNote,setShareNote] = useState("");
+  useEffect(() => {
+    if (!marketplaceUuid(id)) {setStatus("missing");return;}
+    const c = new AbortController(); let active = true;
+    const timer = window.setTimeout(()=>c.abort(), 18000);
+    setStatus("loading"); setDetail(null); setIndex(0); setLink(""); setShareNote("");
+    void (async()=>{
+      try {
+        const response = await fetch("/api/cabuci-marketplace-detail?listing_id="+encodeURIComponent(id), {cache:"no-store",credentials:"same-origin",signal:c.signal});
+        if (!active) return;
+        if (response.status === 404) {setStatus("missing");return;}
+        if (!response.ok) throw new Error("Unavailable");
+        const d = decodeLiveDetail(await response.json(),id);
+        if (!active) return;
+        if (c.signal.aborted) throw new Error("Timeout");
+        setDetail(d);setStatus("ready");
+      } catch {if(active)setStatus("error");}
+      finally {window.clearTimeout(timer);}
+    })();
+    return ()=>{active=false;window.clearTimeout(timer);c.abort();};
+  },[id,attempt]);
+  function shareUrl() {const url = new URL("/",window.location.origin);url.searchParams.set("listing",id);return url.href;}
+  async function copyLink() {
+    const url = shareUrl();setLink(url);
+    try {await navigator.clipboard.writeText(url);setShareNote("Link disalin.");}
+    catch {setShareNote("Pilih dan salin link di bawah.");}
+  }
+  async function shareListing() {
+    if (!detail) return;
+    if (typeof navigator.share !== "function") {await copyLink();return;}
+    try {await navigator.share({title:(STAGING_TEST_IDS.has(id)?"Uji coba · ":"")+detail.title,text:fmtRp(detail.price)+" · "+detail.district,url:shareUrl()});}
+    catch (error) {if (!(error instanceof Error && error.name === "AbortError")) await copyLink();}
+  }
+  return <Modal title="Detail iklan" onClose={onClose}>
+    {status === "loading" && <p role="status" className="py-10 text-center text-sm text-slate-500">Memuat detail barang…</p>}
+    {status === "missing" && <><p role="status" className="py-6 text-center text-sm text-slate-600">Barang tidak tersedia.</p><button type="button" className={primary} onClick={onClose}>Kembali</button></>}
+    {status === "error" && <><p role="alert" className="py-6 text-center text-sm text-slate-600">Detail belum dapat dimuat.</p><button type="button" className={primary} onClick={()=>setAttempt(n=>n+1)}>Coba lagi</button></>}
+    {status === "ready" && detail && <>
+      <div className="relative overflow-hidden rounded-2xl bg-slate-100">
+        <Photo key={detail.photos[index]} src={detail.photos[index]} alt={detail.title+" — foto "+(index+1)} className="aspect-[4/3] w-full object-contain" />
+        <span className="absolute bottom-3 right-3 rounded-full bg-black/70 px-3 py-1 text-xs text-white">{index+1}/{detail.photos.length}</span>
+      </div>
+      {detail.photos.length>1 && <div className="grid grid-cols-5 gap-2">{detail.photos.map((src,i)=><button type="button" key={src} aria-label={`Lihat foto ${i+1}`} aria-pressed={i===index} onClick={()=>setIndex(i)} className={`overflow-hidden rounded-lg border-2 ${i===index?"border-blue-600":"border-transparent"}`}><Photo src={src} alt={`Foto ${i+1}`} className="aspect-square w-full object-cover"/></button>)}</div>}
+      <div className="space-y-1"><p className="text-2xl font-extrabold text-blue-700">{fmtRp(detail.price)}</p><h3 className="break-words text-lg font-bold">{detail.title}</h3><p className="text-xs text-slate-500">{detail.district} · {detail.category}</p></div>
+      {STAGING_TEST_IDS.has(id) && <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-900">Iklan uji coba. Barang tidak untuk dijual.</p>}
+      <section className="space-y-2 border-t border-slate-200 pt-3"><h4 className="font-bold text-sm">Deskripsi barang</h4><p className="whitespace-pre-wrap break-words text-sm text-slate-700">{detail.description}</p></section>
+      <div className="grid grid-cols-2 gap-2"><button type="button" className={secondary} aria-pressed={favorite} onClick={onFavorite}>{favorite?"Hapus favorit":"Simpan favorit"}</button><button type="button" className={secondary} onClick={()=>void copyLink()}>Salin link</button></div>
+      <button type="button" className={primary} onClick={()=>void shareListing()}>Bagikan iklan</button>
+      {shareNote && <p role="status" className="text-xs text-slate-600">{shareNote}</p>}
+      {link && <input readOnly aria-label="Link iklan" value={link} onFocus={e=>e.currentTarget.select()} className={field}/>}
+    </>}
+  </Modal>;
+}
+
 const CABUCI_CSS = `
 .cabuci-shell { background:#edf0f6; color:#101114; }
 .cabuci-app { width:100%; max-width:448px; background:#e9edf5; padding-bottom:calc(78px + env(safe-area-inset-bottom, 0px)); box-shadow:0 4px 26px #33415518; font-family:Arial, Helvetica, sans-serif; }
@@ -1282,6 +1362,29 @@ export default function CabuciApp() {
   const [selectedDistrict, setSelectedDistrict] = useState("Semua Batam");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedAd, setSelectedAd] = useState<HybridItem | null>(null);
+  const [liveDetailId,setLiveDetailId] = useState<string|null>(null);
+  useEffect(()=>{
+    function syncDetail() {
+      const q = new URLSearchParams(window.location.search);
+      const values = q.getAll("listing");
+      const id = values.length===0 ? null : values.length===1 ? values[0].toLowerCase() : "";
+      setLiveDetailId(id);
+      if (id!==null) {setSelectedAd(null);setGate(null);setActiveTab("home");setOnlyFavorites(false);}
+    }
+    syncDetail();window.addEventListener("popstate",syncDetail);
+    return ()=>window.removeEventListener("popstate",syncDetail);
+  },[]);
+  function openListing(ad: HybridItem) {
+    if (isDemoListing(ad)) {setSelectedAd(ad);return;}
+    if (!marketplaceUuid(ad.id)) return;
+    setSelectedAd(null);
+    const url = new URL(window.location.href);url.searchParams.set("listing",ad.id);
+    window.history.pushState(null,"",url.href);setLiveDetailId(ad.id);
+  }
+  function closeLiveDetail() {
+    const url = new URL(window.location.href);url.searchParams.delete("listing");
+    window.history.replaceState(null,"",url.href);setLiveDetailId(null);
+  }
   const [radarKeyword, setRadarKeyword] = useState("");
   const [radarDistrict, setRadarDistrict] = useState("Semua Batam");
   const [newTitle, setNewTitle] = useState("");
@@ -1493,7 +1596,7 @@ export default function CabuciApp() {
   }
   function activateFeedPromo(target: PromoTarget) {
     if (busy) return;
-    if (target.tab === "spotlight") { if (spot) setSelectedAd(spot); else tell("Belum ada iklan pilihan."); return; }
+    if (target.tab === "spotlight") { if (spot) openListing(spot); else tell("Belum ada iklan pilihan."); return; }
     if (target.tab === "home") { setSelectedCategory(target.category); setSearchQuery(""); changeTab("home"); window.scrollTo({ top: 0, behavior: "auto" }); }
     else changeTab(target.tab);
   }
@@ -1811,7 +1914,7 @@ export default function CabuciApp() {
               if (entry.kind === "promo") return <FeedPromoCard key={`promo:${entry.promo.id}`} promo={entry.promo} onActivate={activateFeedPromo} context={audienceContext} />;
               const ad = entry.ad;
               return <article key={`listing:${ad.id}`} className="cabuci-listing">
-              <button type="button" className="cabuci-listing-open" onClick={() => setSelectedAd(ad)}>
+              <button type="button" className="cabuci-listing-open" onClick={() => openListing(ad)}>
                 <div className="cabuci-listing-media"><Photo key={ad.image} src={ad.image} alt={ad.title} className="cabuci-listing-photo" />{isDemoListing(ad) ? <span className="cabuci-demo-tag" title={`Lokasi simulasi: ${ad.district}`}>Contoh</span> : STAGING_TEST_IDS.has(ad.id) ? <span className="cabuci-demo-tag">Uji coba</span> : null}</div>
                 <div className="cabuci-listing-copy"><h3 title={ad.title}>{ad.title}</h3><p title={fmtRp(ad.price)}>{compactRp(ad.price)}</p>{!isDemoListing(ad) && <span className="cabuci-listing-location">{ad.district}</span>}</div>
               </button>
@@ -2118,6 +2221,7 @@ export default function CabuciApp() {
         <nav aria-label="Navigasi utama" className="cabuci-nav">{TABS.map((t) => <button type="button" key={t.id} aria-label={t.label} aria-current={activeTab === t.id ? "page" : undefined} onClick={() => changeTab(t.id)} disabled={busy !== null} className={`cabuci-nav-item ${t.id === "sell" ? "cabuci-nav-sell" : ""} ${activeTab === t.id ? "cabuci-nav-active" : ""}`}>
           <span className={t.id === "sell" ? "cabuci-sell-circle" : "cabuci-nav-icon"}><UIIcon name={t.icon} /></span>{t.id !== "sell" && <span>{t.label}</span>}
         </button>)}</nav>
+        {liveDetailId!==null && <LiveDetailModal key={liveDetailId} id={liveDetailId} favorite={favorites.includes(liveDetailId)} onFavorite={()=>toggleFavorite(liveDetailId)} onClose={closeLiveDetail}/> }
         {selectedAd && <Modal title="Detail iklan" onClose={() => setSelectedAd(null)}><Photo key={selectedAd.image} src={selectedAd.image} alt={selectedAd.title} className="h-52 w-full rounded-xl object-cover" />{isDemoListing(selectedAd) && Array.isArray(selectedAd.images) && <div className="grid grid-cols-4 gap-2">{listingImages(selectedAd).filter(src => imageKey(src) !== imageKey(selectedAd.image)).slice(0, 3).map((src, i) => <Photo key={i} src={src} alt={`Foto ${i + 1}`} className="h-16 w-full rounded-lg object-cover" />)}</div>}<h3 className="font-bold">{selectedAd.title}</h3><p className="text-lg font-extrabold text-blue-700">{fmtRp(selectedAd.price)}</p><p className="text-xs text-slate-500">{selectedAd.district} · {CATS.find(c => c.id === selectedAd.category)?.label ?? selectedAd.category}{isDemoListing(selectedAd) ? " · Contoh" : ""}</p>{isDemoListing(selectedAd) ? <><p className="whitespace-pre-wrap break-words text-sm">{selectedAd.description}</p><p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-900">Contoh katalog, bukan barang yang ditawarkan penjual. Chat tidak tersedia.</p></> : <><p className="text-sm text-slate-600">{STAGING_TEST_IDS.has(selectedAd.id) ? "Iklan pengujian. Barang ini tidak untuk dijual." : "Detail lengkap dan fitur kontak belum tersedia."}</p></>}<button type="button" className={secondary} onClick={() => toggleFavorite(selectedAd.id)}>{favorites.includes(selectedAd.id) ? "Hapus favorit" : "Simpan favorit"}</button></Modal>}
         {gate === "chat-login" && <Modal title="Masuk untuk Memulai Chat" onClose={()=>setGate(null)}><div className="space-y-3 text-center"><div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-blue-50 text-blue-600" aria-hidden="true"><span className="grid h-7 w-7 place-items-center"><UIIcon name="chat" /></span></div><p className="text-sm text-slate-600">Masuk dengan email Anda untuk mengirim dan menerima pesan.</p><button type="button" className={primary} onClick={()=>beginAuthentication("chat-entry")}>Masuk</button><button type="button" className={`${secondary} w-full`} onClick={()=>setGate(null)}>Nanti saja</button></div></Modal>}
         {chatChecking && <Modal title="Pesan" onClose={()=>setGate(null)}><p role="status" className="py-4 text-center text-sm text-slate-600">Memeriksa akun…</p></Modal>}
