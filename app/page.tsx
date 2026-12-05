@@ -773,11 +773,44 @@ async function assertUniqueUploads(incoming: string[], existing: string[]) {
     hashes.push(fingerprint);
   }
 }
-function Photo({ src, alt, className }: { src: string; alt: string; className?: string }) {
+// CABUCI V13.3: prebuilt public demo thumbnails; full and private photos unchanged.
+const CABUCI_DEMO_THUMBS_V133: Record<string, string> = {
+  "/cabuci-demo/10695713.jpg": "/cabuci-thumbs-v133/10695713-5d40ba7e457a.webp",
+  "/cabuci-demo/11209826.jpg": "/cabuci-thumbs-v133/11209826-ecb968bc7d46.webp",
+  "/cabuci-demo/11964873.jpg": "/cabuci-thumbs-v133/11964873-a08b6bed6d40.webp",
+  "/cabuci-demo/12647551.jpg": "/cabuci-thumbs-v133/12647551-564db4e4c460.webp",
+  "/cabuci-demo/12681057.jpg": "/cabuci-thumbs-v133/12681057-278431320ce9.webp",
+  "/cabuci-demo/13043523.jpg": "/cabuci-thumbs-v133/13043523-b9f5bc1e79b5.webp",
+  "/cabuci-demo/14714640.jpg": "/cabuci-thumbs-v133/14714640-1a6397e7804a.webp",
+  "/cabuci-demo/14976127.jpg": "/cabuci-thumbs-v133/14976127-9268bb257416.webp",
+  "/cabuci-demo/16822186.jpg": "/cabuci-thumbs-v133/16822186-53da509572e9.webp",
+  "/cabuci-demo/18068735.jpg": "/cabuci-thumbs-v133/18068735-8c0747d9180f.webp",
+  "/cabuci-demo/19857224.jpg": "/cabuci-thumbs-v133/19857224-27f7be1b9e5f.webp",
+  "/cabuci-demo/19866408.jpg": "/cabuci-thumbs-v133/19866408-e0adb4908fea.webp",
+  "/cabuci-demo/27200831.jpg": "/cabuci-thumbs-v133/27200831-7c054ef9d816.webp",
+  "/cabuci-demo/27959375.jpg": "/cabuci-thumbs-v133/27959375-c207915f8312.webp",
+  "/cabuci-demo/30666545.jpg": "/cabuci-thumbs-v133/30666545-d3f9cc7f9e35.webp",
+  "/cabuci-demo/3350225.jpg": "/cabuci-thumbs-v133/3350225-8a21efa82875.webp",
+  "/cabuci-demo/34188579.jpg": "/cabuci-thumbs-v133/34188579-ba2166eaf628.webp",
+  "/cabuci-demo/35187098.jpg": "/cabuci-thumbs-v133/35187098-e8636f319425.webp",
+  "/cabuci-demo/35818904.jpg": "/cabuci-thumbs-v133/35818904-24a40db09ba2.webp",
+  "/cabuci-demo/37178402.jpg": "/cabuci-thumbs-v133/37178402-6977c64b1273.webp",
+  "/cabuci-demo/4480452.jpg": "/cabuci-thumbs-v133/4480452-dfa94d9bfe34.webp",
+  "/cabuci-demo/5033768.jpg": "/cabuci-thumbs-v133/5033768-194551dd9ea6.webp",
+  "/cabuci-demo/5691537.jpg": "/cabuci-thumbs-v133/5691537-7a35faa58226.webp",
+  "/cabuci-demo/5808449.jpg": "/cabuci-thumbs-v133/5808449-c12a71decd26.webp",
+  "/cabuci-demo/6370366.jpg": "/cabuci-thumbs-v133/6370366-276d42f5f3f9.webp",
+  "/cabuci-demo/6899397.jpg": "/cabuci-thumbs-v133/6899397-0562af1de9b5.webp",
+  "/cabuci-demo/8134820.jpg": "/cabuci-thumbs-v133/8134820-356a11735798.webp",
+  "/cabuci-demo/8487757.jpg": "/cabuci-thumbs-v133/8487757-ef33ca589c57.webp",
+  "/cabuci-demo/8986173.jpg": "/cabuci-thumbs-v133/8986173-9db63976bd06.webp",
+  "/cabuci-demo/9976121.jpg": "/cabuci-thumbs-v133/9976121-51fe1a997329.webp"
+};
+function Photo({ src, alt, className, fast = false }: { src: string; alt: string; className?: string; fast?: boolean }) {
   const [broken, setBroken] = useState(false);
   const safe = /^(\/[^/]|https:\/\/|data:image\/(jpeg|png|webp);base64,)/.test(src);
   if (!src || !safe || broken) return <div className={`flex items-center justify-center bg-slate-200 text-2xl text-slate-500 ${className ?? ""}`} aria-label={alt}><span className="p-2 text-center text-xs">Foto belum tersedia</span></div>;
-  return <Image unoptimized src={src} alt={alt} width={500} height={400} className={className} onError={() => setBroken(true)} />;
+  return <Image unoptimized src={src} alt={alt} width={500} height={400} loading={fast ? "eager" : "lazy"} fetchPriority={fast ? "high" : undefined} className={className} onError={() => setBroken(true)} />;
 }
 function Modal({ title, onClose, children, success = false }: { title: string; onClose: () => void; children: ReactNode; success?: boolean }) {
   const dialog=useRef<HTMLElement>(null);const closeRef=useRef(onClose);closeRef.current=onClose;
@@ -2086,12 +2119,12 @@ export default function CabuciApp() {
             {selectedDistrict !== "Semua Batam" && <button type="button" className={secondary} onClick={() => setSelectedDistrict("Semua Batam")}>{selectedDistrict} · Hapus filter ×</button>}
             {marketplace.loading && !marketplace.items.length && <p role="status" className="text-xs text-slate-500">Memuat iklan terbaru…</p>}
             {invalidDistrict && <p role="status" className="text-xs text-slate-500">Pilih kecamatan untuk melihat iklan aktual.</p>}
-            {filteredAds.length === 0 ? <p className={panel}>{marketplace.loading ? "Memuat barang…" : marketplace.error ? "Barang belum dapat dimuat." : onlyFavorites && marketplace.cursor ? "Belum ada favorit pada halaman ini. Muat barang lainnya." : "Belum ada barang yang sesuai. Coba pencarian lain."}</p> : <div className="cabuci-listings" aria-label={onlyFavorites ? "Iklan favorit" : "Iklan di Batam"}>{homeFeed.map((entry) => {
+            {filteredAds.length === 0 ? <p className={panel}>{marketplace.loading ? "Memuat barang…" : marketplace.error ? "Barang belum dapat dimuat." : onlyFavorites && marketplace.cursor ? "Belum ada favorit pada halaman ini. Muat barang lainnya." : "Belum ada barang yang sesuai. Coba pencarian lain."}</p> : <div className="cabuci-listings" aria-label={onlyFavorites ? "Iklan favorit" : "Iklan di Batam"}>{homeFeed.map((entry, entryIndex) => {
               if (entry.kind === "promo") return <FeedPromoCard key={`promo:${entry.promo.id}`} promo={entry.promo} onActivate={activateFeedPromo} context={audienceContext} />;
               const ad = entry.ad;
               return <article key={`listing:${ad.id}`} className="cabuci-listing">
               <button type="button" className="cabuci-listing-open" onClick={() => openListing(ad)}>
-                <div className="cabuci-listing-media"><Photo key={ad.image} src={ad.image} alt={ad.title} className="cabuci-listing-photo" />{isDemoListing(ad) ? <span className="cabuci-demo-tag" title={`Lokasi simulasi: ${ad.district}`}>Contoh</span> : STAGING_TEST_IDS.has(ad.id) ? <span className="cabuci-demo-tag">Uji coba</span> : null}</div>
+                <div className="cabuci-listing-media"><Photo key={ad.image} src={CABUCI_DEMO_THUMBS_V133[ad.image] ?? ad.image} alt={ad.title} className="cabuci-listing-photo" fast={entryIndex < 2} />{isDemoListing(ad) ? <span className="cabuci-demo-tag" title={`Lokasi simulasi: ${ad.district}`}>Contoh</span> : STAGING_TEST_IDS.has(ad.id) ? <span className="cabuci-demo-tag">Uji coba</span> : null}</div>
                 <div className="cabuci-listing-copy"><h3 title={ad.title}>{ad.title}</h3><p title={fmtRp(ad.price)}>{compactRp(ad.price)}</p>{!isDemoListing(ad) && <span className="cabuci-listing-location">{ad.district}</span>}</div>
               </button>
               <button type="button" aria-label={`Favorit ${ad.title}`} aria-pressed={favorites.includes(ad.id)} onClick={() => toggleFavorite(ad.id)} className={`cabuci-heart ${favorites.includes(ad.id) ? "cabuci-heart-active" : ""}`}><UIIcon name="heart" filled={favorites.includes(ad.id)} /></button>
