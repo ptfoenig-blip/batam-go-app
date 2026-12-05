@@ -3,7 +3,7 @@ import { resolvePersistentSession, SessionError } from '../../lib/cabuci-account
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 const ORIGIN='https://batam-go-app-git-staging-batam-go.vercel.app';
-const headers={'Cache-Control':'private, no-store, max-age=0','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"};
+const headers={'Cache-Control':'private, no-store, max-age=0','X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin','Content-Security-Policy':"default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"};
 const allowed=(req:Request)=>process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='staging'&&new URL(req.url).origin===ORIGIN;
 const json=(data:object,status=200)=>Response.json(data,{status,headers});
 export async function GET(req:Request){
