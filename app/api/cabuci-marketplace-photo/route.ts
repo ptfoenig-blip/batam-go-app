@@ -75,7 +75,7 @@ export async function GET(req: NextRequest) {
 
   for (const name of q.keys()) {
     if (
-      !["listing_id", "position"].includes(name) ||
+      !["listing_id", "position", "size"].includes(name) ||
       q.getAll(name).length !== 1
     ) return fail("Permintaan tidak valid.", 400);
   }
@@ -83,6 +83,10 @@ export async function GET(req: NextRequest) {
   const listingId = q.get("listing_id")?.toLowerCase();
   const positionText = q.get("position") ?? "1";
   const position = Number(positionText);
+  const size = q.get("size");
+  if (size !== null && (size !== "thumb" || position !== 1)) {
+    return fail("Permintaan tidak valid.", 400);
+  }
 
   if (!uuid(listingId) || !/^[1-5]$/.test(positionText)) {
     return fail("Permintaan tidak valid.", 400);
@@ -189,7 +193,28 @@ export async function GET(req: NextRequest) {
       bytes[total - 1] !== 0xd9
     ) return fail("Foto tidak tersedia.", 404);
 
-    // Revalidate after download to reduce visibility race.
+    // CABUCI_LIVE_THUMBS_V133: transform only the validated public cover.
+    let output = bytes;
+    let outputMime = "image/jpeg";
+    if (size === "thumb") {
+      try {
+        const { default: sharp } = await import("sharp");
+        const make = (quality: number) => sharp(bytes, { limitInputPixels: 1280 * 1280, failOn: "error" })
+          .rotate().resize({ width: 480, height: 480, fit: "inside", withoutEnlargement: true })
+          .webp({ quality, effort: 3 }).toBuffer();
+        let thumb = await make(75);
+        if (thumb.length > 40000) thumb = await make(62);
+        if (thumb.length > 40000) thumb = await make(52);
+        if (thumb.length < bytes.length) {
+          output = new Uint8Array(thumb);
+          outputMime = "image/webp";
+        }
+      } catch {
+        // Fall back to the already validated original; never expose storage URLs.
+        console.warn("CABUCI live thumbnail conversion unavailable");
+      }
+    }
+    // Revalidate after download and conversion to reduce visibility race.
     const latest = await lookup(key, listingId, position);
 
     if (
@@ -198,11 +223,11 @@ export async function GET(req: NextRequest) {
       latest.byte_size !== total
     ) return fail("Foto tidak tersedia.", 404);
 
-    return new Response(bytes, {
+    return new Response(output, {
       status: 200,
       headers: {
-        "Content-Type": "image/jpeg",
-        "Content-Length": String(total),
+        "Content-Type": outputMime,
+        "Content-Length": String(output.byteLength),
         "Cache-Control": "private, no-store, max-age=0",
         "X-Content-Type-Options": "nosniff",
         "Cross-Origin-Resource-Policy": "same-origin",

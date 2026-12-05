@@ -2124,7 +2124,7 @@ export default function CabuciApp() {
               const ad = entry.ad;
               return <article key={`listing:${ad.id}`} className="cabuci-listing">
               <button type="button" className="cabuci-listing-open" onClick={() => openListing(ad)}>
-                <div className="cabuci-listing-media"><Photo key={ad.image} src={CABUCI_DEMO_THUMBS_V133[ad.image] ?? ad.image} alt={ad.title} className="cabuci-listing-photo" fast={entryIndex < 2} />{isDemoListing(ad) ? <span className="cabuci-demo-tag" title={`Lokasi simulasi: ${ad.district}`}>Contoh</span> : STAGING_TEST_IDS.has(ad.id) ? <span className="cabuci-demo-tag">Uji coba</span> : null}</div>
+                <div className="cabuci-listing-media"><Photo key={ad.image} src={/* CABUCI_LIVE_THUMBS_V133 */ CABUCI_DEMO_THUMBS_V133[ad.image] ?? (ad.image.startsWith("/api/cabuci-marketplace-photo?") ? ad.image + "&size=thumb" : ad.image)} alt={ad.title} className="cabuci-listing-photo" fast={entryIndex < 2} />{isDemoListing(ad) ? <span className="cabuci-demo-tag" title={`Lokasi simulasi: ${ad.district}`}>Contoh</span> : STAGING_TEST_IDS.has(ad.id) ? <span className="cabuci-demo-tag">Uji coba</span> : null}</div>
                 <div className="cabuci-listing-copy"><h3 title={ad.title}>{ad.title}</h3><p title={fmtRp(ad.price)}>{compactRp(ad.price)}</p>{!isDemoListing(ad) && <span className="cabuci-listing-location">{ad.district}</span>}</div>
               </button>
               <button type="button" aria-label={`Favorit ${ad.title}`} aria-pressed={favorites.includes(ad.id)} onClick={() => toggleFavorite(ad.id)} className={`cabuci-heart ${favorites.includes(ad.id) ? "cabuci-heart-active" : ""}`}><UIIcon name="heart" filled={favorites.includes(ad.id)} /></button>
