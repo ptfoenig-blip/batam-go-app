@@ -46,7 +46,7 @@ export async function GET(req:Request){
     if(!uuid(u?.id)||typeof u.email!=='string'||!u.email_confirmed_at||u.is_anonymous===true)return fail(403,'Akun tidak dapat digunakan.');
     // RPC itself checks suspension, deleted/banned users and participant membership.
     // New Supabase secret key is supplied as apikey only, never as a user bearer token.
-    const rpc=await call('/rest/v1/rpc/cabuci_chat_inbox_v131',cfg.secret,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({p_actor_id:u.id,p_limit:limit,p_before_at:beforeAt,p_before_id:beforeId})});
+    const rpc=await call('/rest/v1/rpc/cabuci_chat_inbox_v136',cfg.secret,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({p_actor_id:u.id,p_limit:limit,p_before_at:beforeAt,p_before_id:beforeId})});
     if(!rpc.ok){
       const err=await rpc.json().catch(()=>null);
       if(err?.code==='42501')return fail(403,'Akun tidak dapat digunakan.');
@@ -57,8 +57,9 @@ export async function GET(req:Request){
     const threads=[];
     for(const t of d.threads){
       if(!uuid(t?.thread_id)||!uuid(t.listing_id)||!timestamp(t.updated_at)||!['buyer','seller'].includes(t.my_role)||typeof t.blocked!=='boolean'||!Number.isSafeInteger(t.unread_count)||t.unread_count<0)return fail(502,'Layanan belum tersedia.');
-      // Explicit allowlist: never forward extra fields, email, phone or message bodies.
-      threads.push({thread_id:t.thread_id,listing_id:t.listing_id,my_role:t.my_role,updated_at:t.updated_at,blocked:t.blocked,unread_count:t.unread_count});
+      // Explicit allowlist: participant-only, consent-gated last message preview, no account contact fields.
+      if (!(t.title===null||typeof t.title==='string'&&t.title.length<=320)||!(t.price_idr===null||Number.isSafeInteger(t.price_idr)&&t.price_idr>0)||!(t.last_message===null||typeof t.last_message==='string'&&t.last_message.length<=200))return fail(502,'Layanan belum tersedia.');
+      threads.push({thread_id:t.thread_id,listing_id:t.listing_id,my_role:t.my_role,updated_at:t.updated_at,blocked:t.blocked,unread_count:t.unread_count,title:t.title,price_idr:t.price_idr,last_message:t.blocked?null:t.last_message});
     }
     const last=threads[threads.length-1];
     return reply({ok:true,revision:REVISION,scope:'preview',threads,has_more:d.has_more,next_cursor:d.has_more&&last?{before_at:last.updated_at,before_id:last.thread_id}:null});

@@ -1050,7 +1050,8 @@ function formatTime(seconds: number) { return `${String(Math.floor(seconds / 60)
 
 
 // V13.1 STEP 05E.1: actual inbox metadata only. No fake messages or direct database access.
-type ChatInboxRow = { thread_id:string; listing_id:string; my_role:'buyer'|'seller'; updated_at:string; blocked:boolean; unread_count:number };
+// CABUCI_SMART_INBOX_V136
+type ChatInboxRow = { thread_id:string; listing_id:string; my_role:'buyer'|'seller'; updated_at:string; blocked:boolean; unread_count:number; title?:string|null; price_idr?:number|null; last_message?:string|null };
 type ChatInboxCursor = { before_at:string; before_id:string };
 const chatUuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 function validChatInboxRow(v:unknown):v is ChatInboxRow {
@@ -1440,6 +1441,8 @@ function ListingChatStart({listing,onClose,onOpened}:{listing:ChatListingContext
 function ChatInbox({accountId,onExplore,onExpired,onSponsorTarget}:{accountId:string;onExplore:()=>void;onExpired:()=>void;onSponsorTarget:(target:Category)=>void}){
   const [selectedThread,setSelectedThread]=useState<ChatInboxRow|null>(null);
   const [rows,setRows]=useState<ChatInboxRow[]>([]);
+  const [inboxFilter,setInboxFilter]=useState<'all'|'unread'|'buyer'|'seller'>('all');
+  const [inboxSearch,setInboxSearch]=useState('');
   const [next,setNext]=useState<ChatInboxCursor|null>(null);
   const [loading,setLoading]=useState(true);
   const [ready,setReady]=useState(false);
@@ -1475,9 +1478,11 @@ function ChatInbox({accountId,onExplore,onExpired,onSponsorTarget}:{accountId:st
   },[request]);
   const refresh=()=>setRequest(prev=>({cursor:null,nonce:prev.nonce+1}));
   const loadMore=()=>{if(next&&!loading)setRequest(prev=>({cursor:next,nonce:prev.nonce+1}));};
+  const visibleRows=rows.filter(t=>(inboxFilter==='all'||(inboxFilter==='unread'?t.unread_count>0:t.my_role===inboxFilter))&&(!inboxSearch.trim()||[t.title??'',t.last_message??''].join(' ').toLocaleLowerCase('id-ID').includes(inboxSearch.trim().toLocaleLowerCase('id-ID'))));
   if(selectedThread)return <ChatConversation key={selectedThread.thread_id} thread={selectedThread} accountId={accountId} onSponsorTarget={onSponsorTarget} onExpired={onExpired} onBack={()=>{setSelectedThread(null);refresh();}}/>;
   return <section className={panel} aria-label="Pesan">
     <div className="flex items-center justify-between gap-2"><h2 className="text-xl font-extrabold">Pesan</h2><button type="button" className={secondary} disabled={loading} onClick={refresh}>Muat ulang</button></div>
+    <div className="space-y-2"><input aria-label="Cari percakapan yang dimuat" placeholder="Cari barang atau pesan…" maxLength={120} value={inboxSearch} onChange={e=>setInboxSearch(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm"/><div className="flex flex-wrap gap-1.5">{(['all','unread','buyer','seller'] as const).map(v=><button key={v} type="button" aria-pressed={inboxFilter===v} onClick={()=>setInboxFilter(v)} className={'rounded-full px-3 py-2 text-xs font-semibold '+(inboxFilter===v?'bg-blue-600 text-white':'bg-slate-100 text-slate-700')}>{v==='all'?'Semua':v==='unread'?'Belum dibaca':v==='buyer'?'Membeli':'Menjual'}</button>)}</div>{next&&(inboxSearch.trim()||inboxFilter!=='all')&&<p className="text-xs text-slate-500">Filter pada pesan yang sudah dimuat. Muat lainnya untuk memperluas hasil.</p>}</div>
     {loading&&!ready&&<p role="status" className="py-8 text-center text-sm text-slate-500">Memuat pesan…</p>}
     {error&&<div role="alert" className="space-y-3 py-4 text-center"><p className="text-sm text-slate-600">{error}</p><button type="button" className={primary} onClick={refresh}>Coba lagi</button></div>}
     {ready&&!error&&rows.length===0&&<div className="space-y-4 px-2 py-8 text-center">
@@ -1486,7 +1491,10 @@ function ChatInbox({accountId,onExplore,onExpired,onSponsorTarget}:{accountId:st
       <button type="button" className={primary} onClick={onExplore}>Jelajahi barang</button>
     </div>}
     {ready&&!error&&rows.length>0&&<div className="space-y-2">
-      {rows.map(t=><button type="button" key={t.thread_id} onClick={()=>setSelectedThread(t)} className="flex w-full items-center gap-3 rounded-xl border border-slate-200 p-3 text-left"><div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-blue-50 text-blue-600"><span className="grid h-5 w-5 place-items-center"><UIIcon name="chat" /></span></div><div className="min-w-0 flex-1"><p className="font-semibold">{t.my_role==='buyer'?'Percakapan dengan penjual':'Percakapan dengan pembeli'}</p><p className="text-xs text-slate-500">{new Date(t.updated_at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',dateStyle:'short',timeStyle:'short'})}</p>{t.blocked&&<p className="text-xs text-slate-500">Diblokir</p>}</div>{t.unread_count>0&&<span aria-label={`${t.unread_count} pesan belum dibaca`} className="rounded-full bg-blue-600 px-2 py-1 text-xs font-bold text-white">{t.unread_count>99?'99+':t.unread_count}</span>}</button>)}
+      {visibleRows.length===0&&<p className="py-5 text-center text-sm text-slate-500">Tidak ada percakapan yang cocok.</p>}
+      {visibleRows.map(t=><button type="button" key={t.thread_id} onClick={()=>setSelectedThread(t)} className={'flex w-full items-center gap-3 rounded-xl border p-3 text-left '+(t.unread_count>0?'border-blue-100 bg-blue-50/60':'border-slate-200 bg-white')}>
+        {typeof t.title==='string'&&t.title?<Image unoptimized loading="lazy" src={'/api/cabuci-marketplace-photo?listing_id='+encodeURIComponent(t.listing_id)+'&position=1&size=thumb'} alt="" width={56} height={56} className="h-14 w-14 shrink-0 rounded-lg bg-slate-100 object-cover"/>:<div className="grid h-14 w-14 shrink-0 place-items-center rounded-lg bg-slate-100 text-blue-600"><span className="h-6 w-6"><UIIcon name="chat"/></span></div>}
+        <div className="min-w-0 flex-1"><div className="flex items-center gap-2"><span className="truncate text-xs font-semibold text-slate-600">{t.my_role==='buyer'?'Penjual':'Pembeli'}</span><span className="ml-auto shrink-0 text-[10px] text-slate-500">{new Date(t.updated_at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',dateStyle:'short',timeStyle:'short'})}</span></div><p className="truncate text-sm font-bold">{typeof t.title==='string'&&t.title?t.title:'Percakapan barang'}</p>{typeof t.price_idr==='number'&&Number.isSafeInteger(t.price_idr)&&<p className="truncate text-xs font-semibold text-blue-700">{fmtRp(t.price_idr)}</p>}<p className={'truncate text-xs '+(t.unread_count>0?'font-semibold text-slate-900':'text-slate-500')}>{t.blocked?'Diblokir':typeof t.last_message==='string'&&t.last_message?t.last_message:'Buka percakapan'}</p></div>{t.unread_count>0&&<span aria-label={`${t.unread_count} pesan belum dibaca`} className="rounded-full bg-blue-600 px-2 py-1 text-xs font-bold text-white">{t.unread_count>99?'99+':t.unread_count}</span>}</button>)}
       {next&&<button type="button" className={`${secondary} w-full`} disabled={loading} onClick={loadMore}>{loading?'Memuat…':'Muat lainnya'}</button>}
     </div>}
   </section>;
