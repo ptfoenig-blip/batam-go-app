@@ -1072,6 +1072,8 @@ function ChatSafetyContent(){return <>
 </>;}
 // STEP 05E.3A — actual conversation UI, backed only by authorized chat RPCs.
 const CHAT_POLICY_VERSION = 'CABUCI_CHAT_SAFETY_1';
+const CHAT_PRIVACY_VERSION = 'CABUCI_CHAT_PRIVACY_1';
+function ChatPrivacyText(){return <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3 text-xs leading-relaxed text-slate-700"><h3 className="text-sm font-bold text-slate-900">Privasi percakapan</h3><p>Pesan disimpan di server CABUCI untuk menyediakan riwayat percakapan. Pesan diperiksa untuk mencegah penyalahgunaan dan dapat ditinjau oleh petugas berwenang ketika dilaporkan.</p><p>Isi percakapan privat tidak digunakan untuk memilih iklan. CABUCI bukan layanan pembayaran.</p><p>Pilih Setuju & lanjutkan jika Anda menyetujui ketentuan chat ini. Persetujuan dicatat satu kali per akun untuk versi ini.</p></div>;}
 type ChatMessageRow = {message_no:number;is_mine:boolean;body:string;created_at:string};
 type ChatAck = {ack_id:string;expires_at:string};
 // CABUCI_SMART_CHAT_V134: use only a server-created thread, bound to the authenticated account.
@@ -1111,6 +1113,7 @@ function richChatQuestions(role:'buyer'|'seller',category?:string):string[]{
 }
 function ChatConversation({thread,accountId,onBack,onExpired,initialAck,listing,sponsor}:{thread:ChatThreadRef;accountId:string;onBack:()=>void;onExpired:()=>void;initialAck?:ChatAck;listing?:ChatListingContext;sponsor?:RichChatSponsor}){
   const [ack,setAck]=useState<ChatAck|null>(initialAck??null);
+  const [needsConsent,setNeedsConsent]=useState(false);
   const composer=useRef<HTMLTextAreaElement>(null);
   // CABUCI_CHAT_FULLSCREEN_V134: a dedicated viewport, without changing marketplace layout.
   const chatScreen=useRef<HTMLElement>(null);
@@ -1267,21 +1270,22 @@ function ChatConversation({thread,accountId,onBack,onExpired,initialAck,listing,
     if(preserve||stick)window.requestAnimationFrame(()=>{if(!alive.current||signal.aborted)return;if(preserve&&scroller.current)scroller.current.scrollTop=preserve.top+scroller.current.scrollHeight-preserve.height;else bottom.current?.scrollIntoView({block:'nearest'});});
   }
   useEffect(()=>{
-    if(initialAck)void run(signal=>readPage(initialAck,signal));
+    if(initialAck)void run(signal=>readPage(initialAck,signal));else void accept(false);
     // The initial acknowledgment belongs to this mounted thread and account only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[]);
-  function accept(){setError('');void run(async signal=>{
+  function accept(explicit=false){setError('');return run(async signal=>{
     const s=await accountRequest({action:'session'},signal);
     if(signal.aborted||!alive.current)return;
     if(!s.ok||!validAccount(s.data.account)||s.data.account.id!==accountId){if(s.status===401||(s.ok&&validAccount(s.data.account)&&s.data.account.id!==accountId)){closeAccess('');expiredRef.current();}else closeAccess('Akun belum dapat diverifikasi.');return;}
-    const r=await chatAction({action:'ack',thread_id:thread.thread_id,policy_version:CHAT_POLICY_VERSION,accepted:true},signal);
+    const r=await chatAction({action:'ack',thread_id:thread.thread_id,policy_version:CHAT_POLICY_VERSION,privacy_version:CHAT_PRIVACY_VERSION,accepted:explicit},signal);
     if(signal.aborted||!alive.current)return;
+    if(r.status===428&&r.data?.code==='CONSENT_REQUIRED'){setAck(null);setReady(false);setMessages([]);setNeedsConsent(true);return;}
     if(deny(r.status))return;
     if(!r.ok||!chatUuid(r.data?.ack_id)||r.data.policy_version!==CHAT_POLICY_VERSION||typeof r.data.expires_at!=='string'||!Number.isFinite(Date.parse(r.data.expires_at))||Date.parse(r.data.expires_at)<=Date.now())throw new Error('ack');
-    const a={ack_id:r.data.ack_id,expires_at:r.data.expires_at};setAck(a);await readPage(a,signal);
+    const a={ack_id:r.data.ack_id,expires_at:r.data.expires_at};setNeedsConsent(false);setAck(a);await readPage(a,signal);
   });}
-  function refresh(){if(!ack||closed)return;setError('');void run(signal=>readPage(ack,signal));}
+  function refresh(){if(closed)return;if(!ack||Date.parse(ack.expires_at)-Date.now()<60000){void accept(false);return;}setError('');void run(signal=>readPage(ack,signal));}
   useEffect(()=>{
     if(!ack||closed)return;
     let timer=0, stopped=false, inTick=false;
@@ -1292,9 +1296,8 @@ function ChatConversation({thread,accountId,onBack,onExpired,initialAck,listing,
     };
     const tick=async()=>{
       if(stopped||inTick||document.visibilityState!=='visible'||moderation||privacyWarning)return;
-      if(Date.parse(ack.expires_at)<=Date.now()){request.current?.abort();closeAccess('Silakan buka kembali percakapan untuk melanjutkan.');return;}
       inTick=true;
-      try{if(!request.current)await run(signal=>readPage(ack,signal),true);}finally{inTick=false;schedule();}
+      try{if(!request.current){if(Date.parse(ack.expires_at)-Date.now()<60000)await accept(false);else await run(signal=>readPage(ack,signal),true);}}finally{inTick=false;schedule();}
     };
     const wake=()=>{window.clearTimeout(timer);if(document.visibilityState==='visible'){lastChatActivity.current=Date.now();void tick();}};
     schedule();window.addEventListener('focus',wake);document.addEventListener('visibilitychange',wake);
@@ -1324,7 +1327,7 @@ function ChatConversation({thread,accountId,onBack,onExpired,initialAck,listing,
   function send(e:FormEvent<HTMLFormElement>){
     e.preventDefault();if(!ack||closed||!ready||!block||block.blocked||request.current||moderation!==null)return;
     const body=draft.trim();if(!body||body.length>2000)return;
-    if(Date.parse(ack.expires_at)<=Date.now()){closeAccess('Silakan buka kembali percakapan untuk melanjutkan.');return;}
+    if(Date.parse(ack.expires_at)-Date.now()<30000){void accept(false);return;}
     if(!pending.current||pending.current.body!==body)pending.current={body,id:crypto.randomUUID()};
     const attempt=pending.current;setError('');
     void run(async signal=>{
@@ -1350,7 +1353,7 @@ function ChatConversation({thread,accountId,onBack,onExpired,initialAck,listing,
     <div className="flex shrink-0 items-center gap-2 border-b border-cyan-100 bg-gradient-to-r from-cyan-50 via-white to-indigo-50 px-3 py-2"><button type="button" aria-label="Kembali ke Pesan" className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-xl text-slate-800 hover:bg-slate-100" onClick={onBack}>←</button><div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-blue-50 text-blue-600"><span className="grid h-5 w-5 place-items-center"><UIIcon name="chat"/></span></div><div className="min-w-0 flex-1"><h2 className="truncate font-extrabold text-slate-900">{label}</h2><p className="text-xs text-slate-500">Pengguna CABUCI</p></div>{ack&&!closed&&<button type="button" aria-label="Muat ulang pesan" className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-600 hover:bg-slate-100 disabled:opacity-40" onClick={refresh} disabled={busy}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M20 11a8 8 0 1 0-2.3 6M20 4v7h-7"/></svg></button>}{ack&&!closed&&<button type="button" aria-label="Opsi percakapan" className="grid h-11 w-9 shrink-0 place-items-center rounded-full text-xl text-slate-700 hover:bg-slate-100 disabled:opacity-40" disabled={busy} onClick={()=>{setError('');setModerationError('');setModeration('menu');}}>⋮</button>}</div>
     {ack&&!closed&&shownListing&&<div className="flex shrink-0 items-center gap-3 border-b border-slate-100 px-3 py-2"><Photo key={shownListing.id} src={'/api/cabuci-marketplace-photo?listing_id='+encodeURIComponent(shownListing.id)+'&position=1&size=thumb'} alt="Foto barang" className="h-14 w-14 shrink-0 rounded-lg object-cover"/><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{shownListing.title}</p><p className="text-sm font-bold text-blue-700">{fmtRp(shownListing.price)}</p><p className="truncate text-xs text-slate-500">{shownListing.district} · {shownListing.category}</p></div>{thread.my_role==='buyer'&&richCanCompose&&<button type="button" className="shrink-0 rounded-xl border border-blue-200 px-3 py-2 text-xs font-bold text-blue-700 disabled:opacity-40" disabled={!!draft.trim()} onClick={()=>{setRichOffer(v=>!v);setRichEmoji(false);}}>Nego harga</button>}</div>}
     {error&&<p role="alert" className="mx-3 my-1 shrink-0 rounded-xl bg-slate-50 p-2 text-sm text-slate-600">{error}</p>}
-    {closed?<button type="button" className={primary} onClick={onBack}>Kembali ke Pesan</button>:!ack?<div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-cyan-50/50 p-3" style={{backgroundImage:RICH_CHAT_WALLPAPER}}><RichChatSafety consent/><div className="rounded-2xl border border-slate-200 bg-white p-4"><h3 className="text-sm font-bold">Lanjutkan percakapan</h3><p className="mt-2 text-xs leading-relaxed text-slate-600">Baca panduan keamanan di atas untuk melanjutkan.</p><button type="button" className={`${primary} mt-3`} disabled={busy} onClick={accept}>{busy?'Memproses…':'Saya paham & lanjutkan'}</button></div></div>:<>
+    {closed?<button type="button" className={primary} onClick={onBack}>Kembali ke Pesan</button>:!ack?<div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-cyan-50/50 p-3" style={{backgroundImage:RICH_CHAT_WALLPAPER}}><RichChatSafety/>{needsConsent?<><ChatPrivacyText/><button type="button" className={primary} disabled={busy} onClick={()=>void accept(true)}>{busy?'Memproses…':'Setuju & lanjutkan'}</button></>:<div className="rounded-xl bg-white p-3 text-center text-sm text-slate-600">{busy||!error?'Membuka percakapan…':<button type="button" className={secondary} onClick={()=>void accept(false)}>Coba lagi</button>}</div>}</div>:<>
       <div ref={scroller} className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain bg-[#edf5f7] p-3" style={{backgroundImage:RICH_CHAT_WALLPAPER}} aria-label="Isi percakapan">
         <RichChatSafety/>
         {richCanCompose&&<RichChatSponsorSlot sponsor={sponsor}/>}
@@ -1379,9 +1382,11 @@ function ChatConversation({thread,accountId,onBack,onExpired,initialAck,listing,
 function ListingChatStart({listing,onClose,onOpened}:{listing:ChatListingContext;onClose:()=>void;onOpened:(account:Account,thread:ChatThreadRef,ack:ChatAck)=>void}){
   const [account,setAccount]=useState<Account|null>(null);
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
+  const [needsConsent,setNeedsConsent]=useState(false);
   const lock=useRef(false),request=useRef<AbortController|null>(null);
   useEffect(()=>()=>{request.current?.abort();request.current=null;},[]);
-  async function open(){
+  useEffect(()=>{if(account)void open(false);},[account?.id]);
+  async function open(explicit=false){
     if(!account||lock.current||!chatUuid(listing.id))return;
     const c=new AbortController();request.current=c;lock.current=true;setBusy(true);setError('');
     const timer=window.setTimeout(()=>c.abort(),20000);
@@ -1390,8 +1395,9 @@ function ListingChatStart({listing,onClose,onOpened}:{listing:ChatListingContext
       if(c.signal.aborted)return;
       if(session.status===401||(session.ok&&validAccount(session.data.account)&&session.data.account.id!==account.id)){setAccount(null);return;}
       if(!session.ok||!validAccount(session.data.account)||session.data.account.id!==account.id){setError('Akun belum dapat diverifikasi. Coba lagi.');return;}
-      const r=await chatAction({action:'open',listing_id:listing.id,policy_version:CHAT_POLICY_VERSION,accepted:true},c.signal);
+      const r=await chatAction({action:'open',listing_id:listing.id,policy_version:CHAT_POLICY_VERSION,privacy_version:CHAT_PRIVACY_VERSION,accepted:explicit},c.signal);
       if(c.signal.aborted)return;
+      if(r.status===428&&r.data?.code==='CONSENT_REQUIRED'){setNeedsConsent(true);return;}
       if(r.status===401){setAccount(null);return;}
       if(r.status===403){setError('Chat tidak tersedia untuk iklan sendiri atau iklan yang dibatasi.');return;}
       if(r.status===429){setError('Terlalu banyak permintaan. Coba lagi nanti.');return;}
@@ -1405,7 +1411,7 @@ function ListingChatStart({listing,onClose,onOpened}:{listing:ChatListingContext
     finally{window.clearTimeout(timer);if(request.current===c){request.current=null;lock.current=false;setBusy(false);}}
   }
   if(!account)return <AccountGate intent="chat-entry" onClose={onClose} onAuthenticated={setAccount} onUnavailable={()=>{}}/>;
-  return <Modal title="Lanjutkan chat" onClose={()=>{if(!lock.current)onClose();}}><p className="break-words text-sm font-bold">{listing.title} · {fmtRp(listing.price)}</p><RichChatSafety consent/>{error&&<p role="alert" className="text-sm text-red-700">{error}</p>}<button type="button" className={primary} disabled={busy} onClick={()=>void open()}>{busy?'Memproses…':'Saya paham & lanjutkan'}</button><button type="button" className={`${secondary} w-full`} disabled={busy} onClick={onClose}>Batal</button></Modal>;
+  return <Modal title="Lanjutkan chat" onClose={()=>{if(!lock.current)onClose();}}><p className="break-words text-sm font-bold">{listing.title} · {fmtRp(listing.price)}</p><RichChatSafety/>{error&&<p role="alert" className="text-sm text-red-700">{error}</p>}{needsConsent?<><ChatPrivacyText/><button type="button" className={primary} disabled={busy} onClick={()=>void open(true)}>{busy?'Memproses…':'Setuju & lanjutkan'}</button></>:error?<button type="button" className={primary} disabled={busy} onClick={()=>void open(false)}>Coba lagi</button>:<p role="status" className="py-4 text-center text-sm text-slate-600">Membuka percakapan…</p>}<button type="button" className={`${secondary} w-full`} disabled={busy} onClick={onClose}>Batal</button></Modal>;
 }
 
 function ChatInbox({accountId,onExplore,onExpired}:{accountId:string;onExplore:()=>void;onExpired:()=>void}){

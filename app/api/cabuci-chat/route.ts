@@ -67,6 +67,7 @@ export async function GET(req:Request){
 
 // New conversations require a published listing and atomic safety acknowledgment. No listing publication here.
 const POLICY = 'CABUCI_CHAT_SAFETY_1';
+const PRIVACY_VERSION = 'CABUCI_CHAT_PRIVACY_1';
 const REPORT_REASONS = new Set(['fraud','personal_data','spam','harassment','prohibited_content','other']);
 const nonnegativeInt = (v:unknown):v is number => typeof v==='number' && Number.isSafeInteger(v) && v>=0;
 const positiveInt = (v:unknown):v is number => typeof v==='number' && Number.isSafeInteger(v) && v>0;
@@ -98,10 +99,11 @@ export async function POST(req:Request){
     const b=await readBody(req);if(!b)return fail(400,'Permintaan tidak valid.');
     const sessionHash=session.sessionHash;
     if(b.action==='open'){
-      if(!Object.keys(b).every(k=>['action','listing_id','policy_version','accepted'].includes(k))||!uuid(b.listing_id)||b.policy_version!==POLICY||b.accepted!==true)return fail(400,'Persetujuan diperlukan atau iklan tidak valid.');
-      const rpc=await call('/rest/v1/rpc/cabuci_chat_open_v131',cfg.secret,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({p_actor_id:u.id,p_listing_id:b.listing_id,p_session_hash:sessionHash,p_policy_version:POLICY,p_accepted:true})});
+      if(!Object.keys(b).every(k=>['action','listing_id','policy_version','privacy_version','accepted'].includes(k))||!uuid(b.listing_id)||b.policy_version!==POLICY||b.privacy_version!==PRIVACY_VERSION||typeof b.accepted!=='boolean')return fail(400,'Persetujuan diperlukan atau iklan tidak valid.');
+      const rpc=await call('/rest/v1/rpc/cabuci_chat_open_v135',cfg.secret,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({p_actor_id:u.id,p_listing_id:b.listing_id,p_session_hash:sessionHash,p_privacy_version:PRIVACY_VERSION,p_accepted:b.accepted})});
       if(!rpc.ok){
         const err=await rpc.json().catch(()=>null);
+        if(err?.code==='P1350')return reply({ok:false,code:'CONSENT_REQUIRED',error:'Persetujuan privasi diperlukan.'},428);
         if(err?.code==='42501')return fail(403,'Percakapan tidak tersedia.');
         if(err?.code==='22023')return fail(400,'Permintaan tidak valid.');
         if(err?.code==='54000'||rpc.status===429)return fail(429,'Terlalu banyak permintaan. Coba kembali nanti.');
@@ -116,8 +118,8 @@ export async function POST(req:Request){
     let name:string,args:Record<string,unknown>;
     const only=(keys:string[])=>Object.keys(b).every(k=>keys.includes(k));
     if(b.action==='ack'){
-      if(!only(['action','thread_id','policy_version','accepted'])||b.policy_version!==POLICY||b.accepted!==true)return fail(400,'Persetujuan diperlukan.');
-      name='cabuci_chat_ack_v131';args={...common,p_policy_version:POLICY,p_accepted:true};
+      if(!only(['action','thread_id','policy_version','privacy_version','accepted'])||b.policy_version!==POLICY||b.privacy_version!==PRIVACY_VERSION||typeof b.accepted!=='boolean')return fail(400,'Persetujuan diperlukan.');
+      name='cabuci_chat_ack_v135';args={...common,p_privacy_version:PRIVACY_VERSION,p_accepted:b.accepted};
     }else if(b.action==='read'){
       if(!only(['action','thread_id','ack_id','limit','before_no'])||!uuid(b.ack_id))return fail(400,'Permintaan tidak valid.');
       const limit=b.limit===undefined?30:b.limit,before=b.before_no===undefined?null:b.before_no;
@@ -145,6 +147,7 @@ export async function POST(req:Request){
     const rpc=await call('/rest/v1/rpc/'+name,cfg.secret,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(args)});
     if(!rpc.ok){
       const err=await rpc.json().catch(()=>null);
+      if(err?.code==='P1350'&&b.action==='ack')return reply({ok:false,code:'CONSENT_REQUIRED',error:'Persetujuan privasi diperlukan.'},428);
       if(err?.code==='42501')return fail(403,'Percakapan tidak tersedia atau persetujuan perlu diperbarui.');
       if(err?.code==='22023')return fail(400,'Permintaan tidak valid.');
       if(err?.code==='54000'||rpc.status===429)return fail(429,'Terlalu banyak permintaan. Coba kembali nanti.');
