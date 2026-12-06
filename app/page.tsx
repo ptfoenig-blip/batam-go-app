@@ -1064,7 +1064,8 @@ function validChatInboxRow(v:unknown):v is ChatInboxRow {
 const CHAT_POLICY_VERSION = 'CABUCI_CHAT_SAFETY_1';
 const CHAT_PRIVACY_VERSION = 'CABUCI_CHAT_PRIVACY_1';
 function ChatPrivacyText(){return <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3 text-xs leading-relaxed text-slate-700"><h3 className="text-sm font-bold text-slate-900">Privasi percakapan</h3><p>Pesan disimpan di server CABUCI untuk menyediakan riwayat percakapan. Pesan diperiksa untuk mencegah penyalahgunaan dan dapat ditinjau oleh petugas berwenang ketika dilaporkan.</p><p>Isi percakapan privat tidak digunakan untuk memilih iklan. CABUCI bukan layanan pembayaran.</p><p>Pilih Setuju & lanjutkan jika Anda menyetujui ketentuan chat ini. Persetujuan dicatat satu kali per akun untuk versi ini.</p></div>;}
-type ChatMessageRow = {message_no:number;is_mine:boolean;body:string;created_at:string};
+// CABUCI_REPLY_V136
+type ChatMessageRow = {message_no:number;is_mine:boolean;body:string;created_at:string;reply_to_no?:number|null;reply_preview?:string|null};
 type ChatAck = {ack_id:string;expires_at:string};
 // CABUCI_SMART_CHAT_V134: use only a server-created thread, bound to the authenticated account.
 type ChatThreadRef = Pick<ChatInboxRow,'thread_id'|'listing_id'|'my_role'>;
@@ -1073,7 +1074,7 @@ type OpenedListingChat = {accountId:string;thread:ChatThreadRef;ack:ChatAck;list
 function validChatMessage(v:unknown):v is ChatMessageRow {
   if(!v||typeof v!=='object')return false;
   const m=v as Partial<ChatMessageRow>;
-  return typeof m.message_no==='number'&&Number.isSafeInteger(m.message_no)&&m.message_no>0&&typeof m.is_mine==='boolean'&&typeof m.body==='string'&&m.body.length<=4000&&typeof m.created_at==='string'&&Number.isFinite(Date.parse(m.created_at));
+  return typeof m.message_no==='number'&&Number.isSafeInteger(m.message_no)&&m.message_no>0&&typeof m.is_mine==='boolean'&&typeof m.body==='string'&&m.body.length<=4000&&typeof m.created_at==='string'&&Number.isFinite(Date.parse(m.created_at))&&(m.reply_to_no===undefined||m.reply_to_no===null||(typeof m.reply_to_no==='number'&&Number.isSafeInteger(m.reply_to_no)&&m.reply_to_no>0&&m.reply_to_no<m.message_no&&typeof m.reply_preview==='string'&&m.reply_preview.length<=160));
 }
 async function chatAction(body:Record<string,unknown>,signal:AbortSignal){
   if(window.location.origin!==ACCOUNT_ORIGIN)throw new Error('origin');
@@ -1151,6 +1152,7 @@ function ChatConversation({thread,accountId,onBack,onExpired,initialAck,listing,
   const [error,setError]=useState('');
   const [privacyWarning,setPrivacyWarning]=useState(false);
   const [draft,setDraft]=useState('');
+  const [replyTarget,setReplyTarget]=useState<ChatMessageRow|null>(null);
   const [richOffer,setRichOffer]=useState(false);
   const [richOfferValue,setRichOfferValue]=useState('');
   const [richEmoji,setRichEmoji]=useState(false);
@@ -1209,7 +1211,7 @@ function ChatConversation({thread,accountId,onBack,onExpired,initialAck,listing,
   useEffect(()=>{typingUntil.current=draft.trim()?Date.now()+8000:0;if(draft.trim())lastChatActivity.current=Date.now();},[draft]);
   useEffect(()=>{if(!peerTypingUntil)return;const timer=window.setTimeout(()=>setPeerTypingUntil(0),Math.max(0,peerTypingUntil-Date.now()));return()=>window.clearTimeout(timer);},[peerTypingUntil]);
   const reasons=[['fraud','Indikasi penipuan'],['personal_data','Penyalahgunaan data pribadi'],['spam','Spam'],['harassment','Pelecehan'],['prohibited_content','Konten terlarang'],['other','Lainnya']];
-  const pending=useRef<{body:string;id:string}|null>(null);
+  const pending=useRef<{body:string;id:string;replyNo:number|null}|null>(null);
   const newest=useRef(0);
   const request=useRef<AbortController|null>(null);
   const alive=useRef(false);
@@ -1217,7 +1219,7 @@ function ChatConversation({thread,accountId,onBack,onExpired,initialAck,listing,
   const bottom=useRef<HTMLDivElement>(null);
   const scroller=useRef<HTMLDivElement>(null);
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;request.current?.abort();request.current=null;pending.current=null;};},[]);
-  function closeAccess(message:string){typingUntil.current=0;setPeerTypingUntil(0);setPeerRead(0);newest.current=0;setMessages([]);setReady(false);setOlder(null);setAck(null);setDraft('');pending.current=null;setPrivacyWarning(false);setModeration(null);setBlock(null);setError(message);setClosed(true);}
+  function closeAccess(message:string){setReplyTarget(null);typingUntil.current=0;setPeerTypingUntil(0);setPeerRead(0);newest.current=0;setMessages([]);setReady(false);setOlder(null);setAck(null);setDraft('');pending.current=null;setPrivacyWarning(false);setModeration(null);setBlock(null);setError(message);setClosed(true);}
   function deny(status:number){
     if(status===401){closeAccess('');expiredRef.current();return true;}
     if(status===403){closeAccess('Percakapan tidak dapat dibuka. Silakan kembali ke Pesan.');return true;}
@@ -1293,7 +1295,7 @@ function ChatConversation({thread,accountId,onBack,onExpired,initialAck,listing,
     }
     setMessages(old=>{
       const next=mergeChatMessages(gap?[]:old,page);
-      return next.length===old.length&&next.every((m,i)=>m.message_no===old[i].message_no&&m.body===old[i].body&&m.created_at===old[i].created_at&&m.is_mine===old[i].is_mine)?old:next;
+      return next.length===old.length&&next.every((m,i)=>m.message_no===old[i].message_no&&m.body===old[i].body&&m.created_at===old[i].created_at&&m.is_mine===old[i].is_mine&&m.reply_to_no===old[i].reply_to_no&&m.reply_preview===old[i].reply_preview)?old:next;
     });
     if(before!==undefined||!ready||gap)setOlder(d.has_more?d.next_before_no:null);
     setReady(true);
@@ -1358,10 +1360,11 @@ function ChatConversation({thread,accountId,onBack,onExpired,initialAck,listing,
     e.preventDefault();if(!ack||closed||!ready||!block||block.blocked||request.current||moderation!==null)return;
     const body=draft.trim();if(!body||body.length>2000)return;
     if(Date.parse(ack.expires_at)-Date.now()<30000){void accept(false);return;}
-    if(!pending.current||pending.current.body!==body)pending.current={body,id:crypto.randomUUID()};
+    const replyNo=replyTarget?.message_no??null;
+    if(!pending.current||pending.current.body!==body||pending.current.replyNo!==replyNo)pending.current={body,id:crypto.randomUUID(),replyNo};
     const attempt=pending.current;setError('');
     void run(async signal=>{
-      const r=await chatAction({action:'send',thread_id:thread.thread_id,ack_id:ack.ack_id,client_message_id:attempt.id,body:attempt.body},signal);
+      const r=await chatAction({action:'send',thread_id:thread.thread_id,ack_id:ack.ack_id,client_message_id:attempt.id,body:attempt.body,reply_to_no:attempt.replyNo},signal);
       if(signal.aborted||!alive.current)return;
       if(r.status===403){const state=await refreshBlock(signal);if(state?.blocked)return;}
       if(deny(r.status))return;
@@ -1369,7 +1372,7 @@ function ChatConversation({thread,accountId,onBack,onExpired,initialAck,listing,
       if(r.status===429){setError('Terlalu banyak pesan. Coba lagi nanti.');return;}
       if(!r.ok||r.data.thread_id!==thread.thread_id||!Number.isSafeInteger(r.data.message_no)||r.data.message_no<1||typeof r.data.duplicate!=='boolean')throw new Error('send');
       // Never show unscreened local text as a delivered message. Read it back from the server.
-      pending.current=null;lastChatActivity.current=Date.now();setDraft(current=>current.trim()===attempt.body?'':current);await readPage(ack,signal);
+      pending.current=null;lastChatActivity.current=Date.now();setReplyTarget(current=>current?.message_no===attempt.replyNo?null:current);setDraft(current=>current.trim()===attempt.body?'':current);await readPage(ack,signal);
     });
   }
   const label=thread.my_role==='buyer'?'Penjual':'Pembeli';
@@ -1388,13 +1391,14 @@ function ChatConversation({thread,accountId,onBack,onExpired,initialAck,listing,
         <RichChatSafety/>
         {richCanCompose&&ack&&<RichChatSponsorSlot threadId={thread.thread_id} ack={ack} onTarget={onSponsorTarget}/>}
         {older!==null&&<button type="button" className={`${secondary} w-full`} disabled={busy} onClick={()=>{setError('');void run(signal=>readPage(ack,signal,older));}}>Pesan sebelumnya</button>}
-        {!ready?<p role="status" className="py-8 text-center text-sm text-slate-500">{busy?'Memuat pesan…':'Pesan belum dapat dimuat.'}</p>:messages.length===0?<p className="py-3 text-center text-xs text-slate-500">Mulai percakapan Anda.</p>:messages.map(m=><div key={m.message_no} className={`flex ${m.is_mine?'justify-end':'justify-start'}`}><div className={`max-w-[85%] rounded-2xl px-3 py-2 ${m.is_mine?'bg-blue-600 text-white shadow-sm':'border border-slate-200 bg-white text-slate-900 shadow-sm'}`}><p className="whitespace-pre-wrap break-words text-sm [overflow-wrap:anywhere]">{m.body}</p><p className={`mt-1 text-right text-[10px] ${m.is_mine?'text-blue-100':'text-slate-500'}`}>{new Date(m.created_at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',dateStyle:'short',timeStyle:'short'})}{m.is_mine&&<span role="img" aria-label={m.message_no<=peerRead?'Dibaca':'Terkirim'} title={m.message_no<=peerRead?'Dibaca':'Terkirim'} className={`ml-1 inline-block text-xs font-bold ${m.message_no<=peerRead?'text-cyan-200':'text-blue-100'}`}>{m.message_no<=peerRead?'✓✓':'✓'}</span>}</p>{!m.is_mine&&<button type="button" className="mt-1 text-xs text-slate-500 underline" disabled={busy} onClick={()=>startReport(m.message_no)}>Laporkan</button>}</div></div>)}
+        {!ready?<p role="status" className="py-8 text-center text-sm text-slate-500">{busy?'Memuat pesan…':'Pesan belum dapat dimuat.'}</p>:messages.length===0?<p className="py-3 text-center text-xs text-slate-500">Mulai percakapan Anda.</p>:messages.map(m=><div key={m.message_no} className={`flex ${m.is_mine?'justify-end':'justify-start'}`}><div className={`max-w-[85%] rounded-2xl px-3 py-2 ${m.is_mine?'bg-blue-600 text-white shadow-sm':'border border-slate-200 bg-white text-slate-900 shadow-sm'}`}>{m.reply_to_no!=null&&<div className={'mb-1.5 rounded-lg border-l-2 px-2 py-1.5 text-xs '+(m.is_mine?'border-blue-200 bg-blue-700/70 text-white':'border-cyan-600 bg-slate-100 text-slate-700')}><p className="font-semibold">Balasan pesan</p><p className="line-clamp-2 break-words">{m.reply_preview??'Pesan sebelumnya'}</p></div>}<p className="whitespace-pre-wrap break-words text-sm [overflow-wrap:anywhere]">{m.body}</p>{richCanCompose&&<button type="button" disabled={busy} aria-label="Balas pesan ini" className={'mt-1 mr-2 text-xs font-semibold '+(m.is_mine?'text-blue-100':'text-blue-700')} onClick={()=>{setReplyTarget(m);composer.current?.focus();}}>↩ Balas</button>}<p className={`mt-1 text-right text-[10px] ${m.is_mine?'text-blue-100':'text-slate-500'}`}>{new Date(m.created_at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',dateStyle:'short',timeStyle:'short'})}{m.is_mine&&<span role="img" aria-label={m.message_no<=peerRead?'Dibaca':'Terkirim'} title={m.message_no<=peerRead?'Dibaca':'Terkirim'} className={`ml-1 inline-block text-xs font-bold ${m.message_no<=peerRead?'text-cyan-200':'text-blue-100'}`}>{m.message_no<=peerRead?'✓✓':'✓'}</span>}</p>{!m.is_mine&&<button type="button" className="mt-1 text-xs text-slate-500 underline" disabled={busy} onClick={()=>startReport(m.message_no)}>Laporkan</button>}</div></div>)}
         {richCanCompose&&messages.length<=2&&!draft.trim()&&!richOffer&&<div className="rounded-2xl border border-cyan-100 bg-white/95 p-3 shadow-sm"><h3 className="mb-2 text-sm font-extrabold text-slate-800">{thread.my_role==='buyer'?'Anda mungkin ingin bertanya':'Balasan cepat'}</h3><div className="space-y-1.5">{richQuestions.map(text=><button key={text} type="button" className="flex w-full items-center justify-between gap-2 rounded-lg border border-cyan-100 px-3 py-2 text-left text-xs font-semibold text-cyan-800" onClick={()=>richInsert(text)}>{text}<span aria-hidden="true">›</span></button>)}</div></div>}
         <div ref={bottom}/>
       </div>
       {!block?<p className="text-center text-sm text-slate-500">Status chat belum dapat diperiksa. Muat ulang.</p>:block.blocked?<div className="space-y-2 text-center"><p className="text-sm text-slate-500">{block.blocked_by_me?'Anda memblokir pengguna ini.':'Pengiriman pesan tidak tersedia.'}</p>{block.blocked_by_me&&<button type="button" className={secondary} disabled={busy} onClick={()=>{setModerationError('');setModeration('unblock');}}>Buka blokir</button>}</div>:<div className="shrink-0 space-y-2 border-t border-slate-100 bg-white px-3 py-2">{richCanCompose&&!draft.trim()&&<div className="flex gap-1.5 overflow-x-auto whitespace-nowrap pb-1" aria-label="Aksi cepat">{thread.my_role==='buyer'&&<button type="button" className="shrink-0 rounded-full border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700" onClick={()=>{setRichOffer(v=>!v);setRichEmoji(false);}}>Nego harga</button>}{(thread.my_role==='buyer'?['Minta foto','Tanya lokasi']:['Masih tersedia','Harga nego']).map((label,i)=><button key={label} type="button" className="shrink-0 rounded-full border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700" onClick={()=>richInsert(thread.my_role==='buyer'?(i===0?'Bisa kirim foto detail barang?':'Di mana lokasi umum barangnya?'):(i===0?'Barang masih tersedia.':'Harga masih bisa dibicarakan.'))}>{label}</button>)}</div>}
       {richCanCompose&&richOffer&&!draft.trim()&&thread.my_role==='buyer'&&<div className="space-y-2 rounded-xl border border-blue-200 bg-blue-50 p-3"><div className="flex items-center justify-between"><h3 className="text-sm font-bold text-blue-900">Ajukan penawaran</h3><button type="button" aria-label="Tutup penawaran" className="h-8 w-8 rounded-full bg-white text-slate-700" onClick={()=>setRichOffer(false)}>×</button></div><label className="block text-xs text-slate-600" htmlFor="cabuci-chat-offer">Nominal rupiah</label><input id="cabuci-chat-offer" inputMode="numeric" maxLength={15} className={`${field} !text-base`} placeholder="Contoh: 150000" value={richOfferValue} onChange={e=>setRichOfferValue(e.target.value.replace(/[^0-9]/g,''))}/><button type="button" className={primary} disabled={!/^\d{1,15}$/.test(richOfferValue)||Number(richOfferValue)<1||!Number.isSafeInteger(Number(richOfferValue))} onClick={()=>richInsert('Saya ingin menawar '+fmtRp(Number(richOfferValue))+'. Apakah bisa?')}>Siapkan pesan penawaran</button><p className="text-xs text-slate-600">Negosiasi saja, bukan pembayaran.</p></div>}
       {richCanCompose&&richEmoji&&<div className="flex flex-wrap gap-2 rounded-xl border border-slate-200 p-2" aria-label="Emoji cepat">{['😊','👍','🙏','🤝','✅','🙂','👋','🙌'].map(e=><button type="button" key={e} className="grid h-10 w-10 place-items-center rounded-lg bg-slate-50 text-xl" aria-label={'Tambahkan emoji '+e} onClick={()=>{setDraft(v=>v.length+e.length<=2000?v+e:v);setRichEmoji(false);composer.current?.focus();}}>{e}</button>)}</div>}{richCanCompose&&peerTypingUntil>Date.now()&&<p role="status" className="px-1 text-xs font-medium text-cyan-700">{thread.my_role==='buyer'?'Penjual':'Pembeli'} sedang mengetik…</p>}
+      {richCanCompose&&replyTarget&&<div className="flex items-center gap-2 rounded-xl border-l-4 border-blue-500 bg-blue-50 px-3 py-2"><div className="min-w-0 flex-1"><p className="text-xs font-bold text-blue-700">Membalas pesan</p><p className="truncate text-xs text-slate-700">{replyTarget.body}</p></div><button type="button" disabled={busy} aria-label="Batalkan balasan" className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-slate-600" onClick={()=>setReplyTarget(null)}>×</button></div>}
       <form onSubmit={send} className="flex items-end gap-2"><button type="button" aria-label="Emoji cepat" aria-expanded={richEmoji} className="grid h-11 w-9 shrink-0 place-items-center rounded-full text-xl text-cyan-700 disabled:opacity-40" disabled={!richCanCompose} onClick={()=>{setRichEmoji(v=>!v);setRichOffer(false);}}>☺</button><textarea ref={composer} aria-label="Tulis pesan" placeholder="Tulis pesan…" rows={1} maxLength={2000} inputMode="text" autoCapitalize="sentences" autoCorrect="on" spellCheck enterKeyHint="enter" className={`${field} min-w-0 resize-none !text-base min-h-[44px] max-h-[120px] overflow-y-hidden`} value={draft} disabled={!ready} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.nativeEvent.isComposing){e.preventDefault();if(!busy&&ready&&draft.trim())e.currentTarget.form?.requestSubmit();}}}/><button type="submit" aria-label="Kirim pesan" onMouseDown={e=>{if(document.activeElement===composer.current)e.preventDefault();}} className="grid min-h-[44px] min-w-[44px] shrink-0 place-items-center rounded-xl bg-blue-600 px-3 text-white disabled:opacity-50" disabled={busy||!ready||!draft.trim()}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m22 2-7 20-4-9-9-4 20-7ZM22 2 11 13"/></svg></button></form></div>}
     </>}
 

@@ -161,12 +161,12 @@ export async function POST(req:Request){
       if(!only(['action','thread_id','ack_id','limit','before_no','typing'])||!uuid(b.ack_id)||(b.typing!==undefined&&typeof b.typing!=='boolean'))return fail(400,'Permintaan tidak valid.');
       const limit=b.limit===undefined?30:b.limit,before=b.before_no===undefined?null:b.before_no;
       if(!positiveInt(limit)||limit>50||(before!==null&&!positiveInt(before)))return fail(400,'Permintaan tidak valid.');
-      name='cabuci_chat_read_typing_v136';args={...common,p_ack_id:b.ack_id,p_limit:limit,p_before_no:before,p_typing:before===null&&b.typing===true};
+      name='cabuci_chat_read_reply_v136';args={...common,p_ack_id:b.ack_id,p_limit:limit,p_before_no:before,p_typing:before===null&&b.typing===true};
     }else if(b.action==='send'){
-      if(!only(['action','thread_id','ack_id','client_message_id','body'])||!uuid(b.ack_id)||!uuid(b.client_message_id))return fail(400,'Permintaan tidak valid.');
+      if(!only(['action','thread_id','ack_id','client_message_id','body','reply_to_no'])||!uuid(b.ack_id)||!uuid(b.client_message_id)||(b.reply_to_no!==undefined&&b.reply_to_no!==null&&!positiveInt(b.reply_to_no)))return fail(400,'Permintaan tidak valid.');
       const screened=screenChatText(b.body);
       if(screened.ok===false)return reply({ok:false,error:screened.message,code:'PRIVACY_BLOCKED'},422);
-      name='cabuci_chat_send_v131';args={...common,p_ack_id:b.ack_id,p_client_message_id:b.client_message_id,p_body:screened.body};
+      name='cabuci_chat_send_reply_v136';args={...common,p_ack_id:b.ack_id,p_client_message_id:b.client_message_id,p_body:screened.body,p_reply_to_no:b.reply_to_no??null};
     }else if(b.action==='report'){
       const messageNo=b.message_no===undefined?null:b.message_no;
       if(!only(['action','thread_id','reason_code','message_no'])||typeof b.reason_code!=='string'||!REPORT_REASONS.has(b.reason_code)||(messageNo!==null&&!positiveInt(messageNo)))return fail(400,'Permintaan tidak valid.');
@@ -217,7 +217,9 @@ export async function POST(req:Request){
         prev=m.message_no;
         // Fail closed on historical text that no longer passes the current screen.
         const checked=screenChatText(m.body);
-        messages.push({message_no:m.message_no,is_mine:m.is_mine,body:checked.ok?checked.body:'Pesan disembunyikan demi keamanan.',created_at:m.created_at});
+        if(m.reply_to_no!==null&&(!positiveInt(m.reply_to_no)||m.reply_to_no>=m.message_no||typeof m.reply_body!=='string'||m.reply_body.length>4000))return fail(502,'Layanan belum tersedia.');
+        const quote=m.reply_to_no===null?null:screenChatText(m.reply_body);
+        messages.push({message_no:m.message_no,is_mine:m.is_mine,body:checked.ok?checked.body:'Pesan disembunyikan demi keamanan.',created_at:m.created_at,reply_to_no:m.reply_to_no,reply_preview:quote===null?null:quote.ok?quote.body.slice(0,160):'Pesan disembunyikan demi keamanan.'});
       }
       if(!nonnegativeInt(d.peer_read_no)||typeof d.peer_typing!=='boolean')return fail(502,'Layanan belum tersedia.');
       return reply({ok:true,thread_id:d.thread_id,messages,has_more:d.has_more,next_before_no:d.next_before_no,peer_read_no:d.peer_read_no,peer_typing:d.peer_typing});
