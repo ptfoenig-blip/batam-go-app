@@ -4,7 +4,7 @@ import type { NextConfig } from "next";
 // Secure Photo Upload Runtime Fix
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ["sharp"],
+  serverExternalPackages: ["sharp", "ffmpeg-static"],
 
   outputFileTracingIncludes: {
     "/api/cabuci-photo-upload": [
@@ -21,6 +21,7 @@ const nextConfig: NextConfig = {
       "./node_modules/@img/sharp-linux-x64/node_modules/**/*",
       "./node_modules/sharp/node_modules/**/*",
     ],
+    "/api/cabuci-chat-voice": ["./node_modules/ffmpeg-static/ffmpeg"],
     // CABUCI_PRIVATE_DRAFT_THUMB_V133
     "/api/cabuci-seller-draft": [
       "./node_modules/sharp/**/*",
