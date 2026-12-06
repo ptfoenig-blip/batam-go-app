@@ -1096,10 +1096,44 @@ function mergeChatMessages(old:ChatMessageRow[],incoming:ChatMessageRow[]){
   return [...byNo.values()].sort((a,b)=>a.message_no-b.message_no);
 }
 // CABUCI_RICH_CHAT_V135 — local artwork and category-specific, user-selected text only.
-type RichChatSponsor = {id:string;title:string;description:string;image:string;onOpen:()=>void};
-function RichChatSponsorSlot({sponsor}:{sponsor?:RichChatSponsor}){
-  if(!sponsor)return null;
-  return <aside className="rounded-2xl border border-violet-200 bg-white/95 p-3 shadow-sm" aria-label="Iklan berbayar"><div className="mb-2 flex items-center justify-between gap-2"><span className="text-xs font-extrabold text-violet-700">Sponsor terkait</span><span className="rounded-full bg-violet-50 px-2 py-1 text-[10px] font-semibold text-violet-800">Iklan</span></div><div className="flex items-start gap-3">{sponsor.image&&/^\/(?!\/)/.test(sponsor.image)&&<Photo key={sponsor.image} src={sponsor.image} alt={sponsor.title} className="h-16 w-16 shrink-0 rounded-lg object-cover"/>}<div className="min-w-0 flex-1"><p className="break-words text-sm font-bold text-slate-900">{sponsor.title}</p><p className="mt-1 break-words text-xs text-slate-600">{sponsor.description}</p></div></div><button type="button" className="mt-2 w-full rounded-lg border border-violet-200 py-2 text-xs font-bold text-violet-800" onClick={sponsor.onOpen}>Lihat iklan</button></aside>;
+// CABUCI_SPONSOR_LIVE_V135: clearly labeled card, independent of chat transport.
+type RichChatSponsor = {id:string;title:string;description:string;cta:string;target:Category;image:string;presentation_id:string;expires_at:string;proof:string};
+function RichChatSponsorSlot({threadId,ack,onTarget}:{threadId:string;ack:ChatAck;onTarget:(target:Category)=>void}){
+ const [ad,setAd]=useState<RichChatSponsor|null>(null),[hidden,setHidden]=useState(false),[viewed,setViewed]=useState(false),[busy,setBusy]=useState(false);
+ const card=useRef<HTMLElement>(null),live=useRef(false),clicked=useRef(false),eventAbort=useRef<AbortController|null>(null);
+ const ackRef=useRef(ack);ackRef.current=ack;
+ useEffect(()=>{live.current=true;return()=>{live.current=false;eventAbort.current?.abort();};},[]);
+ useEffect(()=>{
+  let stopped=false,started=false;const c=new AbortController();setAd(null);setViewed(false);clicked.current=false;setBusy(false);
+  const load=async()=>{if(started||stopped||document.visibilityState!=='visible')return;started=true;
+   try{const r=await chatAction({action:'sponsor_issue',thread_id:threadId,ack_id:ackRef.current.ack_id},c.signal);const x=r.data?.sponsor;
+    if(!stopped&&r.ok&&x&&chatUuid(x.presentation_id)&&typeof x.proof==='string'&&/^[a-f0-9]{64}$/.test(x.proof)&&typeof x.expires_at==='string'&&Date.parse(x.expires_at)>Date.now()&&typeof x.title==='string'&&typeof x.description==='string'&&typeof x.cta==='string'&&['semua','properti','otomotif','elektronik','perkakas','lainnya'].includes(x.target)&&typeof x.image==='string'&&(!x.image||x.image.startsWith('/api/cabuci-ads?image=')))setAd(x as RichChatSponsor);
+   }catch{/* ads never block chat */}
+  };
+  void load();document.addEventListener('visibilitychange',load);
+  return()=>{stopped=true;c.abort();document.removeEventListener('visibilitychange',load);};
+ },[threadId,ack.ack_id]);
+ useEffect(()=>{
+  if(!ad||hidden||!card.current)return;
+  const el=card.current,c=new AbortController();let stopped=false,ratio=0,timer=0,attempted=false;
+  const clear=()=>{window.clearTimeout(timer);timer=0;};
+  const schedule=()=>{clear();if(stopped||attempted||ratio<0.5||document.visibilityState!=='visible')return;
+   timer=window.setTimeout(async()=>{if(stopped||attempted||ratio<0.5||document.visibilityState!=='visible'||Date.parse(ad.expires_at)<=Date.now())return;attempted=true;
+    try{const r=await chatAction({action:'sponsor_event',thread_id:threadId,ack_id:ackRef.current.ack_id,presentation_id:ad.presentation_id,proof:ad.proof,kind:'impression'},c.signal);if(!stopped){if(r.ok&&(r.data?.counted===true||r.data?.reason==='duplicate'))setViewed(true);else setAd(null);}}catch{if(!stopped)setAd(null);}
+   },1050);
+  };
+  const expiry=window.setTimeout(()=>setAd(null),Math.max(0,Date.parse(ad.expires_at)-Date.now()));
+  if(typeof IntersectionObserver==='undefined'){setAd(null);return()=>window.clearTimeout(expiry);}
+  const observer=new IntersectionObserver(entries=>{ratio=entries[0]?.intersectionRatio??0;schedule();},{threshold:[0,0.5,1]});observer.observe(el);document.addEventListener('visibilitychange',schedule);
+  return()=>{stopped=true;clear();window.clearTimeout(expiry);observer.disconnect();c.abort();document.removeEventListener('visibilitychange',schedule);};
+ },[ad,hidden,threadId]);
+ async function open(){if(!ad||!viewed||busy||clicked.current||Date.parse(ad.expires_at)<=Date.now())return;clicked.current=true;setBusy(true);const c=new AbortController();eventAbort.current=c;
+  try{const r=await chatAction({action:'sponsor_event',thread_id:threadId,ack_id:ackRef.current.ack_id,presentation_id:ad.presentation_id,proof:ad.proof,kind:'click'},c.signal);
+   if(live.current&&!c.signal.aborted&&r.ok&&(r.data?.counted===true||r.data?.reason==='duplicate'))onTarget(ad.target);else if(live.current)setAd(null);
+  }catch{if(live.current)setAd(null);}finally{if(live.current)setBusy(false);clicked.current=false;}
+ }
+ if(!ad||hidden)return null;
+ return <aside ref={card} className="rounded-2xl border border-violet-200 bg-white/95 p-3 shadow-sm" aria-label="Iklan sponsor"><div className="mb-2 flex items-center justify-between gap-2"><span className="text-xs font-extrabold text-violet-700">Sponsor terkait · Iklan</span><button type="button" aria-label="Sembunyikan sponsor" className="h-8 w-8 rounded-full text-slate-600" onClick={()=>setHidden(true)}>×</button></div><div className="flex items-start gap-3">{ad.image&&<Photo key={ad.image} src={ad.image} alt={ad.title} className="h-16 w-16 shrink-0 rounded-lg object-cover"/>}<div className="min-w-0 flex-1"><p className="break-words text-sm font-bold text-slate-900">{ad.title}</p><p className="mt-1 break-words text-xs text-slate-600">{ad.description}</p></div></div><button type="button" disabled={!viewed||busy} className="mt-2 min-h-11 w-full rounded-lg bg-violet-50 px-3 py-2 text-xs font-bold text-violet-800 disabled:opacity-50" onClick={()=>void open()}>{ad.cta}</button></aside>;
 }
 function RichChatSafety({consent=false}:{consent?:boolean}){
   return <aside className="rounded-xl border border-amber-200 bg-amber-50/95 px-3 py-2 text-xs leading-relaxed text-amber-950" aria-label="Panduan keamanan CABUCI"><div className="flex items-start gap-2"><svg className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/></svg><div className="min-w-0 flex-1"><p className="font-bold">Tips Aman CABUCI</p><p>Periksa barang sebelum membayar. Jangan bagikan OTP atau data pribadi. CABUCI tidak menyediakan pembayaran.</p><details className="mt-1"><summary className="cursor-pointer font-semibold text-blue-700">Baca panduan keamanan</summary><div className="mt-2 space-y-1"><p>Gunakan chat CABUCI. Jangan bagikan nomor telepon, email, alamat pribadi, rekening atau tautan eksternal.</p><p>Kesepakatan dan pembayaran dilakukan oleh pengguna. Hak pengguna dan kewajiban CABUCI menurut hukum tetap berlaku.</p>{consent&&<p>Konfirmasi untuk melanjutkan akses percakapan ini.</p>}</div></details></div></div></aside>;
@@ -1111,7 +1145,7 @@ function richChatQuestions(role:'buyer'|'seller',category?:string):string[]{
   const special=key==='otomotif'?'Bagaimana riwayat perawatannya?':key==='properti'?'Bagaimana kondisi dan akses propertinya?':key==='elektronik'?'Apakah semua fungsi masih normal?':key==='perkakas'?'Apakah perkakas masih berfungsi baik?':'Bagaimana kondisi barang?';
   return ['Apakah barang masih tersedia?',special,'Apakah harga bisa nego?','Bisa kirim foto detail barang?'];
 }
-function ChatConversation({thread,accountId,onBack,onExpired,initialAck,listing,sponsor}:{thread:ChatThreadRef;accountId:string;onBack:()=>void;onExpired:()=>void;initialAck?:ChatAck;listing?:ChatListingContext;sponsor?:RichChatSponsor}){
+function ChatConversation({thread,accountId,onBack,onExpired,initialAck,listing,onSponsorTarget}:{thread:ChatThreadRef;accountId:string;onBack:()=>void;onExpired:()=>void;initialAck?:ChatAck;listing?:ChatListingContext;onSponsorTarget:(target:Category)=>void}){
   const [ack,setAck]=useState<ChatAck|null>(initialAck??null);
   const [needsConsent,setNeedsConsent]=useState(false);
   const composer=useRef<HTMLTextAreaElement>(null);
@@ -1356,7 +1390,7 @@ function ChatConversation({thread,accountId,onBack,onExpired,initialAck,listing,
     {closed?<button type="button" className={primary} onClick={onBack}>Kembali ke Pesan</button>:!ack?<div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-cyan-50/50 p-3" style={{backgroundImage:RICH_CHAT_WALLPAPER}}><RichChatSafety/>{needsConsent?<><ChatPrivacyText/><button type="button" className={primary} disabled={busy} onClick={()=>void accept(true)}>{busy?'Memproses…':'Setuju & lanjutkan'}</button></>:<div className="rounded-xl bg-white p-3 text-center text-sm text-slate-600">{busy||!error?'Membuka percakapan…':<button type="button" className={secondary} onClick={()=>void accept(false)}>Coba lagi</button>}</div>}</div>:<>
       <div ref={scroller} className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain bg-[#edf5f7] p-3" style={{backgroundImage:RICH_CHAT_WALLPAPER}} aria-label="Isi percakapan">
         <RichChatSafety/>
-        {richCanCompose&&<RichChatSponsorSlot sponsor={sponsor}/>}
+        {richCanCompose&&ack&&<RichChatSponsorSlot threadId={thread.thread_id} ack={ack} onTarget={onSponsorTarget}/>}
         {older!==null&&<button type="button" className={`${secondary} w-full`} disabled={busy} onClick={()=>{setError('');void run(signal=>readPage(ack,signal,older));}}>Pesan sebelumnya</button>}
         {!ready?<p role="status" className="py-8 text-center text-sm text-slate-500">{busy?'Memuat pesan…':'Pesan belum dapat dimuat.'}</p>:messages.length===0?<p className="py-3 text-center text-xs text-slate-500">Mulai percakapan Anda.</p>:messages.map(m=><div key={m.message_no} className={`flex ${m.is_mine?'justify-end':'justify-start'}`}><div className={`max-w-[85%] rounded-2xl px-3 py-2 ${m.is_mine?'bg-blue-600 text-white shadow-sm':'border border-slate-200 bg-white text-slate-900 shadow-sm'}`}><p className="whitespace-pre-wrap break-words text-sm [overflow-wrap:anywhere]">{m.body}</p><p className={`mt-1 text-right text-[10px] ${m.is_mine?'text-blue-100':'text-slate-500'}`}>{new Date(m.created_at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',dateStyle:'short',timeStyle:'short'})}{m.is_mine&&<span role="img" aria-label={m.message_no<=peerRead?'Dibaca':'Terkirim'} title={m.message_no<=peerRead?'Dibaca':'Terkirim'} className={`ml-1 inline-block text-xs font-bold ${m.message_no<=peerRead?'text-cyan-200':'text-blue-100'}`}>{m.message_no<=peerRead?'✓✓':'✓'}</span>}</p>{!m.is_mine&&<button type="button" className="mt-1 text-xs text-slate-500 underline" disabled={busy} onClick={()=>startReport(m.message_no)}>Laporkan</button>}</div></div>)}
         {richCanCompose&&messages.length<=2&&!draft.trim()&&!richOffer&&<div className="rounded-2xl border border-cyan-100 bg-white/95 p-3 shadow-sm"><h3 className="mb-2 text-sm font-extrabold text-slate-800">{thread.my_role==='buyer'?'Anda mungkin ingin bertanya':'Balasan cepat'}</h3><div className="space-y-1.5">{richQuestions.map(text=><button key={text} type="button" className="flex w-full items-center justify-between gap-2 rounded-lg border border-cyan-100 px-3 py-2 text-left text-xs font-semibold text-cyan-800" onClick={()=>richInsert(text)}>{text}<span aria-hidden="true">›</span></button>)}</div></div>}
@@ -1414,7 +1448,7 @@ function ListingChatStart({listing,onClose,onOpened}:{listing:ChatListingContext
   return <Modal title="Lanjutkan chat" onClose={()=>{if(!lock.current)onClose();}}><p className="break-words text-sm font-bold">{listing.title} · {fmtRp(listing.price)}</p><RichChatSafety/>{error&&<p role="alert" className="text-sm text-red-700">{error}</p>}{needsConsent?<><ChatPrivacyText/><button type="button" className={primary} disabled={busy} onClick={()=>void open(true)}>{busy?'Memproses…':'Setuju & lanjutkan'}</button></>:error?<button type="button" className={primary} disabled={busy} onClick={()=>void open(false)}>Coba lagi</button>:<p role="status" className="py-4 text-center text-sm text-slate-600">Membuka percakapan…</p>}<button type="button" className={`${secondary} w-full`} disabled={busy} onClick={onClose}>Batal</button></Modal>;
 }
 
-function ChatInbox({accountId,onExplore,onExpired}:{accountId:string;onExplore:()=>void;onExpired:()=>void}){
+function ChatInbox({accountId,onExplore,onExpired,onSponsorTarget}:{accountId:string;onExplore:()=>void;onExpired:()=>void;onSponsorTarget:(target:Category)=>void}){
   const [selectedThread,setSelectedThread]=useState<ChatInboxRow|null>(null);
   const [rows,setRows]=useState<ChatInboxRow[]>([]);
   const [next,setNext]=useState<ChatInboxCursor|null>(null);
@@ -1452,7 +1486,7 @@ function ChatInbox({accountId,onExplore,onExpired}:{accountId:string;onExplore:(
   },[request]);
   const refresh=()=>setRequest(prev=>({cursor:null,nonce:prev.nonce+1}));
   const loadMore=()=>{if(next&&!loading)setRequest(prev=>({cursor:next,nonce:prev.nonce+1}));};
-  if(selectedThread)return <ChatConversation key={selectedThread.thread_id} thread={selectedThread} accountId={accountId} onExpired={onExpired} onBack={()=>{setSelectedThread(null);refresh();}}/>;
+  if(selectedThread)return <ChatConversation key={selectedThread.thread_id} thread={selectedThread} accountId={accountId} onSponsorTarget={onSponsorTarget} onExpired={onExpired} onBack={()=>{setSelectedThread(null);refresh();}}/>;
   return <section className={panel} aria-label="Pesan">
     <div className="flex items-center justify-between gap-2"><h2 className="text-xl font-extrabold">Pesan</h2><button type="button" className={secondary} disabled={loading} onClick={refresh}>Muat ulang</button></div>
     {loading&&!ready&&<p role="status" className="py-8 text-center text-sm text-slate-500">Memuat pesan…</p>}
@@ -2593,7 +2627,7 @@ export default function CabuciApp() {
             )}
 
           </form>}
-          {activeTab === "chat" && (accountLoading ? <section className={panel}><p role="status" className="py-8 text-center text-sm text-slate-500">Memuat pesan…</p></section> : account ? openedListingChat&&openedListingChat.accountId===account.id ? <ChatConversation key={account.id+':'+openedListingChat.thread.thread_id} thread={openedListingChat.thread} accountId={account.id} initialAck={openedListingChat.ack} listing={openedListingChat.listing} onBack={()=>setOpenedListingChat(null)} onExpired={()=>{setOpenedListingChat(null);setAccount(null);setAccountLoading(false);setAccountUnavailable(false);setActiveTab("home");setGate("chat-login");}}/> : <ChatInbox key={account.id} accountId={account.id} onExplore={()=>changeTab("home")} onExpired={()=>{setAccount(null);setAccountLoading(false);setAccountUnavailable(false);setActiveTab("home");setGate("chat-login");}}/> : null)}
+          {activeTab === "chat" && (accountLoading ? <section className={panel}><p role="status" className="py-8 text-center text-sm text-slate-500">Memuat pesan…</p></section> : account ? openedListingChat&&openedListingChat.accountId===account.id ? <ChatConversation key={account.id+':'+openedListingChat.thread.thread_id} thread={openedListingChat.thread} accountId={account.id} initialAck={openedListingChat.ack} listing={openedListingChat.listing} onSponsorTarget={category=>activateFeedPromo({tab:"home",category})} onBack={()=>setOpenedListingChat(null)} onExpired={()=>{setOpenedListingChat(null);setAccount(null);setAccountLoading(false);setAccountUnavailable(false);setActiveTab("home");setGate("chat-login");}}/> : <ChatInbox key={account.id} accountId={account.id} onSponsorTarget={category=>activateFeedPromo({tab:"home",category})} onExplore={()=>changeTab("home")} onExpired={()=>{setAccount(null);setAccountLoading(false);setAccountUnavailable(false);setActiveTab("home");setGate("chat-login");}}/> : null)}
           {activeTab === "account" && <section className={panel}><div className="cabuci-profile-brand"><Photo src={CABUCI_LOGO} alt="Logo CABUCI" className="cabuci-profile-logo" /></div><h2 className="font-extrabold">{account?"Akun saya":"Mode Tamu"}</h2>{accountLoading?<p role="status" className="text-sm text-slate-500">Memuat akun…</p>:account?<><div className="rounded-xl border border-slate-200 p-3"><p className="text-xs text-slate-500">Email akun</p><p className="text-sm font-semibold break-all">{account.email}</p></div>{!logoutBusy&&!authIntent&&<SellerStudioPanel key={account.id} accountId={account.id} onChanged={()=>marketplace.retry()} onSignIn={()=>beginAuthentication("account")} onOpen={id=>{const url=new URL(window.location.href);url.searchParams.set("listing",id);window.history.pushState(null,"",url.href);setLiveDetailId(id);}}/>}<button type="button" className={primary} disabled={logoutBusy} onClick={()=>void logoutAccount()}>{logoutBusy?"Memproses…":"Keluar"}</button></>:<><p className="text-sm">{accountUnavailable?"Layanan akun belum tersedia.":"Jelajahi CABUCI tanpa registrasi."}</p><button type="button" className={primary} onClick={()=>beginAuthentication("account")}>Masuk</button></>}<label className="block text-xs">Lokasi pencarian<select className={field} value={selectedDistrict} onChange={e=>setSelectedDistrict(e.target.value)}>{DISTRICTS.map(d=><option key={d} value={d}>{d}</option>)}</select></label><button type="button" className={secondary} onClick={()=>{setSelectedCategory("semua");setSearchQuery("");changeTab("home");}}>Lihat iklan di lokasi ini</button><button type="button" className={secondary} onClick={()=>setShowLegal(true)}>Pusat bantuan & ketentuan</button></section>}
         </main>
         <nav aria-label="Navigasi utama" className="cabuci-nav">{TABS.map((t) => <button type="button" key={t.id} aria-label={t.label} aria-current={activeTab === t.id ? "page" : undefined} onClick={() => changeTab(t.id)} disabled={busy !== null} className={`cabuci-nav-item ${t.id === "sell" ? "cabuci-nav-sell" : ""} ${activeTab === t.id ? "cabuci-nav-active" : ""}`}>

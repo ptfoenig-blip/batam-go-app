@@ -1,6 +1,6 @@
 // CABUCI V13.1 / STEP 05F.3 — inbox, messages, report, read status and block, staging only.
 // Session contract matches 04C_01_ACCOUNT_AUTH_API.txt. Never accept an actor ID from the browser.
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHmac, timingSafeEqual } from 'node:crypto';
 import { resolvePersistentSession, SessionError } from '../../lib/cabuci-account-session-v132';
 import { screenChatText } from './_privacy';
 export const runtime = 'nodejs';
@@ -83,6 +83,41 @@ async function readBody(req:Request):Promise<Record<string,unknown>|null>{
     return d && typeof d==='object' && !Array.isArray(d)?d:null;
   }catch{return null;}finally{reader.releaseLock();}
 }
+// CABUCI_SPONSOR_LIVE_V135: preview-only, no message content or account identifiers sent to ads DB.
+const SPONSOR_DB='https://ovtkimgnklricbyyrvln.supabase.co';
+const sponsorCategories=['properti','otomotif','elektronik','perkakas','lainnya'];
+const sponsorDistricts=['batam-kota','batu-aji','batu-ampar','belakang-padang','bengkong','bulang','galang','lubuk-baja','nongsa','sagulung','sei-beduk','sekupang'];
+async function sponsorAction(b:Record<string,unknown>, actor:string, sessionHash:string, sellerKey:string){
+ const issuing=b.action==='sponsor_issue';
+ const keys=issuing?['action','thread_id','ack_id']:['action','thread_id','ack_id','presentation_id','proof','kind'];
+ if(Object.keys(b).some(k=>!keys.includes(k))||!uuid(b.thread_id)||!uuid(b.ack_id))return fail(400,'Permintaan tidak valid.');
+ if(!issuing&&(!uuid(b.presentation_id)||typeof b.proof!=='string'||! /^[a-f0-9]{64}$/.test(b.proof)||!['impression','click'].includes(String(b.kind))))return fail(400,'Permintaan tidak valid.');
+ const secret=process.env.CABUCI_ADS_SUPABASE_SERVICE_ROLE_KEY?.trim();
+ if(process.env.CABUCI_ADS_SUPABASE_URL?.trim().replace(/\/$/,'')!==SPONSOR_DB||!secret)return reply({ok:true,sponsor:null});
+ const ctx=await call('/rest/v1/rpc/cabuci_chat_sponsor_context_v135',sellerKey,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({p_actor_id:actor,p_thread_id:b.thread_id,p_session_hash:sessionHash,p_ack_id:b.ack_id})});
+ if(!ctx.ok)return fail(403,'Sponsor tidak tersedia.');
+ const c=await ctx.json();if(!c||!sponsorCategories.includes(c.category)||!sponsorDistricts.includes(c.district))return issuing?reply({ok:true,sponsor:null}):fail(403,'Sponsor tidak tersedia.');
+ const visitor=createHmac('sha256',secret).update('cabuci-chat-sponsor-preview:'+actor).digest('hex');
+ const sign=(id:string)=>createHmac('sha256',secret).update(JSON.stringify(['chat-sponsor-v135',actor,b.thread_id,c.category,c.district,id])).digest('hex');
+ const rpc=async(name:string,args:Record<string,unknown>)=>{
+   const headers:Record<string,string>={apikey:secret,'Content-Type':'application/json'};
+   if(!secret.startsWith('sb_secret_'))headers.Authorization='Bearer '+secret;
+   const res=await fetch(SPONSOR_DB+'/rest/v1/rpc/'+name,{method:'POST',headers,body:JSON.stringify(args),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000)});
+   if(!res.ok)throw Error('sponsor unavailable');return res.json();
+ };
+ if(issuing){
+  const d=await rpc('cabuci_chat_sponsor_issue_v135',{p_scope:'preview',p_category:c.category,p_district:c.district,p_visitor_hash:visitor});
+  if(d?.ok!==true||!d.sponsor)return reply({ok:true,sponsor:null});
+  const x=d.sponsor;
+  if(!uuid(x.presentation_id)||!timestamp(x.expires_at)||Date.parse(x.expires_at)<=Date.now()||typeof x.id!=='string'||x.id.length<1||x.id.length>80||typeof x.title!=='string'||x.title.length>65||typeof x.description!=='string'||x.description.length>140||typeof x.cta!=='string'||x.cta.length>28||!['semua',...sponsorCategories].includes(x.target))return reply({ok:true,sponsor:null});
+  return reply({ok:true,sponsor:{id:x.id,title:x.title,description:x.description,cta:x.cta,target:x.target,image:typeof x.image_hash==='string'&&/^[a-f0-9]{64}$/.test(x.image_hash)?'/api/cabuci-ads?image='+encodeURIComponent(x.id)+'&v='+x.image_hash:'',presentation_id:x.presentation_id,expires_at:x.expires_at,proof:sign(x.presentation_id)}});
+ }
+ const expected=sign(String(b.presentation_id));
+ if(!timingSafeEqual(Buffer.from(String(b.proof),'hex'),Buffer.from(expected,'hex')))return fail(403,'Sponsor tidak tersedia.');
+ const d=await rpc('cabuci_chat_sponsor_event_v135',{p_scope:'preview',p_presentation:b.presentation_id,p_visitor_hash:visitor,p_kind:b.kind});
+ return reply({ok:d?.ok===true,counted:d?.counted===true,reason:typeof d?.reason==='string'?d.reason:null});
+}
+
 export async function POST(req:Request){
   const url=new URL(req.url);
   if(process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='staging'||url.origin!==ORIGIN)return fail(404,'Tidak tersedia.');
@@ -98,6 +133,7 @@ export async function POST(req:Request){
     if(!uuid(u?.id)||typeof u.email!=='string'||!u.email_confirmed_at||u.is_anonymous===true)return fail(403,'Akun tidak dapat digunakan.');
     const b=await readBody(req);if(!b)return fail(400,'Permintaan tidak valid.');
     const sessionHash=session.sessionHash;
+    if(b.action==='sponsor_issue'||b.action==='sponsor_event')return await sponsorAction(b,u.id,sessionHash,cfg.secret);
     if(b.action==='open'){
       if(!Object.keys(b).every(k=>['action','listing_id','policy_version','privacy_version','accepted'].includes(k))||!uuid(b.listing_id)||b.policy_version!==POLICY||b.privacy_version!==PRIVACY_VERSION||typeof b.accepted!=='boolean')return fail(400,'Persetujuan diperlukan atau iklan tidak valid.');
       const rpc=await call('/rest/v1/rpc/cabuci_chat_open_v135',cfg.secret,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({p_actor_id:u.id,p_listing_id:b.listing_id,p_session_hash:sessionHash,p_privacy_version:PRIVACY_VERSION,p_accepted:b.accepted})});
