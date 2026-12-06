@@ -86,6 +86,11 @@ function jpeg(v: unknown) {
  if (bytes.length < 10 || bytes.length > MAX_IMAGE_BYTES || bytes.toString("base64") !== v || bytes[0] !== 255 || bytes[1] !== 216 || bytes[2] !== 255 || bytes[bytes.length-2] !== 255 || bytes[bytes.length-1] !== 217) throw new ApiError("JPEG tidak valid atau terlalu besar.");
  return { image_data: v, image_hash: createHash("sha256").update(bytes).digest("hex") };
 }
+// CABUCI_SPONSOR_ADMIN_V135 — configuration only, no public delivery.
+const SPONSOR_PLACEMENT_V135='cabuci_chat_sponsor_placements_v135';
+function sponsorAdminPreview(req:Request){
+ return process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='staging'&&new URL(req.url).origin==='https://batam-go-app-git-staging-batam-go.vercel.app'&&process.env.CABUCI_ADS_SUPABASE_URL?.trim().replace(/\/$/,'')==='https://ovtkimgnklricbyyrvln.supabase.co';
+}
 function analyticsScope() { return process.env.VERCEL_ENV === "production" ? "production" : process.env.VERCEL_ENV === "preview" ? "preview" : "development"; }
 function reportDate(v: unknown) {
  if(typeof v!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new ApiError("Tanggal laporan tidak valid.");
@@ -146,6 +151,34 @@ export async function POST(req: Request) {
    return reply({ token: data.session.access_token });
   }
   const actor = await adminId(req); const client = db();
+  if (body.action === 'chat_sponsor_set') {
+   if(!sponsorAdminPreview(req))throw new ApiError('Penempatan sponsor tidak tersedia.',404);
+   if(Object.keys(body).some(k=>!['action','id','enabled','version'].includes(k))||typeof body.enabled!=='boolean'||(body.version!==null&&(typeof body.version!=='string'||body.version.length>80||!Number.isFinite(Date.parse(body.version)))))throw new ApiError('Pengaturan sponsor tidak valid.');
+   const id=text(body.id,80), enabled=body.enabled;
+   if(enabled){
+    const {data:c,error:ce}=await client.from(TABLE).select(TARGETING_FIELDS).eq('id',id).maybeSingle();
+    if(ce)throw new ApiError('Campaign belum dapat diperiksa.',503);
+    if(!c||!validCampaign(c)||!activeCampaign(c)||c.priority<1||!c.audience_category||c.audience_category==='all'||!['semua','properti','otomotif','elektronik','perkakas','lainnya'].includes(c.target))throw new ApiError('Pilih campaign aktif dengan kategori spesifik dan prioritas berbayar.',409);
+    const {data:l,error:le}=await client.from('cabuci_business_links').select('contract_id').eq('scope','preview').eq('campaign_id',id).maybeSingle();
+    if(le)throw new ApiError('Kontrak belum dapat diperiksa.',503);
+    if(!l)throw new ApiError('Hubungkan campaign dengan kontrak preview terlebih dahulu.',409);
+    const {data:k,error:ke}=await client.from('cabuci_business_contracts').select('advertiser_id,status,amount,priority,starts_on,ends_on').eq('scope','preview').eq('id',l.contract_id).maybeSingle();
+    if(ke)throw new ApiError('Kontrak belum dapat diperiksa.',503);
+    const today=new Date(Date.now()+7*3600000).toISOString().slice(0,10);
+    if(!k||k.status!=='active'||!(Number(k.amount)>0)||k.priority!==c.priority||k.starts_on>today||k.ends_on<today)throw new ApiError('Kontrak preview harus aktif, bernilai positif, sesuai prioritas dan periode berlaku.',409);
+    const {data:adv,error:ae}=await client.from('cabuci_business_advertisers').select('archived').eq('scope','preview').eq('id',k.advertiser_id).maybeSingle();
+    if(ae)throw new ApiError('Advertiser belum dapat diperiksa.',503);
+    if(!adv||adv.archived)throw new ApiError('Advertiser tidak aktif.',409);
+   }
+   const updated_at=new Date().toISOString();
+   const table=client.from(SPONSOR_PLACEMENT_V135);
+   const result=body.version===null
+    ?await table.insert({scope:'preview',campaign_id:id,enabled,updated_at}).select('campaign_id,enabled,updated_at').single()
+    :await table.update({enabled,updated_at}).eq('scope','preview').eq('campaign_id',id).eq('updated_at',body.version).select('campaign_id,enabled,updated_at').maybeSingle();
+   if(result.error)throw new ApiError(result.error.code==='23505'?'Pengaturan sudah berubah. Muat ulang daftar.':'Pengaturan sponsor gagal disimpan.',result.error.code==='23505'?409:503);
+   if(!result.data)throw new ApiError('Pengaturan sudah berubah. Muat ulang daftar.',409);
+   return reply({ok:true,scope:'preview',delivery_enabled:false,placement:result.data});
+  }
   if (body.action === "analytics_report") {
    const start=reportDate(body.start),end=reportDate(body.end);
    const today=new Date(Date.now()+7*3600000).toISOString().slice(0,10),earliest=new Date(Date.parse(today+"T00:00:00Z")-89*86400000).toISOString().slice(0,10);
@@ -160,7 +193,12 @@ export async function POST(req: Request) {
    if (rows.error || audit.error) throw new ApiError("Database advertising belum siap.", 503);
    if ((rows.data?.length ?? 0) > MAX_CAMPAIGNS) throw new ApiError("Jumlah campaign melebihi batas V12.", 409);
    const policy = await client.from(POLICY_TABLE).select(SLOT_POLICY_FIELDS).eq("id",1).maybeSingle();
-   return reply({ campaigns: rows.data ?? [], audit: audit.data ?? [], slot_policy: !policy.error && validSlotPolicy(policy.data) ? policy.data : null });
+   let chat_sponsor_placements:null|{campaign_id:string;enabled:boolean;updated_at:string}[]=null;
+   if(sponsorAdminPreview(req)){
+    const r=await client.from(SPONSOR_PLACEMENT_V135).select('campaign_id,enabled,updated_at').eq('scope','preview').limit(MAX_CAMPAIGNS+1);
+    if(!r.error&&r.data&&r.data.length<=MAX_CAMPAIGNS)chat_sponsor_placements=r.data;
+   }
+   return reply({ campaigns: rows.data ?? [], audit: audit.data ?? [], slot_policy: !policy.error && validSlotPolicy(policy.data) ? policy.data : null, chat_sponsor_placements });
   }
   if (body.action === "save_policy") {
    const policy = body.slot_policy;

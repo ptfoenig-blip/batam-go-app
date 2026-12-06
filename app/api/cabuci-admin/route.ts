@@ -48,11 +48,12 @@ export async function POST(req:Request){
  if(b.action!=='module'||!payload||typeof payload!=='object'||Array.isArray(payload))return json({error:'Operasi tidak valid.'},400);
  if(b.module==='chat')return await chatModule(req,payload as Record<string,unknown>,t);
  const op=(payload as Record<string,unknown>).action;
- const allowed={ads:['list','preview','save','archive','restore','save_policy','analytics_report'],business:['list','advertiser','package','contract','status','payment','void','link','unlink'],reports:['catalog','report']} as const;
+ const allowed={ads:['list','preview','save','archive','restore','save_policy','analytics_report','chat_sponsor_set'],business:['list','advertiser','package','contract','status','payment','void','link','unlink'],reports:['catalog','report']} as const;
  const module=b.module;
  if(module!=='ads'&&module!=='business'&&module!=='reports')return json({error:'Modul tidak valid.'},400);
  if(typeof op!=='string'||!(allowed[module] as readonly string[]).includes(op))return json({error:'Operasi modul tidak valid.'},400);
  const handler=module==='ads'?advertising:module==='business'?business:reports;
+ // CABUCI_SPONSOR_ADMIN_V135
  // Every original handler independently verifies the Supabase JWT and administrator allowlist.
  const response=await handler(forward(req,payload,t));
  const h=new Headers(common);h.set('Content-Type','application/json');if(response.status===401)h.set('Set-Cookie',cookie('',0));
