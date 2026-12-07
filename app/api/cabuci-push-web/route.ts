@@ -13,12 +13,12 @@ const tokenOK=(x:unknown):x is string=>typeof x==='string'&&x.length>=20&&x.leng
 const reply=(data:object,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
 const fail=(status:number,error:string)=>reply({ok:false,error},status);
 class RpcError extends Error{constructor(readonly code:string){super('Enrollment unavailable');}}
-async function rpc(args:object){
+async function rpc(args:object,name='cabuci_push_web_enroll_v138'){
  const key=process.env.CABUCI_SELLER_SUPABASE_SECRET_KEY?.trim();
  if(!key||process.env.CABUCI_SELLER_SUPABASE_URL?.trim().replace(/\/$/,'')!==DB)throw Error('configuration');
  const headers:Record<string,string>={apikey:key,'Content-Type':'application/json'};
  if(!key.startsWith('sb_secret_'))headers.Authorization='Bearer '+key;
- const r=await fetch(DB+'/rest/v1/rpc/cabuci_push_web_enroll_v138',{method:'POST',headers,body:JSON.stringify(args),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000)});
+ const r=await fetch(DB+'/rest/v1/rpc/'+name,{method:'POST',headers,body:JSON.stringify(args),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000)});
  const d=await r.json();if(!r.ok||d?.ok!==true)throw new RpcError(typeof d?.code==='string'?d.code:'UNKNOWN');return d;
 }
 async function sendProof(token:string,id:string,proof:string){
@@ -34,7 +34,14 @@ export async function POST(req:Request){
   const raw=await req.text();if(raw.length>8192)return fail(413,'Permintaan terlalu besar.');
   let b;try{b=JSON.parse(raw);}catch{return fail(400,'Permintaan tidak valid.');}
   if(!b||typeof b!=='object'||Array.isArray(b)||b.account_id!==session.actor)return fail(403,'Sesi akun berubah.');
-  const action=b.action;if(!['status','challenge','confirm','revoke'].includes(action))return fail(400,'Permintaan tidak valid.');
+  const action=b.action;if(action==='foreground'){
+   if(Object.keys(b).some(k=>!['action','account_id','id'].includes(k))||typeof b.id!=='string'||!UUID.test(b.id))return fail(400,'Permintaan tidak valid.');
+   try{const d=await rpc({p_actor:session.actor,p_handle:session.sessionHash,p_job:b.id},'cabuci_push_foreground_v138');
+    if(typeof d.thread_id!=='string'||!UUID.test(d.thread_id)||!Number.isSafeInteger(d.message_no)||d.message_no<1)return fail(403,'Notifikasi tidak tersedia.');
+    return reply({ok:true,thread_id:d.thread_id,message_no:d.message_no});
+   }catch{return fail(403,'Notifikasi tidak tersedia.');}
+  }
+  if(!['status','challenge','confirm','revoke'].includes(action))return fail(400,'Permintaan tidak valid.');
   const allowed=action==='status'||action==='revoke'?['action','account_id']:action==='challenge'?['action','account_id','id','token','accepted']:['action','account_id','id','token','accepted','proof'];
   if(Object.keys(b).some(k=>!allowed.includes(k)))return fail(400,'Permintaan tidak valid.');
   const args={p_actor:session.actor,p_handle:session.sessionHash,p_action:action,p_id:null as string|null,p_token:null as string|null,p_proof:null as string|null,p_accepted:false};

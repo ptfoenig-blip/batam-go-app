@@ -22,7 +22,7 @@ async function dispatch(jobId:string,lease:string){
   const token=d?.subscription?.token;
   if(d.provider!=='web_fcm'||d.notification_id!==jobId||typeof token!=='string'||token.length<20||token.length>4096||!/^[A-Za-z0-9_:.~-]+$/.test(token))outcome='permanent_failure';
   else{
-   const r=await fetch('https://fcm.googleapis.com/v1/projects/'+PROJECT+'/messages:send',{method:'POST',headers:{Authorization:'Bearer '+access,'Content-Type':'application/json'},body:JSON.stringify({message:{token,notification:{title:'CABUCI',body:'Anda memiliki pesan baru.'},webpush:{headers:{TTL:'60',Urgency:'high'},notification:{tag:'cabuci-'+jobId,renotify:false},fcm_options:{link:ORIGIN+'/'}}}}),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000)});
+   const r=await fetch('https://fcm.googleapis.com/v1/projects/'+PROJECT+'/messages:send',{method:'POST',headers:{Authorization:'Bearer '+access,'Content-Type':'application/json'},body:JSON.stringify({message:{token,data:{kind:'cabuci_chat',notification_id:jobId},notification:{title:'CABUCI',body:'Anda memiliki pesan baru.'},webpush:{headers:{TTL:'60',Urgency:'high'},notification:{tag:'cabuci-'+jobId,renotify:false},fcm_options:{link:ORIGIN+'/'}}}}),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000)});
    if(r.status===401)invalidateCabuciFcmAccessToken(access);
    const data=await r.json().catch(()=>null);
    if(r.ok&&typeof data?.name==='string')outcome='accepted';

@@ -1,12 +1,22 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
+import type {MessagePayload,Messaging} from 'firebase/messaging';
 import {firebaseConfig,vapidKey} from './cabuci-fcm-config-v138';
 const ORIGIN='https://batam-go-app-git-staging-batam-go.vercel.app';
 async function request(accountId:string,action:string,extra:object={},signal?:AbortSignal){
  const r=await fetch('/api/cabuci-push-web',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,account_id:accountId,...extra}),signal});
  const d=await r.json().catch(()=>null);if(!r.ok||d?.ok!==true)throw Error(typeof d?.error==='string'?d.error:'Notifikasi belum tersedia.');return d;
 }
-async function sdk(){const [app,m]=await Promise.all([import('firebase/app'),import('firebase/messaging')]);if(!await m.isSupported())throw Error('Browser ini belum mendukung notifikasi.');const a=app.getApps().find(x=>x.name==='cabuci-push-preview')??app.initializeApp(firebaseConfig,'cabuci-push-preview');return {m,messaging:m.getMessaging(a)};}
+export async function sdk(){const [app,m]=await Promise.all([import('firebase/app'),import('firebase/messaging')]);if(!await m.isSupported())throw Error('Browser ini belum mendukung notifikasi.');const a=app.getApps().find(x=>x.name==='cabuci-push-preview')??app.initializeApp(firebaseConfig,'cabuci-push-preview');return {m,messaging:m.getMessaging(a)};}
+// One Firebase callback per instance; enrollment and foreground subscribers coexist.
+const listeners=new Set<(p:MessagePayload)=>void>();
+let detach:(()=>void)|undefined;
+export function subscribeCabuciFcm(m:typeof import('firebase/messaging'),messaging:Messaging,listener:(p:MessagePayload)=>void){
+ listeners.add(listener);
+ try{if(!detach)detach=m.onMessage(messaging,p=>{for(const cb of [...listeners]){try{cb(p);}catch{}}});}
+ catch(e){listeners.delete(listener);throw e;}
+ return ()=>{listeners.delete(listener);if(!listeners.size){detach?.();detach=undefined;}};
+}
 async function worker(){
  const reg=await navigator.serviceWorker.register('/cabuci-fcm-sw.js',{scope:'/cabuci-push/'});
  if(reg.active)return reg;
@@ -23,15 +33,15 @@ export function CabuciPushSettings({accountId}:{accountId:string}){
    if(Notification.permission!=='granted'&&await Notification.requestPermission()!=='granted')throw Error('Izin notifikasi belum diberikan.');
    mark('permission');const [{m,messaging},reg]=await Promise.all([sdk(),worker()]);mark('sdk_worker');if(c.signal.aborted)throw Error('Dibatalkan.');const token=await m.getToken(messaging,{vapidKey,serviceWorkerRegistration:reg});mark('fcm_token');if(!token||c.signal.aborted)throw Error('Perangkat belum siap.');
    const id=crypto.randomUUID();let deliver:(proof:string)=>void=()=>{};const received=new Promise<string>(resolve=>{deliver=resolve;});
-   unsubscribe=m.onMessage(messaging,p=>{if(p.data?.kind==='cabuci_enrollment'&&p.data.challenge_id===id&&typeof p.data.proof==='string'&&/^[0-9a-f]{64}$/.test(p.data.proof))deliver(p.data.proof);});
+   unsubscribe=subscribeCabuciFcm(m,messaging,p=>{if(p.data?.kind==='cabuci_enrollment'&&p.data.challenge_id===id&&typeof p.data.proof==='string'&&/^[0-9a-f]{64}$/.test(p.data.proof))deliver(p.data.proof);});
    setMessage('Memverifikasi perangkat. Tetap di halaman ini.');await request(accountId,'challenge',{id,token,accepted:true},c.signal);mark('challenge_request');
    const proof=await Promise.race([received,new Promise<string>((_,reject)=>{timer=window.setTimeout(()=>reject(Error('Verifikasi belum diterima. Coba lagi.')),35000);c.signal.addEventListener('abort',()=>reject(Error('Dibatalkan.')),{once:true});})]);
    mark('proof_wait');if(c.signal.aborted)throw Error('Dibatalkan.');const d=await request(accountId,'confirm',{id,token,proof,accepted:true},c.signal);mark('confirm');
-   if(!c.signal.aborted){setEnabled(d.enabled===true);setMessage('Perangkat terdaftar. Notifikasi chat belum diaktifkan pada tahap ini.');}
+   if(!c.signal.aborted){setEnabled(d.enabled===true);setMessage('Perangkat terdaftar.');window.dispatchEvent(new Event('cabuci-push-enrollment-changed'));}
   }catch(e){if(!c.signal.aborted)setMessage(e instanceof Error&&/^(Browser ini|Izin notifikasi|Notifikasi belum|Perangkat belum|Verifikasi belum|Verifikasi terlalu|Setujui panduan|Perangkat atau sesi|Sesi akun|Permintaan tidak)/.test(e.message)&&e.message.length<180?e.message:'Perangkat belum dapat diverifikasi.');}
   finally{console.info('[CABUCI V13.8 enrollment timing ms]',{...timings,total:Math.round(performance.now()-started)});unsubscribe?.();clearTimeout(timer);if(active.current===c)active.current=null;if(mounted.current)setBusy(false);}
  }
- async function disable(){if(active.current)return;const c=new AbortController();active.current=c;setBusy(true);setMessage('');try{await request(accountId,'revoke',{},c.signal);if(!c.signal.aborted){setEnabled(false);setMessage('Notifikasi perangkat dinonaktifkan.');}}catch{if(!c.signal.aborted)setMessage('Belum dapat dinonaktifkan. Coba lagi.');}finally{if(active.current===c)active.current=null;if(mounted.current)setBusy(false);}}
+ async function disable(){if(active.current)return;const c=new AbortController();active.current=c;setBusy(true);setMessage('');try{await request(accountId,'revoke',{},c.signal);if(!c.signal.aborted){setEnabled(false);setMessage('Notifikasi perangkat dinonaktifkan.');window.dispatchEvent(new Event('cabuci-push-enrollment-changed'));}}catch{if(!c.signal.aborted)setMessage('Belum dapat dinonaktifkan. Coba lagi.');}finally{if(active.current===c)active.current=null;if(mounted.current)setBusy(false);}}
  if(!available)return null;
  return <section className="rounded-xl border border-slate-200 bg-white p-3 space-y-2"><h3 className="font-bold text-sm">Notifikasi perangkat</h3><p className="text-xs text-slate-600">Dapatkan pemberitahuan pesan baru. Anda dapat menonaktifkannya kapan saja.</p><p className="text-xs font-medium text-slate-600">{enabled===true?'Perangkat terdaftar':enabled===false?'Belum diaktifkan':'Status belum diketahui'}</p><button type="button" disabled={busy} className="w-full rounded-xl bg-blue-600 text-white py-2.5 text-sm font-semibold disabled:opacity-50" onClick={()=>void (enabled===true?disable():enable())}>{busy?'Memproses…':enabled===true?'Nonaktifkan notifikasi':'Aktifkan notifikasi'}</button>{message&&<p role="status" className="text-xs text-slate-600">{message}</p>}</section>;
 }

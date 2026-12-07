@@ -1,6 +1,7 @@
 "use client";
 import {CabuciPushSettings} from './cabuci-push-settings';
 import {CabuciSoundSettings,cabuciNotify,useCabuciSoundUnlock} from './cabuci-sonic';
+import {CabuciForeground,useCabuciOpenThread} from './cabuci-foreground-v138';
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ChangeEvent, FormEvent, ReactNode } from "react";
@@ -1252,6 +1253,7 @@ function ChatConversation({thread,accountId,onBack,onExpired,initialAck,listing,
   const [peerRead,setPeerRead]=useState(0);
   const lastChatActivity=useRef(Date.now());
   const sonicPrimed=useRef(false);
+  useCabuciOpenThread(accountId,thread.thread_id);
   // CABUCI_TYPING_V136: send only an ephemeral boolean via existing chat read.
   const typingUntil=useRef(0);
   const [peerTypingUntil,setPeerTypingUntil]=useState(0);
@@ -2362,6 +2364,7 @@ export default function CabuciApp() {
     <div className="cabuci-shell min-h-screen flex justify-center font-sans text-slate-900">
       <div className="cabuci-app min-h-screen flex flex-col relative" data-cabuci-revision="V13.1_HYBRID_MARKETPLACE">
         <style>{CABUCI_CSS}</style>
+        {account&&!accountLoading&&!logoutBusy&&<CabuciForeground key={account.id} accountId={account.id} onOpen={()=>changeTab("chat")}/>}
         <header className="cabuci-header">
           <div className="cabuci-brand-row">
             <Photo src={CABUCI_LOGO} alt="CABUCI" className="cabuci-brand-logo" />
