@@ -567,6 +567,32 @@ function buildHomeFeed(listings: readonly HybridItem[], enabled: boolean, seed: 
   while (cursor < listings.length) pushListing();
   return output;
 }
+// V14.3: vary only organic row widths; preserve every feed entry and promo pairing.
+function compactFeedWidths(entries: readonly FeedEntry[], seed: number): boolean[] {
+  const triple = entries.map(() => false);
+  const random = feedRandom(seed ^ 0x143ac7);
+  let i = 0;
+  while (i < entries.length) {
+    const entry = entries[i];
+    if (entry.kind === "promo") {
+      // Existing half-width campaigns always share a row with the next organic item.
+      const full = entry.promo.format === "strip" || entry.promo.format === "feature";
+      i += !full && entries[i + 1]?.kind === "listing" ? 2 : 1;
+      continue;
+    }
+    let end = i;
+    while (end < entries.length && entries[end].kind === "listing") end++;
+    while (i < end) {
+      const remaining = end - i;
+      // Never introduce a single-item row when a 2/3 partition is possible.
+      const size = remaining === 3 ? 3 : remaining < 5 ? Math.min(2, remaining) : random() < .5 ? 2 : 3;
+      if (size === 3) for (let j = 0; j < 3; j++) triple[i + j] = true;
+      i += size;
+    }
+  }
+  return triple;
+}
+
 function PromoArtwork({ format }: { format: PromoFormat }) {
   // Original lightweight vector creative; not a recycled seller photo or externally hosted image.
   const art: Record<PromoFormat, ReactNode> = {
@@ -1077,6 +1103,27 @@ const CABUCI_CSS = `
   .cabuci-listings { gap:8px; }
   .cabuci-nav-item { font-size:11px; }
   .cabuci-sell-circle { width:58px; height:58px; }
+}
+/* V14.3: compact mixed-width organic rows, existing ad formats unchanged. */
+.cabuci-listings.cabuci-listings-v143 { grid-template-columns:repeat(6,minmax(0,1fr)); gap:6px; }
+.cabuci-listings-v143 > .cabuci-listing { grid-column:span 3; padding:1px; border:1px solid #dce4ec; border-radius:10px; box-shadow:0 1px 3px #33415512; }
+.cabuci-listings-v143 > .cabuci-listing-third-v143 { grid-column:span 2; }
+.cabuci-listings-v143 > .cabuci-feed-promo { grid-column:1 / span 3; }
+.cabuci-listings-v143 > .cabuci-feed-strip,.cabuci-listings-v143 > .cabuci-feed-feature { grid-column:1 / -1; }
+.cabuci-listings-v143 .cabuci-listing-photo { border-radius:8px 8px 3px 3px; aspect-ratio:1.33; }
+.cabuci-listings-v143 .cabuci-listing-copy { padding:5px 5px 4px; }
+.cabuci-listings-v143 .cabuci-listing-copy h3 { font-size:13px; }
+.cabuci-listings-v143 .cabuci-listing-copy p { font-size:15px; }
+.cabuci-listings-v143 .cabuci-listing-third-v143 .cabuci-listing-copy h3 { font-size:12px; }
+.cabuci-listings-v143 .cabuci-listing-third-v143 .cabuci-listing-copy p { font-size:13px; }
+.cabuci-listings-v143 .cabuci-heart { top:4px; right:4px; width:30px; height:30px; }
+.cabuci-listings-v143 .cabuci-heart svg { width:17px; height:17px; }
+.cabuci-listings-v143 .cabuci-demo-tag { left:3px; bottom:3px; }
+@media(max-width:350px) {
+  .cabuci-listings.cabuci-listings-v143 { gap:5px; }
+  .cabuci-listings-v143 > .cabuci-listing-third-v143 { grid-column:span 3; }
+  .cabuci-listings-v143 .cabuci-listing-third-v143 .cabuci-listing-copy h3 { font-size:13px; }
+  .cabuci-listings-v143 .cabuci-listing-third-v143 .cabuci-listing-copy p { font-size:15px; }
 }
 `;
 
@@ -2126,6 +2173,7 @@ export default function CabuciApp() {
   const topCampaign = useMemo(()=>chooseCampaigns(eligibleCampaigns.filter(c=>c.format==="top").map(c=>({...c,relevanceWeight:audienceWeight(c)})), 1, feedRandom(feedSeed ^ 0x35a827))[0], [eligibleCampaigns,feedSeed]);
   const topVisibilityRef=useAdVisibility<HTMLButtonElement>(topCampaign?.id,Boolean(showFeedPromos&&topCampaign&&(topCampaign.id==="top-original"||topCampaign.image_hash)),audienceContext,topCampaign?.frequency_cap??0);
   const homeFeed = useMemo(() => buildHomeFeed(filteredAds, showFeedPromos, feedSeed, feedCampaigns, slotPolicy), [filteredAds, showFeedPromos, feedSeed, feedCampaigns, slotPolicy]);
+  const compactWidths = useMemo(() => compactFeedWidths(homeFeed, feedSeed), [homeFeed, feedSeed]);
   const prios = filteredAds.filter(isDemoListing).filter(a => a.isPriority);
   const spot = filteredAds.find(a => !isDemoListing(a)) ?? (prios.length ? prios[spotlightIdx % prios.length] : null);
   const tell = (text: string, error = false) => setNotice({ text, error });
@@ -2459,10 +2507,10 @@ export default function CabuciApp() {
             {selectedDistrict !== "Semua Batam" && <button type="button" className={secondary} onClick={() => setSelectedDistrict("Semua Batam")}>{selectedDistrict} · Hapus filter ×</button>}
             {marketplace.loading && !marketplace.items.length && <p role="status" className="text-xs text-slate-500">Memuat iklan terbaru…</p>}
             {invalidDistrict && <p role="status" className="text-xs text-slate-500">Pilih kecamatan untuk melihat iklan aktual.</p>}
-            {filteredAds.length === 0 ? <p className={panel}>{marketplace.loading ? "Memuat barang…" : marketplace.error ? "Barang belum dapat dimuat." : onlyFavorites && marketplace.cursor ? "Belum ada favorit pada halaman ini. Muat barang lainnya." : "Belum ada barang yang sesuai. Coba pencarian lain."}</p> : <div className="cabuci-listings" aria-label={onlyFavorites ? "Iklan favorit" : "Iklan di Batam"}>{homeFeed.map((entry, entryIndex) => {
+            {filteredAds.length === 0 ? <p className={panel}>{marketplace.loading ? "Memuat barang…" : marketplace.error ? "Barang belum dapat dimuat." : onlyFavorites && marketplace.cursor ? "Belum ada favorit pada halaman ini. Muat barang lainnya." : "Belum ada barang yang sesuai. Coba pencarian lain."}</p> : <div className={`cabuci-listings${activeTab === "home" ? " cabuci-listings-v143" : ""}`} aria-label={onlyFavorites ? "Iklan favorit" : "Iklan di Batam"}>{homeFeed.map((entry, entryIndex) => {
               if (entry.kind === "promo") return <FeedPromoCard key={`promo:${entry.promo.id}`} promo={entry.promo} onActivate={activateFeedPromo} context={audienceContext} />;
               const ad = entry.ad;
-              return <article key={`listing:${ad.id}`} className="cabuci-listing">
+              return <article key={`listing:${ad.id}`} className={`cabuci-listing${activeTab === "home" && compactWidths[entryIndex] ? " cabuci-listing-third-v143" : ""}`}>
               <button type="button" className="cabuci-listing-open" onClick={() => openListing(ad)}>
                 <div className="cabuci-listing-media"><Photo key={ad.image} src={/* CABUCI_LIVE_THUMBS_V133 */ CABUCI_DEMO_THUMBS_V133[ad.image] ?? (ad.image.startsWith("/api/cabuci-marketplace-photo?") ? ad.image + "&size=thumb" : ad.image)} alt={ad.title} className="cabuci-listing-photo" fast={entryIndex < 2} />{isDemoListing(ad) ? <span className="cabuci-demo-tag" title={`Lokasi simulasi: ${ad.district}`}>Contoh</span> : STAGING_TEST_IDS.has(ad.id) ? <span className="cabuci-demo-tag">Uji coba</span> : null}</div>
                 <div className="cabuci-listing-copy"><h3 title={ad.title}>{ad.title}</h3><p title={fmtRp(ad.price)}>{compactRp(ad.price)}</p>{!isDemoListing(ad) && <span className="cabuci-listing-location">{ad.district}</span>}</div>
