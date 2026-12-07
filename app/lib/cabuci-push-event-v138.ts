@@ -42,3 +42,12 @@ export function cabuciScheduleChatPush(req:Request,threadId:unknown,messageNo:un
  if(!enabled()||new URL(req.url).origin!==ORIGIN||!uuid(threadId)||typeof messageNo!=='number'||!Number.isSafeInteger(messageNo)||messageNo<1)return;
  try{after(async()=>{try{await deliver(threadId,messageNo);}catch{console.warn('CABUCI push event unavailable');}});}catch{console.warn('CABUCI push scheduling unavailable');}
 }
+
+// Bounded retry worker; called only from authenticated scheduler endpoint.
+export async function cabuciRecoverChatPush():Promise<number>{
+ if(!enabled())throw Error('configuration');
+ const result=await rpc('cabuci_push_claim_recovery_v138',{p_scope:'preview',p_limit:5});
+ if(result?.ok!==true||!Array.isArray(result.jobs)||result.jobs.length>5)throw Error('claim');
+ await Promise.all(result.jobs.map(async (j:{job_id?:unknown;lease_token?:unknown})=>{if(uuid(j?.job_id)&&uuid(j?.lease_token))await dispatch(j.job_id,j.lease_token);}));
+ return result.jobs.length;
+}
