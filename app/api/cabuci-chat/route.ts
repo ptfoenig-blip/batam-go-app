@@ -1,3 +1,4 @@
+import {cabuciScheduleChatPush} from '../../lib/cabuci-push-event-v138';
 // CABUCI V13.1 / STEP 05F.3 — inbox, messages, report, read status and block, staging only.
 // Session contract matches 04C_01_ACCOUNT_AUTH_API.txt. Never accept an actor ID from the browser.
 import { randomUUID, createHmac, timingSafeEqual } from 'node:crypto';
@@ -225,6 +226,7 @@ export async function POST(req:Request){
       return reply({ok:true,thread_id:d.thread_id,messages,has_more:d.has_more,next_before_no:d.next_before_no,peer_read_no:d.peer_read_no,peer_typing:d.peer_typing});
     }
     if(!positiveInt(d.message_no)||!timestamp(d.created_at)||typeof d.duplicate!=='boolean')return fail(502,'Layanan belum tersedia.');
+    if(b.action==='send')cabuciScheduleChatPush(req,d.thread_id,d.message_no);
     return reply({ok:true,thread_id:d.thread_id,message_no:d.message_no,created_at:d.created_at,duplicate:d.duplicate});
   }catch(error){if(error instanceof SessionError)return fail(error.status,error.status===401?'Silakan masuk kembali.':error.status===403?'Akun tidak dapat digunakan.':'Layanan akun belum tersedia.');return fail(503,'Layanan belum tersedia. Silakan coba kembali.');}
 }

@@ -1,3 +1,4 @@
+import {cabuciScheduleChatPush} from '../../lib/cabuci-push-event-v138';
 // CABUCI_CHAT_VOICE_V137: preview-only private audio, canonical server encoding.
 import ffmpegPath from 'ffmpeg-static';
 import {spawn} from 'node:child_process';
@@ -94,7 +95,7 @@ export async function POST(req:Request){
   const ids={...common,p_voice_id:voice,p_client_message_id:client};
   const reserve=await rpc('cabuci_chat_voice_reserve_v137',secret,{...ids,p_mime_type:'audio/mp4',p_byte_size:audio.data.length,p_duration_ms:audio.ms,p_content_sha256:audio.sha});
   if(reserve?.ok!==true||reserve.voice_id!==voice)return fail(503,'Audio belum dapat diproses.');
-  if(reserve.state==='attached'&&int(reserve.message_no,Number.MAX_SAFE_INTEGER))return Response.json({ok:true,voice_id:voice,message_no:reserve.message_no},{headers});
+  if(reserve.state==='attached'&&int(reserve.message_no,Number.MAX_SAFE_INTEGER)){cabuciScheduleChatPush(req,thread,reserve.message_no);return Response.json({ok:true,voice_id:voice,message_no:reserve.message_no},{headers});}
   if(!['reserved','expired'].includes(reserve.state)||reserve.object_path!==path||typeof reserve.expires_at!=='string')return fail(409,'Audio belum dapat diproses.');
   let existing=await stored(secret,path);
   if(!existing){
@@ -105,6 +106,7 @@ export async function POST(req:Request){
   if(!existing||!existing.equals(audio.data)||hash(existing)!==audio.sha)return fail(409,'Upload belum selesai. Coba lagi.');
   const done=await rpc('cabuci_chat_voice_finalize_v137',secret,{...ids,p_verified_sha256:hash(existing)});
   if(done?.ok!==true||done.state!=='attached'||done.voice_id!==voice||!int(done.message_no,Number.MAX_SAFE_INTEGER))return fail(503,'Audio belum terkirim. Coba lagi.');
+  cabuciScheduleChatPush(req,thread,done.message_no);
   return Response.json({ok:true,voice_id:voice,message_no:done.message_no},{headers});
  }catch(e){if(e instanceof SessionError||e instanceof VoiceError)return fail(e.status,e instanceof VoiceError?e.message:'Silakan masuk kembali atau coba lagi.');return fail(503,'Audio belum dapat diproses. Coba lagi.');}
 }

@@ -1,3 +1,4 @@
+import {cabuciScheduleChatPush} from '../../lib/cabuci-push-event-v138';
 // CABUCI_CHAT_PHOTO_V137: private, preview-only photo gateway.
 import sharp from 'sharp';
 import { resolvePersistentSession, SessionError } from '../../lib/cabuci-account-session-v132';
@@ -77,7 +78,7 @@ export async function POST(req:Request){
   const ids={...common,p_photo_id:photo,p_client_message_id:client};
   const reserve=await rpc('cabuci_chat_photo_reserve_v137',secret,{...ids,p_byte_size:image.data.length,p_width_px:image.info.width,p_height_px:image.info.height});
   if(reserve?.ok!==true||reserve.photo_id!==photo)return fail(503,'Foto belum dapat diproses.');
-  if(reserve.state==='attached'&&int(reserve.message_no,Number.MAX_SAFE_INTEGER))return Response.json({ok:true,photo_id:photo,message_no:reserve.message_no},{headers});
+  if(reserve.state==='attached'&&int(reserve.message_no,Number.MAX_SAFE_INTEGER)){cabuciScheduleChatPush(req,thread,reserve.message_no);return Response.json({ok:true,photo_id:photo,message_no:reserve.message_no},{headers});}
   if(!['reserved','expired'].includes(reserve.state)||reserve.object_path!==path||typeof reserve.expires_at!=='string')return fail(409,'Foto belum dapat diproses.');
   // Check existing bytes first. Never overwrite or delete a possibly finalized object.
   let existing=await stored(secret,path);
@@ -90,6 +91,7 @@ export async function POST(req:Request){
   if(!existing||!existing.equals(image.data))return fail(409,'Upload belum selesai. Coba lagi dengan foto yang sama.');
   const done=await rpc('cabuci_chat_photo_finalize_v137',secret,ids);
   if(done?.ok!==true||done.state!=='attached'||done.photo_id!==photo||!int(done.message_no,Number.MAX_SAFE_INTEGER))return fail(503,'Foto belum terkirim. Coba lagi.');
+  cabuciScheduleChatPush(req,thread,done.message_no);
   return Response.json({ok:true,photo_id:photo,message_no:done.message_no},{headers});
  }catch(e){if(e instanceof SessionError||e instanceof PhotoError)return fail(e.status,e instanceof PhotoError?e.message:'Silakan masuk kembali atau coba lagi.');return fail(503,'Foto belum dapat diproses. Coba lagi.');}
 }
