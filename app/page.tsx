@@ -6,6 +6,7 @@ import {CabuciForeground,useCabuciOpenThread} from './cabuci-foreground-v138';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ChangeEvent, FormEvent, ReactNode } from "react";
 import { CabuciRadar } from "./cabuci-radar-v139";
+import { CabuciRadarWanted } from "./cabuci-wanted-v140";
 import { createPortal } from "react-dom";
 import Image from "next/image";
 import { BATAM_DISTRICTS } from "./data";
@@ -2421,7 +2422,7 @@ export default function CabuciApp() {
             {marketplace.error && <div role="status" className="space-y-2"><p className="text-xs text-slate-600">Iklan aktual belum dapat dimuat.</p><button type="button" className={`${secondary} w-full`} onClick={() => marketplace.cursor ? void marketplace.more() : marketplace.retry()}>Coba lagi</button></div>}
             {!marketplace.error && marketplace.cursor && <button type="button" className={`${secondary} w-full`} disabled={marketplace.loading} onClick={() => void marketplace.more()}>{marketplace.loading ? "Memuat…" : "Muat lebih banyak"}</button>}
           </>}
-          {activeTab === "radar" && (accountLoading||logoutBusy?<section className={panel}><p role="status" className="text-sm text-slate-500">Memuat akun…</p></section>:account?<CabuciRadar key={account.id} accountId={account.id} onOpen={id=>{if(!marketplaceUuid(id))return;const url=new URL(window.location.href);url.searchParams.set("listing",id);window.history.pushState(null,"",url.href);setLiveDetailId(id);}}/>:<section className={panel}><h2 className="font-extrabold">CABUCI Radar</h2><p className="text-sm">Masuk untuk menyimpan barang incaran di akun Anda.</p><button type="button" className={primary} onClick={()=>beginAuthentication("account")}>Masuk</button></section>)}
+          {activeTab === "radar" && <CabuciRadarWanted accountId={accountLoading||logoutBusy?null:account?.id??null} onLogin={()=>beginAuthentication("account")}>{accountLoading||logoutBusy?<section className={panel}><p role="status" className="text-sm text-slate-500">Memuat akun…</p></section>:account?<CabuciRadar key={account.id} accountId={account.id} onOpen={id=>{if(!marketplaceUuid(id))return;const url=new URL(window.location.href);url.searchParams.set("listing",id);window.history.pushState(null,"",url.href);setLiveDetailId(id);}}/>:<section className={panel}><h2 className="font-extrabold">CABUCI Radar</h2><p className="text-sm">Masuk untuk menyimpan barang incaran di akun Anda.</p><button type="button" className={primary} onClick={()=>beginAuthentication("account")}>Masuk</button></section>}</CabuciRadarWanted>}
           {activeTab === "sell" && sellAuthorized && <form onSubmit={publishAd} className={panel}>
             <div className="rounded-2xl bg-gradient-to-r from-teal-400 via-sky-500 to-violet-500 p-4 text-white">
               <h2 className="text-xl font-extrabold">Barangmu, peluangmu!</h2>
