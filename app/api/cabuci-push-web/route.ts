@@ -1,19 +1,17 @@
 // CABUCI V13.8 - preview-only browser enrollment. No general chat delivery.
-import {createPrivateKey,createSign,randomBytes} from 'node:crypto';
+import {randomBytes} from 'node:crypto';
+import {cabuciFcmAccessToken,invalidateCabuciFcmAccessToken} from '../../lib/cabuci-fcm-oauth-v138';
 import {resolvePersistentSession,SessionError} from '../../lib/cabuci-account-session-v132';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 const ORIGIN='https://batam-go-app-git-staging-batam-go.vercel.app';
 const DB='https://fctgkpsdixykwctepgnv.supabase.co';
 const PROJECT='cabuci-202627';
-const EMAIL='cabuci-push-preview@cabuci-202627.iam.gserviceaccount.com';
-const TOKEN_URL='https://oauth2.googleapis.com/token';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HASH=/^[0-9a-f]{64}$/;
 const tokenOK=(x:unknown):x is string=>typeof x==='string'&&x.length>=20&&x.length<=4096&&/^[A-Za-z0-9_:.~-]+$/.test(x);
 const reply=(data:object,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
 const fail=(status:number,error:string)=>reply({ok:false,error},status);
-const b64=(x:unknown)=>Buffer.from(JSON.stringify(x)).toString('base64url');
 class RpcError extends Error{constructor(readonly code:string){super('Enrollment unavailable');}}
 async function rpc(args:object){
  const key=process.env.CABUCI_SELLER_SUPABASE_SECRET_KEY?.trim();
@@ -24,16 +22,9 @@ async function rpc(args:object){
  const d=await r.json();if(!r.ok||d?.ok!==true)throw new RpcError(typeof d?.code==='string'?d.code:'UNKNOWN');return d;
 }
 async function sendProof(token:string,id:string,proof:string){
- const raw=process.env.CABUCI_FCM_SERVICE_ACCOUNT_JSON;if(!raw||raw.length>20000)throw Error('credential');
- const c=JSON.parse(raw);if(c.type!=='service_account'||c.project_id!==PROJECT||c.client_email!==EMAIL||c.token_uri!==TOKEN_URL||typeof c.private_key!=='string')throw Error('credential');
- const key=createPrivateKey(c.private_key);if(key.asymmetricKeyType!=='rsa')throw Error('credential');
- const now=Math.floor(Date.now()/1000),unsigned=b64({alg:'RS256',typ:'JWT'})+'.'+b64({iss:EMAIL,scope:'https://www.googleapis.com/auth/firebase.messaging',aud:TOKEN_URL,iat:now,exp:now+600});
- const assertion=unsigned+'.'+createSign('RSA-SHA256').update(unsigned).end().sign(key).toString('base64url');
- const oauth=await fetch(TOKEN_URL,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer',assertion}),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000)});
- if(!oauth.ok){await oauth.body?.cancel();throw Error('oauth');}
- const a=await oauth.json();if(typeof a.access_token!=='string'||String(a.token_type).toLowerCase()!=='bearer')throw Error('oauth');
- const r=await fetch('https://fcm.googleapis.com/v1/projects/'+PROJECT+'/messages:send',{method:'POST',headers:{Authorization:'Bearer '+a.access_token,'Content-Type':'application/json'},body:JSON.stringify({message:{token,data:{kind:'cabuci_enrollment',challenge_id:id,proof},webpush:{headers:{TTL:'60',Urgency:'high'}}}}),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000)});
- if(!r.ok){await r.body?.cancel();throw Error('provider');}await r.body?.cancel();
+ const accessToken=await cabuciFcmAccessToken();
+ const r=await fetch('https://fcm.googleapis.com/v1/projects/'+PROJECT+'/messages:send',{method:'POST',headers:{Authorization:'Bearer '+accessToken,'Content-Type':'application/json'},body:JSON.stringify({message:{token,data:{kind:'cabuci_enrollment',challenge_id:id,proof},webpush:{headers:{TTL:'60',Urgency:'high'}}}}),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000)});
+ if(!r.ok){if(r.status===401)invalidateCabuciFcmAccessToken(accessToken);await r.body?.cancel();throw Error('provider');}await r.body?.cancel();
 }
 export async function POST(req:Request){
  if(process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='staging'||new URL(req.url).origin!==ORIGIN)return fail(404,'Tidak tersedia.');
