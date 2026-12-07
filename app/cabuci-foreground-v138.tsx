@@ -32,6 +32,7 @@ export function CabuciForeground({accountId,onOpen,onOpenRadar}:{accountId:strin
      seen.add(id);if(seen.size>100)seen.delete(seen.values().next().value!);
      try{localStorage.setItem(key,JSON.stringify([...ids,id]));}catch{}
      if(radar)cabuciNotify('radar','radar:'+accountId+':'+id);else cabuciNotify('chat','in:'+accountId+':'+d.thread_id,d.message_no);
+     window.dispatchEvent(new CustomEvent("cabuci-verified-notice-v141",{detail:{accountId,id,radar,at:Date.now()}}));
      setNotice({id,radar});window.clearTimeout(timer);timer=window.setTimeout(()=>setNotice(null),6000);
     };
     if(navigator.locks)await navigator.locks.request('cabuci-foreground-v138',show);else show();

@@ -15,6 +15,7 @@ import { activeCampaign, campaignImage, validCampaign, chooseCampaigns, validSlo
 import type { Campaign, SlotPolicy, AdContext } from "./cabuci-advertising";
 
 type TabType = "home" | "favorites" | "radar" | "sell" | "chat" | "account";
+type SmartSection = "radar" | "wanted";
 type RadarItem = { id: string; keyword: string; district: string };
 type ApiResult = Record<string, unknown>;
 
@@ -640,7 +641,7 @@ function FeedPromoCard({ promo, onActivate, context }: { promo: FeedPromo; onAct
   </aside>;
 }
 
-type IconName = "home" | "heart" | "plus" | "chat" | "user" | "search" | "bell" | "cart" | "close" | "pin";
+type IconName = "home" | "heart" | "plus" | "chat" | "user" | "search" | "bell" | "cart" | "close" | "pin" | "radar" | "wanted";
 const TABS: { id: TabType; label: string; icon: IconName }[] = [
   { id: "home", label: "Beranda", icon: "home" },
   { id: "favorites", label: "Favorit", icon: "heart" },
@@ -659,6 +660,8 @@ function UIIcon({ name, filled = false }: { name: IconName; filled?: boolean }) 
     bell: <><path d="M18 8a6 6 0 0 0-12 0c0 6-3 7-3 9h18c0-2-3-3-3-9M10 21h4M12 2V1" /></>,
     cart: <><path d="M2 3h3l3.2 13h11l3-10H6" /><circle cx="9" cy="21" r="1" /><circle cx="19" cy="21" r="1" /></>,
     close: <path d="m6 6 12 12M18 6 6 18" />,
+    radar: <><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="m12 12 7-7"/><circle cx="16" cy="8" r="1" fill="currentColor"/></>,
+    wanted: <><path d="M3 8V4h4M17 4h4v4M21 16v4h-4M7 20H3v-4"/><circle cx="11" cy="11" r="4"/><path d="m14 14 3 3"/></>,
     pin: <><path d="M12 21s-6-5.4-6-11a6 6 0 1 1 12 0c0 5.6-6 11-6 11Z" /><circle cx="12" cy="10" r="2.2" /></>,
   };
   return <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
@@ -847,6 +850,33 @@ function Modal({ title, onClose, children, success = false }: { title: string; o
       {children}
     </section>
   </div>;
+}
+
+// V14.1: session-only verified foreground notifications. No server history or new data access.
+type SmartNotice = {accountId:string;id:string;radar:boolean;at:number};
+function CabuciNotificationBell({accountId,loading,onLogin,onMessages,onRadar,disabled}:{accountId:string|null;loading:boolean;onLogin:()=>void;onMessages:()=>void;onRadar:()=>void;disabled:boolean}) {
+  const [open,setOpen]=useState(false);
+  const [notices,setNotices]=useState<SmartNotice[]>([]);
+  useEffect(()=>{
+    if(!accountId)return;
+    const receive=(event:Event)=>{
+      const d=(event as CustomEvent<SmartNotice>).detail;
+      if(!d||d.accountId!==accountId||!marketplaceUuid(d.id)||typeof d.radar!=="boolean"||!Number.isFinite(d.at))return;
+      setNotices(old=>old.some(n=>n.id===d.id)?old:[d,...old].slice(0,30));
+    };
+    window.addEventListener("cabuci-verified-notice-v141",receive);
+    return()=>window.removeEventListener("cabuci-verified-notice-v141",receive);
+  },[accountId]);
+  function go(action:()=>void){setOpen(false);action();}
+  return <>
+    <button type="button" className="cabuci-header-action relative" aria-label="Notifikasi" aria-haspopup="dialog" disabled={disabled} onClick={()=>setOpen(true)}><UIIcon name="bell"/>{notices.length>0&&<span aria-hidden="true" className="absolute right-0 top-0 h-2 w-2 rounded-full bg-red-500 ring-2 ring-white"/>}</button>
+    {open&&<Modal title="Notifikasi" onClose={()=>setOpen(false)}>
+      {loading?<p role="status" className="text-sm text-slate-500">Memuat akun…</p>:!accountId?<><p className="text-sm text-slate-600">Masuk untuk menerima pemberitahuan akun kamu.</p><button type="button" className={primary} onClick={()=>go(onLogin)}>Masuk</button></>:<>
+        <p className="text-xs text-slate-500">Pemberitahuan yang diterima saat CABUCI terbuka di sesi ini.</p>
+        {notices.length===0?<p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">Belum ada pemberitahuan baru di sesi ini.</p>:notices.map(n=><button key={n.id} type="button" className="block w-full rounded-xl border border-slate-200 p-3 text-left" onClick={()=>{setNotices(old=>old.filter(x=>x.id!==n.id));go(n.radar?onRadar:onMessages);}}><span className="block text-sm font-bold">{n.radar?"Barang incaran ditemukan":"Pesan baru"}</span><span className="block text-xs text-slate-500">{new Date(n.at).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit",timeZone:"Asia/Jakarta"})} WIB</span></button>)}
+      </>}
+    </Modal>}
+  </>;
 }
 
 // V13.1 — live detail and share; no seller contact details or checkout.
@@ -1840,6 +1870,7 @@ function SellerStudioPanel({accountId,onOpen,onSignIn,onChanged}:{accountId:stri
 export default function CabuciApp() {
   useCabuciSoundUnlock();
   const [activeTab, setActiveTab] = useState<TabType>("home");
+  const [smartSection,setSmartSection]=useState<SmartSection>("radar");
   // V13.1 STEP 04C.3: OTP for existing staging accounts; no legacy chat or publishing calls.
   const [gate, setGate] = useState<Gate>(null);
   const [authIntent,setAuthIntent]=useState<AccountIntent|null>(null);
@@ -1986,7 +2017,7 @@ export default function CabuciApp() {
       claimSellDraft(a.id);setGate(intent==="sell"&&sameDraft?"sell":null);setActiveTab("sell");
       window.scrollTo({top:0,behavior:"auto"});
     }
-    else if(intent==="account"){setActiveTab("account");}
+    else if(intent==="account"){setActiveTab(activeTab==="radar"?"radar":"account");}
   }
   async function logoutAccount(){
     if(logoutLock.current)return;logoutLock.current=true;setLogoutBusy(true);setNotice(null);
@@ -2096,8 +2127,9 @@ export default function CabuciApp() {
     if (target.tab === "home") { setSelectedCategory(target.category); setSearchQuery(""); changeTab("home"); window.scrollTo({ top: 0, behavior: "auto" }); }
     else changeTab(target.tab);
   }
-  function changeTab(tab: TabType) {
+  function changeTab(tab: TabType, section: SmartSection = "radar") {
     if (busy) return;
+    if (tab === "radar") setSmartSection(section);
     setOpenedListingChat(null);setListingChat(null);
     if (tab === "sell") {
       if(logoutLock.current||authIntent||gate)return;
@@ -2383,7 +2415,7 @@ export default function CabuciApp() {
             <input aria-label="Cari iklan" type="search" maxLength={120} value={searchQuery} onChange={(e) => { setSearchQuery(e.target.value); changeTab("home"); }} placeholder="Cari di Sini..." />
             <button type="button" aria-label={searchQuery ? "Hapus pencarian" : "Cari"} onClick={() => { if (searchQuery) setSearchQuery(""); else changeTab("home"); }}><UIIcon name={searchQuery ? "close" : "search"} /></button>
           </div>
-          <button type="button" className="cabuci-header-action" aria-label="Radar dan notifikasi" onClick={() => changeTab("radar")}><UIIcon name="bell" /></button>
+          <CabuciNotificationBell key={accountLoading||logoutBusy?"loading":account?.id??"guest"} accountId={accountLoading||logoutBusy?null:account?.id??null} loading={accountLoading||logoutBusy} disabled={busy!==null||!!authIntent||!!gate} onLogin={()=>beginAuthentication("account")} onMessages={()=>changeTab("chat")} onRadar={()=>changeTab("radar")}/>
           <button type="button" className="cabuci-header-action" aria-label="Koleksi iklan tersimpan (bukan keranjang transaksi)" onClick={() => changeTab("favorites")}><UIIcon name="cart" /></button>
           </div>
         </header>
@@ -2404,6 +2436,10 @@ export default function CabuciApp() {
                 <Photo src={c.icon} alt="" className="cabuci-category-art" /><span>{c.label}</span>
               </button>)}
             </section>}
+            {activeTab === "home" && <section aria-label="Pencarian pintar" className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={()=>changeTab("radar","radar")} disabled={busy!==null} className="flex min-h-[64px] min-w-0 items-center gap-2 rounded-2xl border border-blue-100 bg-white px-2.5 py-2.5 text-left text-blue-700 shadow-sm focus-visible:outline-2 focus-visible:outline-blue-600 disabled:opacity-50"><span className="flex shrink-0 items-center justify-center rounded-xl bg-blue-50 p-1.5"><UIIcon name="radar"/></span><span className="min-w-0"><span className="block text-sm font-extrabold">Radar</span><span className="block text-[11px] leading-tight text-slate-600">Pantau incaran</span></span></button>
+              <button type="button" onClick={()=>changeTab("radar","wanted")} disabled={busy!==null} className="flex min-h-[64px] min-w-0 items-center gap-2 rounded-2xl border border-teal-100 bg-white px-2.5 py-2.5 text-left text-teal-700 shadow-sm focus-visible:outline-2 focus-visible:outline-teal-600 disabled:opacity-50"><span className="flex shrink-0 items-center justify-center rounded-xl bg-teal-50 p-1.5"><UIIcon name="wanted"/></span><span className="min-w-0"><span className="block text-sm font-extrabold">Wanted</span><span className="block text-[11px] leading-tight text-slate-600">Barang dicari</span></span></button>
+            </section>}
             {activeTab === "favorites" && <h2 className="cabuci-section-title">Favorit</h2>}
             {selectedDistrict !== "Semua Batam" && <button type="button" className={secondary} onClick={() => setSelectedDistrict("Semua Batam")}>{selectedDistrict} · Hapus filter ×</button>}
             {marketplace.loading && !marketplace.items.length && <p role="status" className="text-xs text-slate-500">Memuat iklan terbaru…</p>}
@@ -2422,7 +2458,7 @@ export default function CabuciApp() {
             {marketplace.error && <div role="status" className="space-y-2"><p className="text-xs text-slate-600">Iklan aktual belum dapat dimuat.</p><button type="button" className={`${secondary} w-full`} onClick={() => marketplace.cursor ? void marketplace.more() : marketplace.retry()}>Coba lagi</button></div>}
             {!marketplace.error && marketplace.cursor && <button type="button" className={`${secondary} w-full`} disabled={marketplace.loading} onClick={() => void marketplace.more()}>{marketplace.loading ? "Memuat…" : "Muat lebih banyak"}</button>}
           </>}
-          {activeTab === "radar" && <CabuciRadarWanted accountId={accountLoading||logoutBusy?null:account?.id??null} onLogin={()=>beginAuthentication("account")} onOpen={id=>{if(!marketplaceUuid(id))return;const url=new URL(window.location.href);url.searchParams.set("listing",id);window.history.pushState(null,"",url.href);setLiveDetailId(id);}}>{accountLoading||logoutBusy?<section className={panel}><p role="status" className="text-sm text-slate-500">Memuat akun…</p></section>:account?<CabuciRadar key={account.id} accountId={account.id} onOpen={id=>{if(!marketplaceUuid(id))return;const url=new URL(window.location.href);url.searchParams.set("listing",id);window.history.pushState(null,"",url.href);setLiveDetailId(id);}}/>:<section className={panel}><h2 className="font-extrabold">CABUCI Radar</h2><p className="text-sm">Masuk untuk menyimpan barang incaran di akun Anda.</p><button type="button" className={primary} onClick={()=>beginAuthentication("account")}>Masuk</button></section>}</CabuciRadarWanted>}
+          {activeTab === "radar" && <CabuciRadarWanted tab={smartSection} setTab={setSmartSection} accountId={accountLoading||logoutBusy?null:account?.id??null} onLogin={()=>beginAuthentication("account")} onOpen={id=>{if(!marketplaceUuid(id))return;const url=new URL(window.location.href);url.searchParams.set("listing",id);window.history.pushState(null,"",url.href);setLiveDetailId(id);}}>{accountLoading||logoutBusy?<section className={panel}><p role="status" className="text-sm text-slate-500">Memuat akun…</p></section>:account?<CabuciRadar key={account.id} accountId={account.id} onOpen={id=>{if(!marketplaceUuid(id))return;const url=new URL(window.location.href);url.searchParams.set("listing",id);window.history.pushState(null,"",url.href);setLiveDetailId(id);}}/>:<section className={panel}><h2 className="font-extrabold">CABUCI Radar</h2><p className="text-sm">Masuk untuk menyimpan barang incaran di akun Anda.</p><button type="button" className={primary} onClick={()=>beginAuthentication("account")}>Masuk</button></section>}</CabuciRadarWanted>}
           {activeTab === "sell" && sellAuthorized && <form onSubmit={publishAd} className={panel}>
             <div className="rounded-2xl bg-gradient-to-r from-teal-400 via-sky-500 to-violet-500 p-4 text-white">
               <h2 className="text-xl font-extrabold">Barangmu, peluangmu!</h2>

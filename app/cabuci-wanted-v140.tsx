@@ -49,7 +49,6 @@ function Board({accountId,onLogin,onOpen}:{accountId:string|null;onLogin:()=>voi
   {ready&&more&&<button type="button" className={secondary+' w-full'} disabled={busy} onClick={()=>void perform('feed',true)}>Muat lainnya</button>}
  </div>;
 }
-export function CabuciRadarWanted({children,accountId,onLogin,onOpen}:{children:ReactNode;accountId:string|null;onLogin:()=>void;onOpen:(id:string)=>void}){
- const [tab,setTab]=useState<'radar'|'wanted'>(accountId?'radar':'wanted');
+export function CabuciRadarWanted({children,accountId,onLogin,onOpen,tab,setTab}:{children:ReactNode;accountId:string|null;onLogin:()=>void;onOpen:(id:string)=>void;tab:'radar'|'wanted';setTab:(tab:'radar'|'wanted')=>void}){
  return <div className="space-y-3"><div className="grid grid-cols-2 gap-2" aria-label="Radar dan Wanted"><button type="button" aria-pressed={tab==='radar'} className={tab==='radar'?primary:secondary} onClick={()=>setTab('radar')}>Radar</button><button type="button" aria-pressed={tab==='wanted'} className={tab==='wanted'?primary:secondary} onClick={()=>setTab('wanted')}>Wanted</button></div>{tab==='radar'?children:<Board key={accountId??'guest'} accountId={accountId} onLogin={onLogin} onOpen={onOpen}/>}</div>;
 }
