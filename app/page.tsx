@@ -2365,7 +2365,7 @@ export default function CabuciApp() {
     <div className="cabuci-shell min-h-screen flex justify-center font-sans text-slate-900">
       <div className="cabuci-app min-h-screen flex flex-col relative" data-cabuci-revision="V13.1_HYBRID_MARKETPLACE">
         <style>{CABUCI_CSS}</style>
-        {account&&!accountLoading&&!logoutBusy&&<CabuciForeground key={account.id} accountId={account.id} onOpen={()=>changeTab("chat")}/>}
+        {account&&!accountLoading&&!logoutBusy&&<CabuciForeground key={account.id} accountId={account.id} onOpen={()=>changeTab("chat")} onOpenRadar={()=>changeTab("radar")}/>}
         <header className="cabuci-header">
           <div className="cabuci-brand-row">
             <Photo src={CABUCI_LOGO} alt="CABUCI" className="cabuci-brand-logo" />
