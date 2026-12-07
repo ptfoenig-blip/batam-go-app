@@ -22,7 +22,6 @@ type ApiResult = Record<string, unknown>;
 const fmtRp = (n: number) => "Rp " + n.toLocaleString("id-ID");
 // Graphic assets extracted from the supplied visual reference; no extra public files required.
 const CABUCI_LOGO = "/cabuci-brand-v133/cabuci_logo-3acb0ccd7ac8.webp";
-const PROMO_ART = "/cabuci-brand-v133/promo_art-3b9fdb3501c2.webp";
 const CATS: { id: Category; label: string; icon: string }[] = [
   { id: "properti", label: "Properti", icon: "/cabuci-brand-v133/category-1-8c54fc53bce1.webp" },
   { id: "otomotif", label: "Otomotif", icon: "/cabuci-brand-v133/category-2-f27a424d193d.webp" },
@@ -684,7 +683,7 @@ function UIIcon({ name, filled = false }: { name: IconName; filled?: boolean }) 
     user: <><circle cx="12" cy="7" r="4" /><path d="M3 22v-2a7 7 0 0 1 7-7h4a7 7 0 0 1 7 7v2" /></>,
     search: <><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></>,
     bell: <><path d="M18 8a6 6 0 0 0-12 0c0 6-3 7-3 9h18c0-2-3-3-3-9M10 21h4M12 2V1" /></>,
-    cart: <><path d="M2 3h3l3.2 13h11l3-10H6" /><circle cx="9" cy="21" r="1" /><circle cx="19" cy="21" r="1" /></>,
+    cart: <path d="M6 3h12a1 1 0 0 1 1 1v17l-7-5-7 5V4a1 1 0 0 1 1-1Z" />,
     close: <path d="m6 6 12 12M18 6 6 18" />,
     radar: <><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="m12 12 7-7"/><circle cx="16" cy="8" r="1" fill="currentColor"/></>,
     wanted: <><path d="M3 8V4h4M17 4h4v4M21 16v4h-4M7 20H3v-4"/><circle cx="11" cy="11" r="4"/><path d="m14 14 3 3"/></>,
@@ -1125,6 +1124,68 @@ const CABUCI_CSS = `
   .cabuci-listings-v143 .cabuci-listing-third-v143 .cabuci-listing-copy h3 { font-size:13px; }
   .cabuci-listings-v143 .cabuci-listing-third-v143 .cabuci-listing-copy p { font-size:15px; }
 }
+/* CABUCI V14.4: visual refinement only. Existing component handlers and grid spans unchanged. */
+.cabuci-shell { background:#edf3fa; }
+.cabuci-app { background:#edf3fa; }
+.cabuci-header { position:relative; gap:7px; padding:9px 3% 12px; border-radius:0 0 20px 20px; background:radial-gradient(ellipse at 92% -35%,#19c4ff 0%,transparent 58%),linear-gradient(122deg,#073dba 0%,#075de0 54%,#087ddc 100%); }
+.cabuci-brand-row { min-height:20px; }
+.cabuci-location-pill { min-height:25px; }
+.cabuci-location-pill select { max-width:175px; font-size:13px; }
+.cabuci-search-row { gap:7px; }
+.cabuci-search { height:44px; border-radius:12px; padding:0 10px 0 12px; box-shadow:none; }
+.cabuci-search input { font-size:15px; }
+.cabuci-header-action { width:40px; height:44px; border-radius:10px; }
+.cabuci-header-action svg { width:25px; height:25px; }
+.cabuci-main { gap:8px; padding:8px 2.2% 14px; }
+.cabuci-categories { grid-template-columns:repeat(6,minmax(0,1fr)); gap:3px; padding:8px 5px; border-radius:13px; box-shadow:0 1px 3px #1e3a8a0d; border:1px solid #e1eaf4; }
+.cabuci-category { min-height:69px; padding:4px 0; gap:5px; border-radius:9px; font-size:10.5px; font-weight:600; color:#23364e; }
+.cabuci-category-art { width:100%; max-width:49px; height:35px; }
+.cabuci-category-active { color:#0758d0; border-color:#93c5fd; background:#eff6ff; }
+.cabuci-promo { border-radius:13px; background:#064cc9; }
+.cabuci-local-banner-v144 { position:relative; isolation:isolate; overflow:hidden; display:flex; align-items:center; min-height:128px; width:100%; text-align:left; color:white; background:radial-gradient(circle at 83% 17%,#14b9f6 0%,transparent 54%),linear-gradient(115deg,#073ab2,#0765dc 66%,#0b9eea); }
+.cabuci-local-banner-copy-v144 { display:flex; flex-direction:column; align-items:flex-start; width:61%; padding:12px 0 12px 13px; gap:4px; z-index:1; }
+.cabuci-local-banner-copy-v144 small { color:#d5f5ff; font-size:9px; letter-spacing:.13em; font-weight:700; }
+.cabuci-local-banner-copy-v144 strong { font-size:clamp(19px,5.4vw,24px); line-height:1.06; font-weight:800; letter-spacing:-.035em; }
+.cabuci-local-banner-copy-v144 > span:not(.cabuci-local-banner-cta-v144) { font-size:11px; line-height:1.25; color:#e8f8ff; }
+.cabuci-local-banner-cta-v144 { display:inline-flex; align-items:center; gap:6px; padding:4px 8px; margin-top:3px; border-radius:999px; color:#0645b7; background:#fff; font-weight:700; font-size:10px; }
+.cabuci-local-banner-art-v144 { position:absolute; right:0; bottom:0; width:43%; height:100%; object-fit:contain; pointer-events:none; }
+.cabuci-discovery-v142 { background:linear-gradient(115deg,#fff 0%,#f0f8ff 100%); border:1px solid #d7e7f8; color:#174175; border-radius:13px; padding:8px 10px; box-shadow:0 1px 3px #1e3a8a0d; }
+.cabuci-discovery-v142::before { border-color:#dbeafe; box-shadow:0 0 0 15px #dbeafe50,0 0 0 35px #dbeafe35; }
+.cabuci-discovery-v142 h2 { color:#14366a; font-size:11px; margin-bottom:2px; }
+.cabuci-discovery-mode { color:#0758d0; min-height:45px; padding:4px 3px; }
+.cabuci-discovery-mode + .cabuci-discovery-mode { border-left:1px solid #ccdef5; padding-left:10px; color:#087bb0; }
+.cabuci-discovery-mode > svg { width:26px; height:26px; }
+.cabuci-discovery-mode strong { font-size:14px; }
+.cabuci-discovery-mode small { color:#435b78; font-size:11px; }
+.cabuci-discovery-mode:hover { background:#dbeafe70; }
+.cabuci-app .cabuci-discovery-mode:focus-visible { outline:2px solid #0758d0; }
+.cabuci-feed-title-v144 { margin:3px 2px 0; font-size:17px; font-weight:800; line-height:1.3; color:#14366a; letter-spacing:-.02em; }
+.cabuci-listings.cabuci-listings-v143 { gap:5px; }
+.cabuci-listings-v143 > .cabuci-listing { padding:1px; border:1px solid #dce6f1; border-radius:9px; box-shadow:none; }
+.cabuci-listings-v143 .cabuci-listing-photo { aspect-ratio:1.15; border-radius:7px 7px 3px 3px; }
+.cabuci-listings-v143 .cabuci-listing-copy { padding:5px 5px 5px; }
+.cabuci-listings-v143 .cabuci-listing-copy h3 { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; white-space:normal; overflow-wrap:anywhere; font-size:13px; font-weight:600; line-height:1.25; min-height:2.5em; }
+.cabuci-listings-v143 .cabuci-listing-copy p { color:#0753c4; font-size:15px; }
+.cabuci-listings-v143 .cabuci-listing-third-v143 .cabuci-listing-copy h3 { font-size:12px; }
+.cabuci-listings-v143 .cabuci-listing-third-v143 .cabuci-listing-copy p { font-size:13px; }
+.cabuci-listings-v143 .cabuci-heart { width:34px; height:34px; top:3px; right:3px; }
+.cabuci-nav { border-radius:15px 15px 0 0; border-top:1px solid #e1eaf4; box-shadow:0 -2px 10px #1e3a8a12; }
+.cabuci-nav-item { color:#50617a; min-height:44px; }
+.cabuci-nav-active { color:#0758d0; }
+.cabuci-sell-circle { border-width:4px; background:linear-gradient(135deg,#19c9ff,#075de0 65%,#0844bc); box-shadow:0 3px 10px #075de042; }
+@media(max-width:379px) {
+  .cabuci-categories { grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; padding:6px; }
+  .cabuci-category { min-height:57px; font-size:12px; }
+  .cabuci-category-art { max-width:55px; height:34px; }
+  .cabuci-header-action { width:34px; }
+  .cabuci-local-banner-v144 { min-height:118px; }
+  .cabuci-discovery-mode small { font-size:10px; }
+}
+@media(max-width:350px) {
+  .cabuci-listings-v143 .cabuci-listing-third-v143 .cabuci-listing-copy h3 { font-size:13px; }
+  .cabuci-listings-v143 .cabuci-listing-third-v143 .cabuci-listing-copy p { font-size:15px; }
+}
+
 `;
 
 type Account = { id: string; email: string; profile_registered: boolean };
@@ -2482,20 +2543,29 @@ export default function CabuciApp() {
         <main className="cabuci-main flex-1">
           {notice && <div role="status" className={`rounded-xl p-3 text-sm ${notice.error ? "bg-red-50 text-red-800" : "bg-blue-50 text-blue-800"}`}><div className="flex justify-between gap-2"><span>{notice.text}</span><button type="button" aria-label="Tutup pemberitahuan" onClick={() => setNotice(null)}>✕</button></div></div>}
           {(activeTab === "home" || activeTab === "favorites") && <>
-            {showFeedPromos && topCampaign && (topCampaign.id === "top-original" && !topCampaign.image_hash ?
-              <button ref={topVisibilityRef} type="button" className="cabuci-promo" onClick={() => {trackAd(topCampaign.id,"click",audienceContext);activateFeedPromo(asPromo(topCampaign).target);}} aria-label="Ilustrasi promo; diskon belum diverifikasi.">
-                <Photo src={PROMO_ART} alt="Ilustrasi banner promo CABUCI" className="cabuci-promo-art" />
-                <span className="cabuci-promo-note">Ilustrasi promo</span>
-              </button> : topCampaign.image_hash ?
-              <button ref={topVisibilityRef} type="button" className="cabuci-promo" onClick={()=>{trackAd(topCampaign.id,"click",audienceContext);activateFeedPromo(asPromo(topCampaign).target);}} aria-label={`${topCampaign.title} — ${topCampaign.cta}`}>
-                <Photo key={campaignImage(topCampaign)} src={campaignImage(topCampaign)} alt={topCampaign.title} className="cabuci-top-custom-art" />
-                <span className="cabuci-promo-note">PROMO CABUCI</span>
-              </button> : <FeedPromoCard promo={asPromo(topCampaign)} onActivate={activateFeedPromo} context={audienceContext} />)}
             {activeTab === "home" && <section className="cabuci-categories" aria-label="Kategori iklan">{CATS.map((c) =>
               <button type="button" key={c.id} aria-pressed={selectedCategory === c.id} onClick={() => setSelectedCategory(c.id)} className={`cabuci-category ${selectedCategory === c.id && c.id !== "semua" ? "cabuci-category-active" : ""}`}>
                 <Photo src={c.icon} alt="" className="cabuci-category-art" /><span>{c.label}</span>
               </button>)}
             </section>}
+            {showFeedPromos && topCampaign && (topCampaign.id === "top-original" && !topCampaign.image_hash ?
+              <button ref={topVisibilityRef} type="button" className="cabuci-promo" onClick={() => {trackAd(topCampaign.id,"click",audienceContext);activateFeedPromo(asPromo(topCampaign).target);}} aria-label="Jelajahi iklan lokal CABUCI">
+                <span className="cabuci-local-banner-v144">
+                  <span className="cabuci-local-banner-copy-v144"><small>JUAL BELI LOKAL</small><strong>Temukan di Batam.</strong><span>Barang incaran, lebih dekat.</span><span className="cabuci-local-banner-cta-v144">Jelajahi iklan <span aria-hidden="true">›</span></span></span>
+                  <svg className="cabuci-local-banner-art-v144" viewBox="0 0 172 128" fill="none" aria-hidden="true" focusable="false">
+                    <circle cx="121" cy="29" r="21" fill="#90e6ff" opacity=".65"/><path d="M0 91 27 62l22 16 36-38 30 36 27-25 30 37v40H0Z" fill="#1bb8df" opacity=".36"/>
+                    <path d="M0 104q28-14 55-7t60-4 57 5v30H0Z" fill="#0c74ce"/><path d="M0 111q27-8 48-1t47-1 77-4M0 119q32-7 58 0t55-1 59-2" stroke="#8eeaff" strokeOpacity=".65" strokeWidth="2"/>
+                    <path d="M1 96 171 76" stroke="#002e7c" strokeWidth="8" strokeLinecap="round"/><path d="M1 93 171 73" stroke="#e2f9ff" strokeWidth="3" strokeLinecap="round"/>
+                    <path d="M45 94V29h9v65m76-10V9h9v75" stroke="#e6f8ff" strokeWidth="4" strokeLinejoin="round"/>
+                    <path d="M49 31 4 92m45-61 25 52m-25-52 46 50m39-70L78 83m56-72-34 69m34-69 37 62M49 51 22 90m112-57-19 45" stroke="#b1efff" strokeWidth="1.5"/>
+                    <path d="M31 99h38m46-9h37" stroke="#053c8a" strokeWidth="4" strokeLinecap="round"/>
+                  </svg>
+                </span>
+              </button> : topCampaign.image_hash ?
+              <button ref={topVisibilityRef} type="button" className="cabuci-promo" onClick={()=>{trackAd(topCampaign.id,"click",audienceContext);activateFeedPromo(asPromo(topCampaign).target);}} aria-label={`${topCampaign.title} — ${topCampaign.cta}`}>
+                <Photo key={campaignImage(topCampaign)} src={campaignImage(topCampaign)} alt={topCampaign.title} className="cabuci-top-custom-art" />
+                <span className="cabuci-promo-note">PROMO CABUCI</span>
+              </button> : <FeedPromoCard promo={asPromo(topCampaign)} onActivate={activateFeedPromo} context={audienceContext} />)}
             {activeTab === "home" && <section className="cabuci-discovery-v142" aria-label="Temukan lebih cepat">
               <h2>Temukan lebih cepat</h2>
               <div className="cabuci-discovery-modes" role="group" aria-label="Radar dan Wanted">
@@ -2504,6 +2574,7 @@ export default function CabuciApp() {
               </div>
             </section>}
             {activeTab === "favorites" && <h2 className="cabuci-section-title">Favorit</h2>}
+            {activeTab === "home" && <h2 className="cabuci-feed-title-v144">Iklan di Batam</h2>}
             {selectedDistrict !== "Semua Batam" && <button type="button" className={secondary} onClick={() => setSelectedDistrict("Semua Batam")}>{selectedDistrict} · Hapus filter ×</button>}
             {marketplace.loading && !marketplace.items.length && <p role="status" className="text-xs text-slate-500">Memuat iklan terbaru…</p>}
             {invalidDistrict && <p role="status" className="text-xs text-slate-500">Pilih kecamatan untuk melihat iklan aktual.</p>}
