@@ -53,6 +53,15 @@ export async function POST(req:Request){
  }
  const payload=b.body;
  if(b.action!=='module'||!payload||typeof payload!=='object'||Array.isArray(payload))return json({error:'Operasi tidak valid.'},400);
+ if(b.module==='wanted'){
+  const origin='https://batam-go-app-git-staging-batam-go.vercel.app';
+  if(process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='staging'||new URL(req.url).origin!==origin)return json({error:'Tidak tersedia.'},404);
+  if(req.headers.get('origin')!==origin||(req.headers.get('cookie')||'').split(';').filter(x=>x.trim().startsWith(NAME+'=')).length!==1)return json({error:'Login admin diperlukan.'},401);
+  if(raw.length>8192)return json({error:'Permintaan terlalu besar.'},413);
+  const status=await check(t);if(status!==200)return json({error:'Validasi admin gagal.'},status,status===401||status===403?cookie('',0):undefined);
+  const {wantedAdminModule}=await import('../../lib/cabuci-wanted-admin-v140');
+  return await wantedAdminModule(payload as Record<string,unknown>);
+ }
  if(b.module==='chat')return await chatModule(req,payload as Record<string,unknown>,t);
  const op=(payload as Record<string,unknown>).action;
  const allowed={ads:['list','preview','save','archive','restore','save_policy','analytics_report','chat_sponsor_set'],business:['list','advertiser','package','contract','status','payment','void','link','unlink'],reports:['catalog','report']} as const;
