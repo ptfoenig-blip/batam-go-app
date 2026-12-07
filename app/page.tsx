@@ -965,8 +965,7 @@ const CABUCI_CSS = `
 .cabuci-app { width:100%; max-width:448px; background:#e9edf5; padding-bottom:calc(78px + env(safe-area-inset-bottom, 0px)); box-shadow:0 4px 26px #33415518; font-family:Arial, Helvetica, sans-serif; }
 .cabuci-app *, .cabuci-app *::before, .cabuci-app *::after { box-sizing:border-box; }
 .cabuci-header { display:flex; flex-direction:column; align-items:stretch; gap:8px; padding:10px 4.3% 14px; border-radius:0 0 38px 38px; background:linear-gradient(108deg,#05e5c3 0%,#009de9 51%,#8c50f6 100%); }
-.cabuci-brand-row { display:flex; align-items:flex-start; justify-content:space-between; min-height:28px; gap:12px; }
-.cabuci-brand-logo { display:block; width:24%; max-width:92px; height:auto; object-fit:contain; flex-shrink:0; margin-top:1px; }
+.cabuci-brand-row { display:flex; align-items:center; justify-content:flex-start; min-height:20px; }
 .cabuci-search-row { display:flex; align-items:center; gap:clamp(10px,3vw,14px); }
 .cabuci-profile-brand { display:flex; align-items:center; justify-content:center; padding:12px; border-radius:16px; background:linear-gradient(108deg,#05e5c3,#009de9,#8c50f6); }
 .cabuci-profile-logo { display:block; width:180px; max-width:100%; height:auto; object-fit:contain; }
@@ -982,6 +981,21 @@ const CABUCI_CSS = `
 .cabuci-promo { display:block; position:relative; overflow:hidden; width:100%; border:0; border-radius:15px; background:#27cfc5; padding:0; }
 .cabuci-promo-art { display:block; width:100%; height:auto; aspect-ratio:666/150; object-fit:contain; }
 .cabuci-promo-note { position:absolute; right:5px; bottom:3px; color:#fff; background:#111827c9; font-size:8px; line-height:1.2; padding:2px 4px; border-radius:4px; }
+/* V14.2: single compact discovery surface; both actions remain direct links. */
+.cabuci-discovery-v142 { position:relative; isolation:isolate; overflow:hidden; padding:10px 12px 8px; border-radius:18px; color:#fff; background:linear-gradient(112deg,#087f87 0%,#0757b8 56%,#6340c7 100%); box-shadow:0 4px 12px #28549c26; }
+.cabuci-discovery-v142::before { content:""; position:absolute; z-index:-1; pointer-events:none; width:180px; height:180px; right:-74px; top:-89px; border-radius:50%; border:1px solid #ffffff38; box-shadow:0 0 0 15px #ffffff0e,0 0 0 35px #ffffff0b; }
+.cabuci-discovery-v142 h2 { margin:0 0 5px; font-size:12px; font-weight:700; letter-spacing:.015em; line-height:1.3; color:#fff; }
+.cabuci-discovery-modes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:stretch; }
+.cabuci-discovery-mode { display:flex; min-width:0; min-height:44px; align-items:center; gap:8px; padding:5px 5px 5px 0; background:transparent; color:#fff; border:0; text-align:left; cursor:pointer; }
+.cabuci-discovery-mode + .cabuci-discovery-mode { border-left:1px solid #ffffff50; padding-left:12px; }
+.cabuci-discovery-mode > svg { flex-shrink:0; width:26px; height:26px; stroke-width:1.7; }
+.cabuci-discovery-mode > span { min-width:0; }
+.cabuci-discovery-mode strong,.cabuci-discovery-mode small { display:block; line-height:1.25; }
+.cabuci-discovery-mode strong { font-size:15px; font-weight:800; }
+.cabuci-discovery-mode small { font-size:11px; margin-top:2px; color:#fff; }
+.cabuci-discovery-mode:hover { background:#ffffff13; }
+.cabuci-app .cabuci-discovery-mode:focus-visible { outline:2px solid #fff; outline-offset:-2px; border-radius:6px; }
+@media(max-width:350px) { .cabuci-discovery-v142 { padding:9px 9px 7px; } .cabuci-discovery-mode { gap:6px; } .cabuci-discovery-mode + .cabuci-discovery-mode { padding-left:8px; } .cabuci-discovery-mode > svg { width:22px; height:22px; } .cabuci-discovery-mode strong { font-size:14px; } .cabuci-discovery-mode small { font-size:10px; } }
 .cabuci-categories { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px 8px; padding:8px 7px 9px; background:#fff; border-radius:15px; box-shadow:0 6px 13px #33415525; }
 .cabuci-category { display:flex; flex-direction:column; align-items:center; justify-content:center; min-width:0; padding:2px 0 4px; gap:3px; color:#111; background:white; border:1px solid transparent; border-radius:12px; font-size:14px; line-height:1.15; font-weight:500; }
 .cabuci-category-active { border-color:#42c4e7; background:#effaff; }
@@ -1031,7 +1045,7 @@ const CABUCI_CSS = `
 .cabuci-heart-active { color:#e84c66; }
 .cabuci-section-title { font-size:19px; font-weight:700; }
 .cabuci-demo-switch { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 10px; border-radius:12px; background:#fff; color:#475569; font-size:11px; }
-.cabuci-location-pill { display:flex; align-items:center; justify-content:flex-end; gap:4px; color:#fff; padding:4px 0 0; flex-shrink:0; min-width:0; }
+.cabuci-location-pill { display:flex; align-items:center; justify-content:flex-start; gap:4px; color:#fff; padding:0; flex-shrink:0; min-width:0; }
 .cabuci-location-pill svg { width:16px; height:16px; flex-shrink:0; }
 .cabuci-location-pill select { appearance:none; -webkit-appearance:none; border:0; background:transparent; color:#fff; font-size:14px; font-weight:700; line-height:1.1; max-width:118px; padding:0; margin:0; outline:0; }
 .cabuci-location-pill select option { color:#111; }
@@ -1053,7 +1067,6 @@ const CABUCI_CSS = `
 @media(max-width:350px) {
   .cabuci-header { padding:8px 4% 12px; border-radius:0 0 28px 28px; }
   .cabuci-search-row { gap:8px; }
-  .cabuci-brand-logo { width:25%; max-width:88px; }
   .cabuci-location-pill select { font-size:13px; max-width:102px; }
   .cabuci-header-action { width:30px; }
   .cabuci-header-action svg { width:27px; height:27px; }
@@ -2401,7 +2414,6 @@ export default function CabuciApp() {
         {account&&!accountLoading&&!logoutBusy&&<CabuciForeground key={account.id} accountId={account.id} onOpen={()=>changeTab("chat")} onOpenRadar={()=>changeTab("radar")}/>}
         <header className="cabuci-header">
           <div className="cabuci-brand-row">
-            <Photo src={CABUCI_LOGO} alt="CABUCI" className="cabuci-brand-logo" />
             <label className="cabuci-location-pill" aria-label="Pilih lokasi pencarian">
               <UIIcon name="pin" />
               <select value={selectedDistrict} onChange={(e) => { setSelectedDistrict(e.target.value); changeTab("home"); }}>
@@ -2436,9 +2448,12 @@ export default function CabuciApp() {
                 <Photo src={c.icon} alt="" className="cabuci-category-art" /><span>{c.label}</span>
               </button>)}
             </section>}
-            {activeTab === "home" && <section aria-label="Pencarian pintar" className="grid grid-cols-2 gap-2">
-              <button type="button" onClick={()=>changeTab("radar","radar")} disabled={busy!==null} className="flex min-h-[64px] min-w-0 items-center gap-2 rounded-2xl border border-blue-100 bg-white px-2.5 py-2.5 text-left text-blue-700 shadow-sm focus-visible:outline-2 focus-visible:outline-blue-600 disabled:opacity-50"><span className="flex shrink-0 items-center justify-center rounded-xl bg-blue-50 p-1.5"><UIIcon name="radar"/></span><span className="min-w-0"><span className="block text-sm font-extrabold">Radar</span><span className="block text-[11px] leading-tight text-slate-600">Pantau incaran</span></span></button>
-              <button type="button" onClick={()=>changeTab("radar","wanted")} disabled={busy!==null} className="flex min-h-[64px] min-w-0 items-center gap-2 rounded-2xl border border-teal-100 bg-white px-2.5 py-2.5 text-left text-teal-700 shadow-sm focus-visible:outline-2 focus-visible:outline-teal-600 disabled:opacity-50"><span className="flex shrink-0 items-center justify-center rounded-xl bg-teal-50 p-1.5"><UIIcon name="wanted"/></span><span className="min-w-0"><span className="block text-sm font-extrabold">Wanted</span><span className="block text-[11px] leading-tight text-slate-600">Barang dicari</span></span></button>
+            {activeTab === "home" && <section className="cabuci-discovery-v142" aria-label="Temukan lebih cepat">
+              <h2>Temukan lebih cepat</h2>
+              <div className="cabuci-discovery-modes" role="group" aria-label="Radar dan Wanted">
+                <button type="button" onClick={()=>changeTab("radar","radar")} disabled={busy!==null} className="cabuci-discovery-mode"><UIIcon name="radar"/><span><strong>Radar</strong><small>Pantau incaran</small></span></button>
+                <button type="button" onClick={()=>changeTab("radar","wanted")} disabled={busy!==null} className="cabuci-discovery-mode"><UIIcon name="wanted"/><span><strong>Wanted</strong><small>Barang dicari</small></span></button>
+              </div>
             </section>}
             {activeTab === "favorites" && <h2 className="cabuci-section-title">Favorit</h2>}
             {selectedDistrict !== "Semua Batam" && <button type="button" className={secondary} onClick={() => setSelectedDistrict("Semua Batam")}>{selectedDistrict} · Hapus filter ×</button>}
