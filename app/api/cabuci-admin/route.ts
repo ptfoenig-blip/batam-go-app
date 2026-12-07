@@ -44,6 +44,13 @@ export async function POST(req:Request){
  if(b.action==='session'){
   const s=await check(t);return s===200?json({ok:true,revision:'V12.9',scope:process.env.VERCEL_ENV??'development'}):json({error:s===503?'Validasi sesi belum tersedia.':'Sesi telah berakhir atau izin dicabut.'},s,s===401||s===403?cookie('',0):undefined);
  }
+ if(b.action==='fcm_preflight'){
+  if(process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='staging'||new URL(req.url).origin!=='https://batam-go-app-git-staging-batam-go.vercel.app')return json({error:'Tidak tersedia.'},404);
+  if(Object.keys(b).length!==1)return json({error:'Operasi tidak valid.'},400);
+  const status=await check(t);if(status!==200)return json({error:'Validasi admin gagal.'},status);
+  const {cabuciFcmCredentialPreflight}=await import('../../lib/cabuci-fcm-preflight-v138');
+  return json({ok:true,...await cabuciFcmCredentialPreflight()});
+ }
  const payload=b.body;
  if(b.action!=='module'||!payload||typeof payload!=='object'||Array.isArray(payload))return json({error:'Operasi tidak valid.'},400);
  if(b.module==='chat')return await chatModule(req,payload as Record<string,unknown>,t);
