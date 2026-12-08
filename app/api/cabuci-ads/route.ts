@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomUUID, createHmac, timingSafeEqual } from "node:crypto";
 import { activeCampaign, validCampaign, DISTRICT_TARGETS, CATEGORY_TARGETS, FORMATS, THEMES, PLACEMENTS, TARGETS, MAX_IMAGE_BYTES, MAX_CAMPAIGNS, SLOT_POLICY_FIELDS, DEFAULT_SLOT_POLICY, validSlotPolicy } from "../../cabuci-advertising";
 import type { Campaign } from "../../cabuci-advertising";
 export const runtime = "nodejs";
@@ -115,6 +115,49 @@ async function recordAnalytics(req: Request,body: Record<string,unknown>) {
 const popupPolicies='cabuci_popup_policy_v145',popupCampaigns='cabuci_popup_campaigns_v145';
 const popupPublicFields='id,placement,queue_position,title,cta,target,priority,enabled,archived,starts_at,ends_at,audience_district,audience_category,frequency_cap,media_kind,updated_at';
 const popupPolicyFields='placement,enabled,rotation,session_idle_seconds,allow_first_launch,interval_mode,min_interval_seconds,initial_browse_seconds,visible_seconds,max_per_session,max_per_day,updated_at';
+// V14.5 popup analytics: a signed, short-lived delivery receipt, not a billing ledger.
+const popupEventTable='cabuci_popup_events_v145';
+const popupUuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
+const popupMac=(s:string)=>createHmac('sha256',env('CABUCI_ADS_SUPABASE_SERVICE_ROLE_KEY')).update('cabuci-popup-v145:'+s).digest('base64url');
+const popupHash=(s:string)=>createHmac('sha256',env('CABUCI_ADS_SUPABASE_SERVICE_ROLE_KEY')).update('cabuci-popup-preview:'+s).digest('hex');
+function popupOptOut(req:Request){return req.headers.get('sec-gpc')==='1'||req.headers.get('dnt')==='1';}
+function popupReceipt(req:Request,body:Record<string,unknown>,campaign:string,placement:string){
+ if(popupOptOut(req)||!popupUuid(body.visitor)||!popupUuid(body.session))return null;
+ const payload=Buffer.from(JSON.stringify({delivery_id:randomUUID(),campaign_id:campaign,placement,visitor_hash:popupHash('visitor:'+body.visitor),session_hash:popupHash('session:'+body.visitor+':'+body.session),iat:Date.now()})).toString('base64url');
+ return payload+'.'+popupMac(payload);
+}
+async function popupRecordEvent(req:Request,body:Record<string,unknown>){
+ if(!sponsorAdminPreview(req)||req.headers.get('origin')!==new URL(req.url).origin||req.headers.get('sec-fetch-site')==='cross-site')throw new ApiError('Tidak tersedia.',404);
+ if(popupOptOut(req))return reply({ok:true,accepted:false});
+ const kind=choice(body.kind,['impression','click','dismiss'] as const),token=text(body.receipt,1500);
+ const parts=token.split('.');if(parts.length!==2||!parts.every(x=>/^[A-Za-z0-9_-]+$/.test(x)))throw new ApiError('Tanda penayangan tidak valid.',403);
+ const mac=Buffer.from(popupMac(parts[0])),got=Buffer.from(parts[1]);if(mac.length!==got.length||!timingSafeEqual(mac,got))throw new ApiError('Tanda penayangan tidak valid.',403);
+ let v:Record<string,unknown>;try{v=record(JSON.parse(Buffer.from(parts[0],'base64url').toString('utf8')));}catch{throw new ApiError('Tanda penayangan tidak valid.',403);}
+ const age=Date.now()-Number(v.iat),placement=choice(v.placement,['opening','floating'] as const);
+ if(!popupUuid(v.delivery_id)||!popupUuid(v.campaign_id)||typeof v.visitor_hash!=='string'||! /^[a-f0-9]{64}$/.test(v.visitor_hash)||typeof v.session_hash!=='string'||! /^[a-f0-9]{64}$/.test(v.session_hash)||!Number.isFinite(age)||age<0||age>300000||(kind==='impression'&&age<1000))throw new ApiError('Tanda penayangan kedaluwarsa atau tidak valid.',403);
+ const {error}=await db().from(popupEventTable).upsert({delivery_id:v.delivery_id,campaign_id:v.campaign_id,placement,visitor_hash:v.visitor_hash,session_hash:v.session_hash,kind,scope:'preview'},{onConflict:'delivery_id,kind',ignoreDuplicates:true});
+ if(error)throw new ApiError('Statistik popup belum tersedia.',503);
+ return reply({ok:true,accepted:true});
+}
+async function popupAnalyticsReport(client:ReturnType<typeof db>,body:Record<string,unknown>){
+ const days=body.days;if(days!==1&&days!==7&&days!==30)throw new ApiError('Periode tidak valid.');
+ const now=Date.now(),today=new Date(now+25200000).toISOString().slice(0,10),start=new Date(Date.parse(today+'T00:00:00Z')-25200000-(days-1)*86400000).toISOString(),end=new Date(now).toISOString();
+ const names=await client.from(popupCampaigns).select('id,title,placement').eq('scope','preview').limit(201);
+ if(names.error||!names.data||names.data.length>200)throw new ApiError('Daftar campaign belum tersedia.',503);
+ type Counts={impression:number;click:number;dismiss:number};
+ const blank=():Counts=>({impression:0,click:0,dismiss:0});
+ const rows=names.data.map(c=>({...c,...blank()})),lookup=new Map(rows.map(c=>[c.id,c]));
+ const totals={opening:blank(),floating:blank()};
+ // Bounded report, never silently truncate a count. PostgREST pages are at most 500 rows.
+ let seen=0;for(let offset=0;offset<=10000;offset+=500){
+  const result=await client.from(popupEventTable).select('delivery_id,kind,campaign_id,placement').eq('scope','preview').gte('created_at',start).lte('created_at',end).order('delivery_id').order('kind').range(offset,offset+499);
+  if(result.error||!result.data)throw new ApiError('Statistik popup belum tersedia.',503);
+  seen+=result.data.length;if(seen>10000)throw new ApiError('Periode terlalu besar. Pilih periode lebih pendek.',422);
+  for(const e of result.data){const p=choice(e.placement,['opening','floating'] as const),k=choice(e.kind,['impression','click','dismiss'] as const);totals[p][k]++;const c=lookup.get(e.campaign_id);if(c)c[k]++;}
+  if(result.data.length<500)break;
+ }
+ return reply({ok:true,scope:'preview',days,start,end,totals,campaigns:rows,events:seen});
+}
 async function popupConfig(req:Request){
  if(!sponsorAdminPreview(req))throw new ApiError('Tidak tersedia.',404);
  const client=db();
@@ -147,7 +190,7 @@ async function popupDeliveryMedia(req:Request,body:Record<string,unknown>){
   const b=Buffer.from(await p.data.arrayBuffer());if(b.length!==row.poster_bytes||b.length>40000||b[0]!==255||b[1]!==216)throw new ApiError('Poster tidak valid.',503);
   poster='data:image/jpeg;base64,'+b.toString('base64');
  }
- return reply({ok:true,id,version,kind:row.media_kind,mime:row.media_mime,media:`data:${row.media_mime};base64,${bytes.toString('base64')}`,poster,duration_ms:row.media_duration_ms});
+ return reply({ok:true,id,version,kind:row.media_kind,mime:row.media_mime,media:`data:${row.media_mime};base64,${bytes.toString('base64')}`,poster,duration_ms:row.media_duration_ms,receipt:popupReceipt(req,body,id,row.placement)});
 }
 
 export async function GET(req: Request) {
@@ -185,6 +228,7 @@ export async function POST(req: Request) {
   const raw = await req.text(); if (raw.length > bodyLimit) throw new ApiError("Ukuran request terlalu besar.", 413);
   let body: Record<string, unknown>; try { body = record(JSON.parse(raw)); } catch { throw new ApiError("JSON tidak valid."); }
   if(raw.length>360000&&!(sponsorAdminPreview(req)&&body.action==='popup_media_upload'))throw new ApiError("Ukuran request terlalu besar.",413);
+  if(body.action==='popup_event'){if(raw.length>4096)throw new ApiError('Request terlalu besar.',413);return await popupRecordEvent(req,body);}
   if(body.action==='popup_delivery_media'){if(raw.length>4096)throw new ApiError('Request terlalu besar.',413);return await popupDeliveryMedia(req,body);}
   if (body.action === "analytics_event") { if(raw.length>4096) throw new ApiError("Batch terlalu besar.",413); return await recordAnalytics(req,body); }
   if (body.action === "login") {
@@ -207,6 +251,7 @@ export async function POST(req: Request) {
     if(p.error||c.error||p.data?.length!==2||!c.data||c.data.length>200)throw new ApiError('Daftar popup belum tersedia.',503);
     return reply({ok:true,scope:'preview',delivery_enabled:p.data.some(x=>x.enabled),policies:p.data,campaigns:c.data});
    }
+   if(body.action==='popup_analytics_report')return await popupAnalyticsReport(client,body);
    const placement=choice(body.placement,['opening','floating'] as const);
    if(body.action==='popup_media_upload'||body.action==='popup_media_preview'||body.action==='popup_media_remove'){
     const bucket=client.storage.from('cabuci-popup-preview-v145'),id=uuid(body.id);

@@ -6,7 +6,7 @@ type Target=LegacyCampaign['target'];
 type Policy={placement:Placement;enabled:boolean;rotation:'sequence'|'weighted'|'shuffle';session_idle_seconds:number;allow_first_launch:boolean;interval_mode:'session'|'active_browsing';min_interval_seconds:number;initial_browse_seconds:number;visible_seconds:number;max_per_session:number;max_per_day:number};
 type Ad={id:string;placement:Placement;queue_position:number;title:string;cta:string;target:Target;priority:number;starts_at:string|null;ends_at:string|null;audience_district:string;audience_category:string;frequency_cap:number;media_kind:string;updated_at:string};
 type Config={policies:Policy[];campaigns:Ad[]};
-type Media={media:string;poster:string|null;kind:string;duration_ms:number};
+type Media={media:string;poster:string|null;kind:string;duration_ms:number;receipt:string|null};
 type Display={ad:Ad;media:Media;until:number};
 type Local={session:string;lastSeen:number;first:boolean;day:string;dayCount:number;sessionCount:number;campaigns:Record<string,number>;lastId:string;lastPos:number;lastShown:number;browse:number;browseAtLast:number;dismissed:boolean;openingTried:boolean};
 const HOST='https://batam-go-app-git-staging-batam-go.vercel.app';
@@ -37,12 +37,17 @@ function choose(ads:Ad[],p:Policy,s:Local){
 }
 function validConfig(d:Config){return Array.isArray(d?.policies)&&d.policies.length===2&&['opening','floating'].every(k=>d.policies.some(p=>p.placement===k&&typeof p.enabled==='boolean'&&Number.isFinite(p.session_idle_seconds)&&Number.isFinite(p.visible_seconds)))&&Array.isArray(d.campaigns)&&d.campaigns.length<=200&&d.campaigns.every(a=>typeof a.id==='string'&&typeof a.updated_at==='string'&&targets.includes(a.target)&&['opening','floating'].includes(a.placement));}
 async function getConfig(signal:AbortSignal):Promise<Config>{const r=await fetch(ENDPOINT+'?popup_config=1',{cache:'no-store',signal});if(!r.ok)throw Error('Config');const d=await r.json();if(d.ok!==true||!validConfig(d))throw Error('Config');return d;}
-async function getMedia(ad:Ad,context:AdContext,signal:AbortSignal):Promise<Media>{
- const r=await fetch(ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'popup_delivery_media',id:ad.id,version:ad.updated_at,...context}),cache:'no-store',signal});
+function popupVisitor(){try{const k='cabuci_popup_visitor_v145';let v=localStorage.getItem(k);if(!v||! /^[a-f0-9-]{36}$/i.test(v)){v=id();localStorage.setItem(k,v);}return v;}catch{return null;}}
+function popupTrack(receipt:string|null,kind:'impression'|'click'|'dismiss'){
+ if(!receipt||navigator.doNotTrack==='1'||(navigator as Navigator & {globalPrivacyControl?:boolean}).globalPrivacyControl===true)return;
+ void fetch(ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'popup_event',receipt,kind}),keepalive:true,cache:'no-store'}).catch(()=>{});
+}
+async function getMedia(ad:Ad,context:AdContext,signal:AbortSignal,session:string):Promise<Media>{
+ const r=await fetch(ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'popup_delivery_media',id:ad.id,version:ad.updated_at,...context,visitor:popupVisitor(),session}),cache:'no-store',signal});
  if(!r.ok)throw Error('Media');const d=await r.json();
  if(d.ok!==true||d.id!==ad.id||d.version!==ad.updated_at||!['image/jpeg','image/png','image/webp','image/gif','video/mp4'].includes(d.mime)||typeof d.media!=='string'||!d.media.startsWith('data:'+d.mime+';base64,')||d.media.length>1000100||!(d.poster===null||typeof d.poster==='string'&&d.poster.startsWith('data:image/jpeg;base64,')&&d.poster.length<54000)||d.kind!==ad.media_kind)throw Error('Media');
  const image=new Image();image.src=d.poster??d.media;if(d.kind!=='video'||d.poster)await image.decode();else throw Error('Poster');
- return {media:d.media,poster:d.poster,kind:d.kind,duration_ms:d.duration_ms};
+ return {media:d.media,poster:d.poster,kind:d.kind,duration_ms:d.duration_ms,receipt:typeof d.receipt==='string'&&d.receipt.length<=1500?d.receipt:null};
 }
 const otherDialog=()=>!!document.querySelector('[role="dialog"]:not([data-cabuci-popup]),dialog[open]:not([data-cabuci-popup])');
 const typing=()=>!!document.activeElement?.matches('input,textarea,select,[contenteditable="true"]');
@@ -59,6 +64,7 @@ export default function CabuciPopupDelivery({eligible,context,onTarget}:{eligibl
   const allowed=()=>latest.current.eligible&&!document.hidden&&!otherDialog()&&!typing();
   const close=(reason:'close'|'click'|'auto')=>{
    const d=current.current;if(!d)return;
+   if(reason==='click'||reason==='close')popupTrack(d.media.receipt,reason==='click'?'click':'dismiss');
    if((reason==='close'||reason==='click')&&d.ad.placement==='floating'){
     const p=config?.policies.find(p=>p.placement==='floating');if(p)try{const s=read(p,Date.now());s.dismissed=true;write('floating',s);}catch{}
    }
@@ -90,7 +96,7 @@ export default function CabuciPopupDelivery({eligible,context,onTarget}:{eligibl
      if(placement==='opening'){s.openingTried=true;write(placement,s);}
      if(!ad)continue;
      const req=new AbortController();pending=req;const timeout=setTimeout(()=>req.abort(),4500);
-     let media:Media;try{media=await getMedia(ad,ctx,req.signal);}catch{failed.add(ad.id+':'+ad.updated_at);continue;}finally{clearTimeout(timeout);pending=null;}
+     let media:Media;try{media=await getMedia(ad,ctx,req.signal,s.session);}catch{failed.add(ad.id+':'+ad.updated_at);continue;}finally{clearTimeout(timeout);pending=null;}
      if(stopped||!allowed()||current.current||latest.current.context.category!==ctx.category||latest.current.context.district!==ctx.district||!active(ad,ctx)||(placement==='opening'&&Date.now()>launchUntil))return;
      const fresh=read(p,Date.now());if(fresh.session!==s.session||fresh.dayCount>=p.max_per_day||fresh.sessionCount>=p.max_per_session||fresh.dismissed)return;
      fresh.lastSeen=Date.now();fresh.lastShown=Date.now();fresh.lastId=ad.id;fresh.lastPos=ad.queue_position;fresh.dayCount++;fresh.sessionCount++;fresh.campaigns[ad.id]=(fresh.campaigns[ad.id]??0)+1;fresh.browseAtLast=fresh.browse;write(placement,fresh);
@@ -105,10 +111,27 @@ export default function CabuciPopupDelivery({eligible,context,onTarget}:{eligibl
  useEffect(()=>{if(!eligible&&current.current)stop.current('auto');},[eligible]);
  useEffect(()=>{if(show?.ad.placement==='opening'){const el=dialog.current;if(el&&!el.open)el.showModal();return()=>{if(el?.open)el.close();};}},[show]);
  useEffect(()=>{if(!show||!show.media.poster||show.media.kind==='image')return;const t=setTimeout(()=>setPosterOnly(true),Math.max(100,show.media.duration_ms));return()=>clearTimeout(t);},[show]);
+ // Best-effort viewability: at least half of the artwork onscreen, continuously for one second.
+ useEffect(()=>{
+  if(!show||!eligible||!show.media.receipt)return;
+  const node=document.querySelector<HTMLElement>('[data-cabuci-popup="'+show.ad.placement+'"] [data-popup-artwork]');if(!node)return;
+  let ratio=0,visibleSince=0,recorded=false;
+  const observer=new IntersectionObserver(entries=>{ratio=entries[0]?.intersectionRatio??0;if(ratio<.5)visibleSince=0;},{threshold:[0,.5,1]});observer.observe(node);
+  const reset=()=>{if(document.hidden)visibleSince=0;};document.addEventListener('visibilitychange',reset);
+  const timer=window.setInterval(()=>{
+   if(recorded)return;
+   const img=node.querySelector('img'),vid=node.querySelector('video');
+   const ready=!!(img?.complete&&img.naturalWidth>0)||!!(vid&&(vid.readyState>=2||vid.poster));
+   const visible=ratio>=.5&&!document.hidden&&current.current===show&&node.isConnected&&ready&&!otherDialog();
+   if(!visible){visibleSince=0;return;}if(!visibleSince)visibleSince=performance.now();
+   if(performance.now()-visibleSince>=1000){recorded=true;popupTrack(show.media.receipt,'impression');}
+  },100);
+  return()=>{clearInterval(timer);observer.disconnect();document.removeEventListener('visibilitychange',reset);};
+ },[show,eligible]);
  if(!show||!eligible)return null;
  const {ad,media}=show,opening=ad.placement==='opening';
  const artwork=<>{media.kind==='video'&&!posterOnly?<video src={media.media} poster={media.poster??undefined} autoPlay muted playsInline preload="auto" onError={()=>setPosterOnly(true)} onEnded={()=>setPosterOnly(true)} ref={el=>{if(el)void el.play().catch(()=>setPosterOnly(true));}} style={{width:'100%',height:'100%',objectFit:'contain',display:'block',pointerEvents:'none'}}/>:<img src={posterOnly&&media.poster?media.poster:media.media} alt={ad.title} onError={()=>{if(media.poster&&!posterOnly)setPosterOnly(true);else stop.current('auto');}} style={{width:'100%',height:'100%',objectFit:'contain',display:'block'}}/>}</>;
  const closeButton=<button type="button" aria-label="Tutup iklan" onClick={()=>stop.current('close')} style={{position:'absolute',right:-8,top:-10,width:44,height:44,borderRadius:'50%',background:'white',color:'#334155',border:'1px solid #dbe4ee',fontSize:27,lineHeight:1,zIndex:2,boxShadow:'0 2px 8px #0003'}}>×</button>;
- if(opening)return <dialog ref={dialog} data-cabuci-popup="opening" aria-label={'Iklan: '+ad.title} onCancel={e=>{e.preventDefault();stop.current('close');}} style={{position:'fixed',margin:'auto',inset:0,width:'min(85vw,340px)',border:0,padding:0,background:'transparent',overflow:'visible',maxHeight:'calc(100dvh - 80px)'}}><style>{'dialog[data-cabuci-popup]::backdrop{background:rgba(12,24,44,.58)}'}</style><div style={{position:'relative',background:'#fff',borderRadius:15,boxShadow:'0 10px 36px #0005'}}>{closeButton}<div style={{fontSize:10,color:'#64748b',padding:'5px 10px'}}>Iklan</div><button type="button" aria-label={ad.title} onClick={()=>stop.current('click')} style={{display:'block',width:'100%',aspectRatio:'4/5',maxHeight:'calc(100dvh - 170px)',overflow:'hidden',background:'#f8fafc'}}>{artwork}</button><button type="button" onClick={()=>stop.current('click')} style={{display:'block',width:'100%',padding:'12px',borderRadius:'0 0 15px 15px',background:'#0864d8',color:'#fff',fontWeight:700}}>{ad.cta} ›</button></div></dialog>;
- return <aside data-cabuci-popup="floating" aria-label={'Iklan: '+ad.title} style={{position:'fixed',zIndex:29,right:'max(12px, calc((100vw - 448px)/2 + 12px))',bottom:'calc(92px + env(safe-area-inset-bottom, 0px))',width:'clamp(76px,22vw,104px)',borderRadius:12,background:'#fff',boxShadow:'0 3px 12px #0f23433d'}}>{closeButton}<div style={{fontSize:9,color:'#64748b',padding:'3px 6px'}}>Iklan</div><button type="button" aria-label={ad.title} onClick={()=>stop.current('click')} style={{display:'block',width:'100%',aspectRatio:'1/1',overflow:'hidden',borderRadius:'0 0 12px 12px'}}>{artwork}</button></aside>;
+ if(opening)return <dialog ref={dialog} data-cabuci-popup="opening" aria-label={'Iklan: '+ad.title} onCancel={e=>{e.preventDefault();stop.current('close');}} style={{position:'fixed',margin:'auto',inset:0,width:'min(85vw,340px)',border:0,padding:0,background:'transparent',overflow:'visible',maxHeight:'calc(100dvh - 80px)'}}><style>{'dialog[data-cabuci-popup]::backdrop{background:rgba(12,24,44,.58)}'}</style><div style={{position:'relative',background:'#fff',borderRadius:15,boxShadow:'0 10px 36px #0005'}}>{closeButton}<div style={{fontSize:10,color:'#64748b',padding:'5px 10px'}}>Iklan</div><button type="button" data-popup-artwork aria-label={ad.title} onClick={()=>stop.current('click')} style={{display:'block',width:'100%',aspectRatio:'4/5',maxHeight:'calc(100dvh - 170px)',overflow:'hidden',background:'#f8fafc'}}>{artwork}</button><button type="button" onClick={()=>stop.current('click')} style={{display:'block',width:'100%',padding:'12px',borderRadius:'0 0 15px 15px',background:'#0864d8',color:'#fff',fontWeight:700}}>{ad.cta} ›</button></div></dialog>;
+ return <aside data-cabuci-popup="floating" aria-label={'Iklan: '+ad.title} style={{position:'fixed',zIndex:29,right:'max(12px, calc((100vw - 448px)/2 + 12px))',bottom:'calc(92px + env(safe-area-inset-bottom, 0px))',width:'clamp(76px,22vw,104px)',borderRadius:12,background:'#fff',boxShadow:'0 3px 12px #0f23433d'}}>{closeButton}<div style={{fontSize:9,color:'#64748b',padding:'3px 6px'}}>Iklan</div><button type="button" data-popup-artwork aria-label={ad.title} onClick={()=>stop.current('click')} style={{display:'block',width:'100%',aspectRatio:'1/1',overflow:'hidden',borderRadius:'0 0 12px 12px'}}>{artwork}</button></aside>;
 }
