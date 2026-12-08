@@ -1187,6 +1187,70 @@ const CABUCI_CSS = `
   .cabuci-listings-v143 .cabuci-listing-third-v143 .cabuci-listing-copy p { font-size:15px; }
 }
 
+/* CABUCI V14.6 — adaptive layout only. No rules below 768px. */
+@media (min-width:768px) {
+  .cabuci-shell { --cabuci-layout-width:960px; --cabuci-grid-columns:3; }
+  .cabuci-app { max-width:var(--cabuci-layout-width); min-width:0; }
+  .cabuci-header { padding:12px 20px 15px; gap:8px; }
+  .cabuci-search-row { gap:12px; }
+  .cabuci-main { gap:12px; padding:12px 16px 24px; min-width:0; }
+  .cabuci-main[data-cabuci-tab]:not([data-cabuci-tab="home"]):not([data-cabuci-tab="favorites"]) { width:100%; max-width:840px; align-self:center; }
+  .cabuci-categories { grid-template-columns:repeat(6,minmax(0,1fr)); gap:8px; padding:10px; }
+  .cabuci-category { min-height:82px; font-size:13px; }
+  .cabuci-category-art { max-width:62px; height:44px; }
+  .cabuci-local-banner-v144 { min-height:155px; }
+  .cabuci-local-banner-copy-v144 { padding:20px 0 20px 24px; gap:6px; }
+  .cabuci-local-banner-copy-v144 strong { font-size:30px; }
+  .cabuci-local-banner-copy-v144 > span:not(.cabuci-local-banner-cta-v144) { font-size:14px; }
+  .cabuci-local-banner-copy-v144 small { font-size:11px; }
+  .cabuci-local-banner-cta-v144 { font-size:12px; padding:7px 12px; }
+  .cabuci-top-custom-art { max-height:240px; object-fit:contain; }
+  .cabuci-discovery-v142 { padding:12px 16px; }
+  .cabuci-discovery-v142 h2 { font-size:12px; }
+  .cabuci-discovery-mode { gap:12px; min-height:48px; }
+  .cabuci-discovery-mode strong { font-size:16px; }
+  .cabuci-discovery-mode small { font-size:12px; }
+  .cabuci-feed-title-v144 { font-size:21px; }
+  .cabuci-app .cabuci-listings { grid-template-columns:repeat(var(--cabuci-grid-columns),minmax(0,1fr)); gap:10px; }
+  .cabuci-app .cabuci-listings > .cabuci-listing { grid-column:auto / span 1; min-width:0; border:1px solid #dce6f1; border-radius:11px; padding:2px; box-shadow:0 1px 3px #1e3a8a0b; }
+  .cabuci-app .cabuci-listings > .cabuci-feed-promo { grid-column:auto / span 1; min-width:0; }
+  .cabuci-app .cabuci-listings > .cabuci-feed-strip,.cabuci-app .cabuci-listings > .cabuci-feed-feature { grid-column:1 / -1; }
+  .cabuci-app .cabuci-listings .cabuci-listing-photo { aspect-ratio:1.24; border-radius:8px 8px 3px 3px; }
+  .cabuci-app .cabuci-listings .cabuci-listing-copy { padding:8px; }
+  .cabuci-app .cabuci-listings .cabuci-listing-copy h3 { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; white-space:normal; overflow-wrap:anywhere; font-size:14px; line-height:1.3; min-height:2.6em; font-weight:600; }
+  .cabuci-app .cabuci-listings .cabuci-listing-copy p { font-size:16px; color:#0753c4; }
+  .cabuci-app .cabuci-listing-location { font-size:11px; }
+  .cabuci-nav { max-width:var(--cabuci-layout-width); padding-left:24px; padding-right:24px; }
+  .cabuci-app [data-cabuci-popup="floating"] { right:max(16px,calc((100vw - var(--cabuci-layout-width))/2 + 16px)) !important; }
+}
+@media (min-width:900px) { .cabuci-shell { --cabuci-grid-columns:4; } }
+@media (min-width:1024px) {
+  .cabuci-shell { --cabuci-layout-width:1440px; --cabuci-grid-columns:4; --cabuci-side-width:184px; --cabuci-side-gap:16px; }
+  .cabuci-app { padding-bottom:24px; box-shadow:none; }
+  .cabuci-header { position:sticky; top:0; z-index:30; flex-direction:row; align-items:center; padding:14px 20px; gap:20px; border-radius:0 0 16px 16px; }
+  .cabuci-brand-row { flex:0 0 var(--cabuci-side-width); }
+  .cabuci-search-row { flex:1; min-width:0; }
+  .cabuci-search { max-width:840px; }
+  .cabuci-location-pill select { max-width:150px; }
+  .cabuci-main { width:calc(100% - var(--cabuci-side-width) - 2 * var(--cabuci-side-gap)); margin-left:calc(var(--cabuci-side-width) + 2 * var(--cabuci-side-gap)); padding:16px 16px 24px 0; }
+  .cabuci-main[data-cabuci-tab]:not([data-cabuci-tab="home"]):not([data-cabuci-tab="favorites"]) { width:calc(100% - var(--cabuci-side-width) - 2 * var(--cabuci-side-gap)); align-self:flex-start; max-width:880px; }
+  .cabuci-nav { position:fixed; top:88px; bottom:auto; left:max(var(--cabuci-side-gap),calc((100vw - var(--cabuci-layout-width))/2 + var(--cabuci-side-gap))); transform:none; width:var(--cabuci-side-width); max-width:none; display:flex; flex-direction:column; align-items:stretch; gap:5px; padding:12px; border:1px solid #dce6f1; border-radius:14px; box-shadow:0 4px 16px #1e3a8a0d; max-height:calc(100dvh - 104px); overflow-y:auto; }
+  .cabuci-nav-item { flex-direction:row; justify-content:flex-start; gap:10px; min-height:48px; padding:9px; font-size:14px; border-radius:9px; text-align:left; }
+  .cabuci-nav-item:hover { background:#f0f6ff; }
+  .cabuci-nav-active { background:#e8f2ff; color:#0758d0; }
+  .cabuci-nav-sell { height:auto; min-height:48px; background:#075de0; color:#fff; margin:4px 0; font-weight:700; }
+  .cabuci-nav-sell:hover,.cabuci-nav-sell.cabuci-nav-active { background:#0844bc; color:#fff; }
+  .cabuci-nav-sell::after { content:"Pasang iklan"; }
+  .cabuci-nav-sell .cabuci-sell-circle { position:static; width:25px; height:25px; border:0; background:none; box-shadow:none; }
+  .cabuci-nav-sell .cabuci-sell-circle svg { width:23px; height:23px; }
+  .cabuci-local-banner-v144 { min-height:170px; }
+  .cabuci-app [data-cabuci-popup="floating"] { bottom:24px !important; }
+  .cabuci-app dialog[data-cabuci-popup="opening"] > div:first-of-type { bottom:12px !important; }
+  .cabuci-app dialog[data-cabuci-popup="opening"] > div:first-of-type > div { width:min(85vw,340px,max(100px,calc((100dvh - 105px) * .8))) !important; }
+}
+@media (min-width:1280px) { .cabuci-shell { --cabuci-grid-columns:5; --cabuci-side-width:200px; } }
+@media (min-width:1600px) { .cabuci-shell { --cabuci-grid-columns:6; } }
+
 `;
 
 type Account = { id: string; email: string; profile_registered: boolean };
@@ -2541,7 +2605,7 @@ export default function CabuciApp() {
           <button type="button" className="cabuci-header-action" aria-label="Koleksi iklan tersimpan (bukan keranjang transaksi)" onClick={() => changeTab("favorites")}><UIIcon name="cart" /></button>
           </div>
         </header>
-        <main className="cabuci-main flex-1">
+        <main className="cabuci-main flex-1" data-cabuci-tab={activeTab}>
           {notice && <div role="status" className={`rounded-xl p-3 text-sm ${notice.error ? "bg-red-50 text-red-800" : "bg-blue-50 text-blue-800"}`}><div className="flex justify-between gap-2"><span>{notice.text}</span><button type="button" aria-label="Tutup pemberitahuan" onClick={() => setNotice(null)}>✕</button></div></div>}
           {(activeTab === "home" || activeTab === "favorites") && <>
             {activeTab === "home" && <section className="cabuci-categories" aria-label="Kategori iklan">{CATS.map((c) =>
