@@ -111,8 +111,48 @@ async function recordAnalytics(req: Request,body: Record<string,unknown>) {
  if(error) throw new ApiError("Analytics belum tersedia.",503);
  return reply({accepted:data});
 }
+// CABUCI V14.5: staging-only delivery; private objects never exposed directly.
+const popupPolicies='cabuci_popup_policy_v145',popupCampaigns='cabuci_popup_campaigns_v145';
+const popupPublicFields='id,placement,queue_position,title,cta,target,priority,enabled,archived,starts_at,ends_at,audience_district,audience_category,frequency_cap,media_kind,updated_at';
+const popupPolicyFields='placement,enabled,rotation,session_idle_seconds,allow_first_launch,interval_mode,min_interval_seconds,initial_browse_seconds,visible_seconds,max_per_session,max_per_day,updated_at';
+async function popupConfig(req:Request){
+ if(!sponsorAdminPreview(req))throw new ApiError('Tidak tersedia.',404);
+ const client=db();
+ const [p,c]=await Promise.all([client.from(popupPolicies).select(popupPolicyFields).eq('scope','preview'),client.from(popupCampaigns).select(popupPublicFields).eq('scope','preview').eq('enabled',true).eq('archived',false).order('queue_position').limit(200)]);
+ if(p.error||c.error||p.data?.length!==2||!c.data)throw new ApiError('Iklan belum tersedia.',503);
+ return reply({ok:true,policies:p.data,campaigns:c.data.filter(x=>activeCampaign(x)&&x.media_kind&&p.data!.some(y=>y.enabled&&y.placement===x.placement))});
+}
+async function popupDeliveryMedia(req:Request,body:Record<string,unknown>){
+ if(!sponsorAdminPreview(req)||req.headers.get('origin')!==new URL(req.url).origin||req.headers.get('sec-fetch-site')==='cross-site')throw new ApiError('Tidak tersedia.',404);
+ const id=text(body.id,36),version=text(body.version,80);
+ if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id))throw new ApiError('ID tidak valid.');
+ const district=choice(body.district,[...DISTRICT_TARGETS,'unknown'] as const),category=choice(body.category,[...CATEGORY_TARGETS,'unknown'] as const);
+ const client=db();
+ const found=await client.from(popupCampaigns).select('id,placement,enabled,archived,starts_at,ends_at,updated_at,audience_district,audience_category,media_kind,media_mime,media_path,media_bytes,media_sha256,media_duration_ms,poster_path,poster_bytes').eq('scope','preview').eq('id',id).eq('updated_at',version).maybeSingle();
+ const row=found.data;
+ if(found.error||!row||!activeCampaign(row)||!row.media_kind||!(row.audience_district==='all'||row.audience_district===district)||!(row.audience_category==='all'||row.audience_category===category))throw new ApiError('Iklan tidak tersedia.',404);
+ const policy=await client.from(popupPolicies).select('enabled').eq('scope','preview').eq('placement',row.placement).maybeSingle();
+ if(policy.error||!policy.data?.enabled)throw new ApiError('Iklan tidak tersedia.',404);
+ const valid=(p:unknown)=>typeof p==='string'&&p.startsWith('preview/'+id+'/')&&/^preview\/[a-f0-9-]{36}\/[a-f0-9-]{36}\.(jpg|png|webp|gif|mp4)$/.test(p);
+ if(!valid(row.media_path)||!['image/jpeg','image/png','image/webp','image/gif','video/mp4'].includes(row.media_mime??''))throw new ApiError('Media tidak tersedia.',404);
+ const bucket=client.storage.from('cabuci-popup-preview-v145');
+ const result=await bucket.download(row.media_path!);
+ if(result.error||!result.data)throw new ApiError('Media belum tersedia.',503);
+ const bytes=Buffer.from(await result.data.arrayBuffer());
+ if(bytes.length!==row.media_bytes||bytes.length>(row.placement==='opening'?750000:200000)||createHash('sha256').update(bytes).digest('hex')!==row.media_sha256)throw new ApiError('Media tidak valid.',503);
+ let poster:string|null=null;
+ if(row.poster_path){
+  if(!valid(row.poster_path))throw new ApiError('Poster tidak valid.',503);
+  const p=await bucket.download(row.poster_path);if(p.error||!p.data)throw new ApiError('Poster belum tersedia.',503);
+  const b=Buffer.from(await p.data.arrayBuffer());if(b.length!==row.poster_bytes||b.length>40000||b[0]!==255||b[1]!==216)throw new ApiError('Poster tidak valid.',503);
+  poster='data:image/jpeg;base64,'+b.toString('base64');
+ }
+ return reply({ok:true,id,version,kind:row.media_kind,mime:row.media_mime,media:`data:${row.media_mime};base64,${bytes.toString('base64')}`,poster,duration_ms:row.media_duration_ms});
+}
+
 export async function GET(req: Request) {
  try {
+  if(new URL(req.url).searchParams.get("popup_config")==="1")return await popupConfig(req);
   const client = db(); const imageId = new URL(req.url).searchParams.get("image");
   if (imageId !== null) {
    if (!imageId || imageId.length > 80) throw new ApiError("Foto tidak ditemukan.", 404);
@@ -145,6 +185,7 @@ export async function POST(req: Request) {
   const raw = await req.text(); if (raw.length > bodyLimit) throw new ApiError("Ukuran request terlalu besar.", 413);
   let body: Record<string, unknown>; try { body = record(JSON.parse(raw)); } catch { throw new ApiError("JSON tidak valid."); }
   if(raw.length>360000&&!(sponsorAdminPreview(req)&&body.action==='popup_media_upload'))throw new ApiError("Ukuran request terlalu besar.",413);
+  if(body.action==='popup_delivery_media'){if(raw.length>4096)throw new ApiError('Request terlalu besar.',413);return await popupDeliveryMedia(req,body);}
   if (body.action === "analytics_event") { if(raw.length>4096) throw new ApiError("Batch terlalu besar.",413); return await recordAnalytics(req,body); }
   if (body.action === "login") {
    const email = text(body.email, 254); text(body.password, 1024);
@@ -164,7 +205,7 @@ export async function POST(req: Request) {
    if(body.action==='popup_list'){
     const [p,c]=await Promise.all([client.from(P).select(policyFields).eq('scope','preview').order('placement'),client.from(C).select(fields).eq('scope','preview').order('placement').order('queue_position').limit(201)]);
     if(p.error||c.error||p.data?.length!==2||!c.data||c.data.length>200)throw new ApiError('Daftar popup belum tersedia.',503);
-    return reply({ok:true,scope:'preview',delivery_enabled:false,policies:p.data,campaigns:c.data});
+    return reply({ok:true,scope:'preview',delivery_enabled:p.data.some(x=>x.enabled),policies:p.data,campaigns:c.data});
    }
    const placement=choice(body.placement,['opening','floating'] as const);
    if(body.action==='popup_media_upload'||body.action==='popup_media_preview'||body.action==='popup_media_remove'){
@@ -205,10 +246,20 @@ export async function POST(req: Request) {
     const v=record(body.policy),mode=placement==='opening'?'session':choice(v.interval_mode,['session','active_browsing'] as const);
     const interval=integer(v.min_interval_seconds,0,86400),maxSession=placement==='opening'||mode==='session'?1:integer(v.max_per_session,1,3),maxDay=integer(v.max_per_day,maxSession,12);
     if(placement==='opening'?![0,7200,14400,28800,86400].includes(interval):mode==='active_browsing'&&(interval<180||interval>1800))throw new ApiError('Interval tidak valid.');
-    if(typeof v.allow_first_launch!=='boolean')throw new ApiError('Pengaturan pembukaan tidak valid.');
-    const patch={enabled:false,rotation:choice(v.rotation,['sequence','weighted','shuffle'] as const),session_idle_seconds:integer(v.session_idle_seconds,900,3600),allow_first_launch:v.allow_first_launch,interval_mode:mode,min_interval_seconds:interval,initial_browse_seconds:placement==='opening'?0:integer(v.initial_browse_seconds,0,1800),visible_seconds:integer(v.visible_seconds,5,30),max_per_session:maxSession,max_per_day:maxDay,updated_by:actor};
+    if(typeof v.allow_first_launch!=='boolean'||typeof v.enabled!=='boolean')throw new ApiError('Pengaturan pembukaan tidak valid.');
+    const patch={enabled:v.enabled,rotation:choice(v.rotation,['sequence','weighted','shuffle'] as const),session_idle_seconds:integer(v.session_idle_seconds,900,3600),allow_first_launch:v.allow_first_launch,interval_mode:mode,min_interval_seconds:interval,initial_browse_seconds:placement==='opening'?0:integer(v.initial_browse_seconds,0,1800),visible_seconds:integer(v.visible_seconds,5,30),max_per_session:maxSession,max_per_day:maxDay,updated_by:actor};
     const r=await client.from(P).update(patch).eq('scope','preview').eq('placement',placement).eq('updated_at',text(body.version,80)).select(policyFields).maybeSingle();
     if(r.error)throw new ApiError('Pengaturan gagal disimpan.',503);if(!r.data)throw new ApiError('Data berubah. Refresh dahulu.',409);return reply({ok:true,policy:r.data});
+   }
+   if(body.action==='popup_toggle'){
+    if(typeof body.enabled!=='boolean')throw new ApiError('Status tidak valid.');
+    const id=uuid(body.id),version=text(body.version,80);
+    const found=await client.from(C).select('id,archived,media_kind,media_path').eq('scope','preview').eq('placement',placement).eq('id',id).eq('updated_at',version).maybeSingle();
+    if(found.error||!found.data||found.data.archived)throw new ApiError('Campaign berubah. Refresh dahulu.',409);
+    if(body.enabled&&(!found.data.media_kind||!found.data.media_path))throw new ApiError('Upload media dahulu.');
+    const r=await client.from(C).update({enabled:body.enabled,updated_by:actor}).eq('scope','preview').eq('placement',placement).eq('id',id).eq('updated_at',version).eq('archived',false).select(fields).maybeSingle();
+    if(r.error||!r.data)throw new ApiError('Status campaign gagal disimpan. Refresh dahulu.',409);
+    return reply({ok:true,campaign:r.data});
    }
    if(body.action==='popup_reorder'){
     if(!Array.isArray(body.expected)||!Array.isArray(body.order)||body.expected.length>100||body.order.length>100)throw new ApiError('Antrean tidak valid.');

@@ -67,7 +67,7 @@ export async function POST(req:Request){
  }
  if(b.module==='chat')return await chatModule(req,payload as Record<string,unknown>,t);
  const op=(payload as Record<string,unknown>).action;
- const allowed={ads:['list','preview','save','archive','restore','save_policy','analytics_report','chat_sponsor_set','popup_list','popup_policy','popup_reorder','popup_save','popup_archive','popup_media_upload','popup_media_preview','popup_media_remove'],business:['list','advertiser','package','contract','status','payment','void','link','unlink'],reports:['catalog','report']} as const;
+ const allowed={ads:['list','preview','save','archive','restore','save_policy','analytics_report','chat_sponsor_set','popup_list','popup_policy','popup_reorder','popup_save','popup_archive','popup_media_upload','popup_media_preview','popup_media_remove','popup_toggle'],business:['list','advertiser','package','contract','status','payment','void','link','unlink'],reports:['catalog','report']} as const;
  const module=b.module;
  if(module!=='ads'&&module!=='business'&&module!=='reports')return json({error:'Modul tidak valid.'},400);
  if(typeof op!=='string'||!(allowed[module] as readonly string[]).includes(op))return json({error:'Operasi modul tidak valid.'},400);
