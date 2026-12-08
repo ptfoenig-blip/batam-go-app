@@ -151,6 +151,54 @@ export async function POST(req: Request) {
    return reply({ token: data.session.access_token });
   }
   const actor = await adminId(req); const client = db();
+  // V14.5 admin-only queue configuration. Public delivery and activation remain locked.
+  if (typeof body.action==='string' && body.action.startsWith('popup_')) {
+   if(!sponsorAdminPreview(req))throw new ApiError('Tidak tersedia.',404);
+   const P='cabuci_popup_policy_v145', C='cabuci_popup_campaigns_v145';
+   const fields='id,placement,queue_position,title,cta,target,priority,enabled,archived,starts_at,ends_at,audience_district,audience_category,frequency_cap,media_kind,updated_at';
+   const policyFields='placement,enabled,rotation,session_idle_seconds,allow_first_launch,interval_mode,min_interval_seconds,initial_browse_seconds,visible_seconds,max_per_session,max_per_day,updated_at';
+   const integer=(v:unknown,min:number,max:number)=>{if(typeof v!=='number'||!Number.isInteger(v)||v<min||v>max)throw new ApiError('Angka pengaturan tidak valid.');return v;};
+   const uuid=(v:unknown)=>{if(typeof v!=='string'||! /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v))throw new ApiError('ID tidak valid.');return v;};
+   if(body.action==='popup_list'){
+    const [p,c]=await Promise.all([client.from(P).select(policyFields).eq('scope','preview').order('placement'),client.from(C).select(fields).eq('scope','preview').order('placement').order('queue_position').limit(201)]);
+    if(p.error||c.error||p.data?.length!==2||!c.data||c.data.length>200)throw new ApiError('Daftar popup belum tersedia.',503);
+    return reply({ok:true,scope:'preview',delivery_enabled:false,policies:p.data,campaigns:c.data});
+   }
+   const placement=choice(body.placement,['opening','floating'] as const);
+   if(body.action==='popup_policy'){
+    const v=record(body.policy),mode=placement==='opening'?'session':choice(v.interval_mode,['session','active_browsing'] as const);
+    const interval=integer(v.min_interval_seconds,0,86400),maxSession=placement==='opening'||mode==='session'?1:integer(v.max_per_session,1,3),maxDay=integer(v.max_per_day,maxSession,12);
+    if(placement==='opening'?![0,7200,14400,28800,86400].includes(interval):mode==='active_browsing'&&(interval<180||interval>1800))throw new ApiError('Interval tidak valid.');
+    if(typeof v.allow_first_launch!=='boolean')throw new ApiError('Pengaturan pembukaan tidak valid.');
+    const patch={enabled:false,rotation:choice(v.rotation,['sequence','weighted','shuffle'] as const),session_idle_seconds:integer(v.session_idle_seconds,900,3600),allow_first_launch:v.allow_first_launch,interval_mode:mode,min_interval_seconds:interval,initial_browse_seconds:placement==='opening'?0:integer(v.initial_browse_seconds,0,1800),visible_seconds:integer(v.visible_seconds,5,30),max_per_session:maxSession,max_per_day:maxDay,updated_by:actor};
+    const r=await client.from(P).update(patch).eq('scope','preview').eq('placement',placement).eq('updated_at',text(body.version,80)).select(policyFields).maybeSingle();
+    if(r.error)throw new ApiError('Pengaturan gagal disimpan.',503);if(!r.data)throw new ApiError('Data berubah. Refresh dahulu.',409);return reply({ok:true,policy:r.data});
+   }
+   if(body.action==='popup_reorder'){
+    if(!Array.isArray(body.expected)||!Array.isArray(body.order)||body.expected.length>100||body.order.length>100)throw new ApiError('Antrean tidak valid.');
+    const r=await client.rpc('cabuci_popup_reorder_v145',{p_placement:placement,p_expected:body.expected.map(uuid),p_order:body.order.map(uuid),p_actor:actor});
+    if(r.error)throw new ApiError('Antrean berubah atau tidak valid. Refresh dahulu.',409);return reply({ok:true});
+   }
+   if(body.action==='popup_save'){
+    const v=record(body.campaign),starts_at=date(v.starts_at),ends_at=date(v.ends_at);
+    if(starts_at&&ends_at&&starts_at>=ends_at)throw new ApiError('Jadwal tidak valid.');
+    const patch={title:text(v.title,65),cta:text(v.cta,28),target:choice(v.target,TARGETS),priority:integer(v.priority,0,100),starts_at,ends_at,audience_district:choice(v.audience_district,DISTRICT_TARGETS),audience_category:choice(v.audience_category,CATEGORY_TARGETS),frequency_cap:integer(v.frequency_cap,0,20),enabled:false,updated_by:actor};
+    if(!body.id){
+     const q=await client.from(C).select('queue_position').eq('scope','preview').eq('placement',placement).order('queue_position',{ascending:false}).limit(101);
+     if(q.error||!q.data)throw new ApiError('Antrean belum tersedia.',503);if(q.data.length>=100)throw new ApiError('Antrean penuh.',409);
+     const r=await client.from(C).insert({...patch,scope:'preview',placement,queue_position:(q.data[0]?.queue_position??0)+1}).select(fields).single();
+     if(r.error)throw new ApiError('Gagal membuat draft. Refresh sebelum mencoba lagi.',409);return reply({ok:true,campaign:r.data});
+    }
+    const r=await client.from(C).update(patch).eq('scope','preview').eq('placement',placement).eq('id',uuid(body.id)).eq('archived',false).eq('updated_at',text(body.version,80)).select(fields).maybeSingle();
+    if(r.error)throw new ApiError('Gagal menyimpan draft.',503);if(!r.data)throw new ApiError('Data berubah. Refresh dahulu.',409);return reply({ok:true,campaign:r.data});
+   }
+   if(body.action==='popup_archive'){
+    if(typeof body.archived!=='boolean')throw new ApiError('Status tidak valid.');
+    const r=await client.from(C).update({archived:body.archived,enabled:false,updated_by:actor}).eq('scope','preview').eq('placement',placement).eq('id',uuid(body.id)).eq('updated_at',text(body.version,80)).select(fields).maybeSingle();
+    if(r.error)throw new ApiError('Gagal menyimpan status.',503);if(!r.data)throw new ApiError('Data berubah. Refresh dahulu.',409);return reply({ok:true});
+   }
+   throw new ApiError('Operasi popup tidak dikenal.');
+  }
   if (body.action === 'chat_sponsor_set') {
    if(!sponsorAdminPreview(req))throw new ApiError('Penempatan sponsor tidak tersedia.',404);
    if(Object.keys(body).some(k=>!['action','id','enabled','version'].includes(k))||typeof body.enabled!=='boolean'||(body.version!==null&&(typeof body.version!=='string'||body.version.length>80||!Number.isFinite(Date.parse(body.version)))))throw new ApiError('Pengaturan sponsor tidak valid.');
