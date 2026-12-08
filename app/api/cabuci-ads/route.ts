@@ -140,9 +140,11 @@ export async function GET(req: Request) {
 }
 export async function POST(req: Request) {
  try {
-  if (Number(req.headers.get("content-length") || 0) > 360000) throw new ApiError("Ukuran request terlalu besar.", 413);
-  const raw = await req.text(); if (raw.length > 360000) throw new ApiError("Ukuran request terlalu besar.", 413);
+  const bodyLimit=sponsorAdminPreview(req)?1050000:360000;
+  if (Number(req.headers.get("content-length") || 0) > bodyLimit) throw new ApiError("Ukuran request terlalu besar.", 413);
+  const raw = await req.text(); if (raw.length > bodyLimit) throw new ApiError("Ukuran request terlalu besar.", 413);
   let body: Record<string, unknown>; try { body = record(JSON.parse(raw)); } catch { throw new ApiError("JSON tidak valid."); }
+  if(raw.length>360000&&!(sponsorAdminPreview(req)&&body.action==='popup_media_upload'))throw new ApiError("Ukuran request terlalu besar.",413);
   if (body.action === "analytics_event") { if(raw.length>4096) throw new ApiError("Batch terlalu besar.",413); return await recordAnalytics(req,body); }
   if (body.action === "login") {
    const email = text(body.email, 254); text(body.password, 1024);
@@ -165,6 +167,40 @@ export async function POST(req: Request) {
     return reply({ok:true,scope:'preview',delivery_enabled:false,policies:p.data,campaigns:c.data});
    }
    const placement=choice(body.placement,['opening','floating'] as const);
+   if(body.action==='popup_media_upload'||body.action==='popup_media_preview'||body.action==='popup_media_remove'){
+    const bucket=client.storage.from('cabuci-popup-preview-v145'),id=uuid(body.id);
+    const found=await client.from(C).select('id,placement,archived,enabled,updated_at,media_kind,media_mime,media_path,media_bytes,media_sha256,media_duration_ms,poster_path,poster_bytes').eq('scope','preview').eq('placement',placement).eq('id',id).maybeSingle();
+    if(found.error)throw new ApiError('Media belum tersedia.',503);if(!found.data)throw new ApiError('Campaign tidak ditemukan.',404);
+    const row=found.data;
+    const validPath=(p:unknown)=>typeof p==='string'&&p.startsWith('preview/'+id+'/')&&/^preview\/[a-f0-9-]{36}\/[a-f0-9-]{36}\.(jpg|png|webp|gif|mp4)$/.test(p);
+    if(body.action==='popup_media_preview'){
+     if(!row.media_kind||!validPath(row.media_path))throw new ApiError('Belum ada media.',404);
+     const r=await bucket.download(row.media_path!);if(r.error||!r.data)throw new ApiError('Media gagal dimuat.',503);
+     const data=Buffer.from(await r.data.arrayBuffer());if(data.length!==row.media_bytes||data.length>750000||createHash('sha256').update(data).digest('hex')!==row.media_sha256)throw new ApiError('Media tidak valid.',503);
+     let poster:string|null=null;
+     if(row.poster_path){if(!validPath(row.poster_path))throw new ApiError('Poster tidak valid.',503);const p=await bucket.download(row.poster_path);if(p.error||!p.data)throw new ApiError('Poster gagal dimuat.',503);const b=Buffer.from(await p.data.arrayBuffer());if(b.length!==row.poster_bytes||b.length>40000||b[0]!==255||b[1]!==216)throw new ApiError('Poster tidak valid.',503);poster='data:image/jpeg;base64,'+b.toString('base64');}
+     return reply({ok:true,id,kind:row.media_kind,mime:row.media_mime,media:`data:${row.media_mime};base64,${data.toString('base64')}`,poster,duration_ms:row.media_duration_ms,bytes:data.length});
+    }
+    if(row.archived||row.enabled||row.updated_at!==text(body.version,80))throw new ApiError('Campaign berubah atau tidak dapat diedit. Refresh dahulu.',409);
+    const old=[row.media_path,row.poster_path].filter((p):p is string=>typeof p==='string'&&validPath(p));
+    let patch:Record<string,unknown>={media_kind:null,media_mime:null,media_path:null,media_bytes:null,media_sha256:null,media_duration_ms:null,poster_path:null,poster_bytes:null,enabled:false,updated_by:actor};
+    const staged:string[]=[];
+    if(body.action==='popup_media_upload'){
+     const {validatePopupMedia,PopupMediaError}=await import('../../lib/cabuci-popup-media-v145');
+     let media:Awaited<ReturnType<typeof validatePopupMedia>>;
+     try{media=await validatePopupMedia(body.media,body.mime,placement);}catch(e){if(e instanceof PopupMediaError)throw new ApiError(e.message,e.status);throw new ApiError('Media gagal diperiksa.',503);}
+     const path=`preview/${id}/${randomUUID()}.${media.ext}`,posterPath=media.poster?`preview/${id}/${randomUUID()}.jpg`:null;
+     const put=await bucket.upload(path,media.bytes,{contentType:media.mime,upsert:false});if(put.error)throw new ApiError('Upload media gagal.',503);staged.push(path);
+     if(media.poster&&posterPath){const p=await bucket.upload(posterPath,media.poster,{contentType:'image/jpeg',upsert:false});if(p.error){await bucket.remove(staged).catch(()=>{});throw new ApiError('Upload poster gagal.',503);}staged.push(posterPath);}
+     patch={...patch,media_kind:media.kind,media_mime:media.mime,media_path:path,media_bytes:media.bytes.length,media_sha256:createHash('sha256').update(media.bytes).digest('hex'),media_duration_ms:media.duration,poster_path:posterPath,poster_bytes:media.poster?.length??null};
+    }
+    const updated=await client.from(C).update(patch).eq('scope','preview').eq('placement',placement).eq('id',id).eq('updated_at',row.updated_at).eq('archived',false).eq('enabled',false).select(fields).maybeSingle();
+    // If transport outcome is uncertain, retain new objects rather than deleting a possibly committed reference.
+    if(updated.error)throw new ApiError('Status simpan belum pasti. Refresh sebelum mencoba lagi.',503);
+    if(!updated.data){if(staged.length)await bucket.remove(staged).catch(()=>{});throw new ApiError('Campaign berubah. Refresh dahulu.',409);}
+    let cleanup_pending=false;if(old.length){try{const removed=await bucket.remove(old);cleanup_pending=!!removed.error;}catch{cleanup_pending=true;}}
+    return reply({ok:true,campaign:updated.data,cleanup_pending,delivery_enabled:false});
+   }
    if(body.action==='popup_policy'){
     const v=record(body.policy),mode=placement==='opening'?'session':choice(v.interval_mode,['session','active_browsing'] as const);
     const interval=integer(v.min_interval_seconds,0,86400),maxSession=placement==='opening'||mode==='session'?1:integer(v.max_per_session,1,3),maxDay=integer(v.max_per_day,maxSession,12);

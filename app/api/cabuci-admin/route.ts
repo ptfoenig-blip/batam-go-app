@@ -23,10 +23,13 @@ async function check(token:string):Promise<number>{
 export async function POST(req:Request){
  if(!originOK(req))return json({error:'Origin tidak diizinkan.'},403);
  if(!req.headers.get('content-type')?.startsWith('application/json'))return json({error:'Format request tidak valid.'},415);
- if(Number(req.headers.get('content-length')||0)>380000)return json({error:'Request terlalu besar.'},413);
+ const popupMediaPreview=process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='staging'&&new URL(req.url).origin==='https://batam-go-app-git-staging-batam-go.vercel.app';
+ const bodyLimit=popupMediaPreview?1050000:380000;
+ if(Number(req.headers.get('content-length')||0)>bodyLimit)return json({error:'Request terlalu besar.'},413);
  try{
- const raw=await req.text();if(raw.length>380000)return json({error:'Request terlalu besar.'},413);
+ const raw=await req.text();if(raw.length>bodyLimit)return json({error:'Request terlalu besar.'},413);
  let b:Record<string,unknown>;try{b=JSON.parse(raw);if(!b||typeof b!=='object'||Array.isArray(b))throw Error();}catch{return json({error:'JSON tidak valid.'},400);}
+ if(raw.length>380000&&!(popupMediaPreview&&b.action==='module'&&b.module==='ads'&&b.body&&typeof b.body==='object'&&(b.body as Record<string,unknown>).action==='popup_media_upload'))return json({error:'Request terlalu besar.'},413);
  if(b.action==='logout')return json({ok:true},200,cookie('',0));
  if(b.action==='login'){
   if(typeof b.email!=='string'||typeof b.password!=='string'||b.email.length>254||b.password.length>1024)return json({error:'Login tidak valid.'},400);
@@ -64,7 +67,7 @@ export async function POST(req:Request){
  }
  if(b.module==='chat')return await chatModule(req,payload as Record<string,unknown>,t);
  const op=(payload as Record<string,unknown>).action;
- const allowed={ads:['list','preview','save','archive','restore','save_policy','analytics_report','chat_sponsor_set','popup_list','popup_policy','popup_reorder','popup_save','popup_archive'],business:['list','advertiser','package','contract','status','payment','void','link','unlink'],reports:['catalog','report']} as const;
+ const allowed={ads:['list','preview','save','archive','restore','save_policy','analytics_report','chat_sponsor_set','popup_list','popup_policy','popup_reorder','popup_save','popup_archive','popup_media_upload','popup_media_preview','popup_media_remove'],business:['list','advertiser','package','contract','status','payment','void','link','unlink'],reports:['catalog','report']} as const;
  const module=b.module;
  if(module!=='ads'&&module!=='business'&&module!=='reports')return json({error:'Modul tidak valid.'},400);
  if(typeof op!=='string'||!(allowed[module] as readonly string[]).includes(op))return json({error:'Operasi modul tidak valid.'},400);
