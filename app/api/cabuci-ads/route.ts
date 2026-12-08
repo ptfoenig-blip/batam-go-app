@@ -134,7 +134,7 @@ async function popupRecordEvent(req:Request,body:Record<string,unknown>){
  const mac=Buffer.from(popupMac(parts[0])),got=Buffer.from(parts[1]);if(mac.length!==got.length||!timingSafeEqual(mac,got))throw new ApiError('Tanda penayangan tidak valid.',403);
  let v:Record<string,unknown>;try{v=record(JSON.parse(Buffer.from(parts[0],'base64url').toString('utf8')));}catch{throw new ApiError('Tanda penayangan tidak valid.',403);}
  const age=Date.now()-Number(v.iat),placement=choice(v.placement,['opening','floating'] as const);
- if(!popupUuid(v.delivery_id)||!popupUuid(v.campaign_id)||typeof v.visitor_hash!=='string'||! /^[a-f0-9]{64}$/.test(v.visitor_hash)||typeof v.session_hash!=='string'||! /^[a-f0-9]{64}$/.test(v.session_hash)||!Number.isFinite(age)||age<0||age>300000||(kind==='impression'&&age<1000))throw new ApiError('Tanda penayangan kedaluwarsa atau tidak valid.',403);
+ if(!popupUuid(v.delivery_id)||!popupUuid(v.campaign_id)||typeof v.visitor_hash!=='string'||! /^[a-f0-9]{64}$/.test(v.visitor_hash)||typeof v.session_hash!=='string'||! /^[a-f0-9]{64}$/.test(v.session_hash)||!Number.isFinite(age)||age<0||age>(kind==='impression'?300000:86400000)||(kind==='impression'&&age<1000))throw new ApiError('Tanda penayangan kedaluwarsa atau tidak valid.',403);
  const {error}=await db().from(popupEventTable).upsert({delivery_id:v.delivery_id,campaign_id:v.campaign_id,placement,visitor_hash:v.visitor_hash,session_hash:v.session_hash,kind,scope:'preview'},{onConflict:'delivery_id,kind',ignoreDuplicates:true});
  if(error)throw new ApiError('Statistik popup belum tersedia.',503);
  return reply({ok:true,accepted:true});
