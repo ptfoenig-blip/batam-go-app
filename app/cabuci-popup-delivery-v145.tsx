@@ -51,96 +51,136 @@ async function getMedia(ad:Ad,context:AdContext,signal:AbortSignal,session:strin
 }
 const otherDialog=()=>!!document.querySelector('[role="dialog"]:not([data-cabuci-popup]),dialog[open]:not([data-cabuci-popup])');
 const typing=()=>!!document.activeElement?.matches('input,textarea,select,[contenteditable="true"]');
-export default function CabuciPopupDelivery({eligible,context,onTarget}:{eligible:boolean;context:AdContext;onTarget:(target:Target)=>void}){
- const [show,setShow]=useState<Display|null>(null);const latest=useRef({eligible,context,onTarget});latest.current={eligible,context,onTarget};
- const current=useRef<Display|null>(null),lastAny=useRef(0),stop=useRef<(reason:'close'|'click'|'auto')=>void>(()=>{});
- const [posterOnly,setPosterOnly]=useState(false);const [suppressed,setSuppressed]=useState(false);const dialog=useRef<HTMLDialogElement>(null);
+const PLACEMENTS=['opening','floating'] as const;
+const START_DELAY=1000, OPEN_WINDOW=20000, CONFIG_TTL=45000;
+type Displays=Record<Placement,Display|null>;
+type Prepared={ad:Ad;media:Media;session:string;context:AdContext};
+const empty=():Displays=>({opening:null,floating:null});
+function due(p:Policy,s:Local,now:number,launch:number){
+ if(!p.enabled||(s.first&&!p.allow_first_launch)||s.dayCount>=p.max_per_day||s.sessionCount>=p.max_per_session||now-s.lastShown<p.min_interval_seconds*1000)return false;
+ if(p.placement==='opening')return s.sessionCount===0&&now-launch<=OPEN_WINDOW;
+ if(s.dismissed)return false;
+ // First floating display joins opening at startup. Subsequent displays obey Admin cadence.
+ return s.sessionCount===0||(p.interval_mode==='active_browsing'&&s.browse-s.browseAtLast>=p.min_interval_seconds);
+}
+function PopupCreative({display,onClose,onClick,onBroken,opening}:{display:Display;onClose:()=>void;onClick:()=>void;onBroken:()=>void;opening:boolean}){
+ const {ad,media}=display;
+ const [posterOnly,setPosterOnly]=useState(()=>!!media.poster&&matchMedia('(prefers-reduced-motion: reduce)').matches);
+ const artworkRef=useRef<HTMLButtonElement>(null);
  useEffect(()=>{
-  if(location.origin!==HOST)return;
-  // A disabled or inaccessible local store fails closed, not into unlimited advertising.
-  try{localStorage.setItem('cabuci_popup_probe','1');localStorage.removeItem('cabuci_popup_probe');}catch{return;}
-  const controller=new AbortController();let stopped=false,running=false,config:Config|null=null,configAt=0,configAttempt=0,launchUntil=Date.now()+8000,lastActivity=Date.now(),lastTick=Date.now(),hiddenAt=document.hidden?Date.now():0;
-  let pending:AbortController|null=null;const failed=new Set<string>();
-  const allowed=()=>latest.current.eligible&&!document.hidden&&!otherDialog()&&!typing();
-  // Persistence: hide temporarily during protected interactions, without dismissing the ad.
-  const syncVisibility=()=>{if(current.current&&!stopped)setSuppressed(!allowed()||!config||Date.now()-configAt>45000||!active(current.current.ad,latest.current.context));};
-  const close=(reason:'close'|'click'|'auto')=>{
-   const d=current.current;if(!d)return;
-   if(reason==='click'||reason==='close')popupTrack(d.media.receipt,reason==='click'?'click':'dismiss');
-   if((reason==='close'||reason==='click')&&d.ad.placement==='floating'){
-    const p=config?.policies.find(p=>p.placement==='floating');if(p)try{const s=read(p,Date.now());s.dismissed=true;write('floating',s);}catch{}
-   }
-   current.current=null;lastAny.current=Date.now();if(!stopped)setShow(null);
-   if(reason==='click')latest.current.onTarget(d.ad.target);
-  };
-  stop.current=close;
-  const activity=(e:Event)=>{lastActivity=Date.now();if(!current.current&&['pointerdown','keydown','wheel','touchstart'].includes(e.type))launchUntil=0;};
-  const visibility=()=>{const now=Date.now();if(document.hidden){hiddenAt=now;pending?.abort();syncVisibility();launchUntil=0;}else{if(hiddenAt&&config?.policies.some(p=>now-hiddenAt>=p.session_idle_seconds*1000))launchUntil=now+8000;lastActivity=now;configAttempt=0;lastTick=now;hiddenAt=0;syncVisibility();void tick();}};
-  const observe=new MutationObserver(syncVisibility);observe.observe(document.body,{childList:true,subtree:true});
-  for(const e of ['pointerdown','keydown','wheel','touchstart','scroll'])window.addEventListener(e,activity,{passive:true,capture:true});document.addEventListener('visibilitychange',visibility);
-  async function tick(){
-   if(stopped||running||document.hidden)return;running=true;
-   const now=Date.now(),elapsed=Math.min(2,Math.max(0,(now-lastTick)/1000));lastTick=now;
-   try{
-    if(now-configAttempt>=30000){configAttempt=now;const req=new AbortController();pending=req;const t=setTimeout(()=>req.abort(),4500);try{config=await getConfig(req.signal);configAt=Date.now();failed.clear();}catch{config=null;syncVisibility();}finally{clearTimeout(t);pending=null;}}
-    if(stopped||document.hidden||!config||Date.now()-configAt>45000){syncVisibility();return;}
-    const ctx=latest.current.context,states=new Map<Placement,Local>();
-    for(const p of config.policies){const s=read(p,Date.now());if(Date.now()-lastActivity<60000){s.lastSeen=Date.now();if(p.placement==='floating'&&allowed()&&!current.current)s.browse+=elapsed;}write(p.placement,s);states.set(p.placement,s);}
-    const d=current.current;if(d){
-     // Stop only when the server withdraws the campaign, the creative changes, or its schedule expires.
-     // A temporarily ineligible screen or audience context hides, but does not dismiss, the same creative.
-     const live=config.campaigns.find(a=>a.id===d.ad.id&&a.updated_at===d.ad.updated_at);
-     if(!live||!config.policies.some(p=>p.placement===d.ad.placement&&p.enabled)||(live.ends_at&&Date.parse(live.ends_at)<=Date.now())){close('auto');return;}
-     setSuppressed(!allowed()||!active(live,ctx));return;
-    }
-    if(!allowed()||Date.now()-lastAny.current<5000)return;
-    for(const placement of ['opening','floating'] as const){
-     const p=config.policies.find(x=>x.placement===placement),s=states.get(placement);if(!p||!s||!p.enabled)continue;
-     const now2=Date.now(),cooldown=now2-s.lastShown>=p.min_interval_seconds*1000;
-     if(placement==='opening'&&(s.openingTried||now2>launchUntil))continue;
-     if(placement==='floating'&&(s.dismissed||s.browse<p.initial_browse_seconds||(p.interval_mode==='active_browsing'&&s.sessionCount>0&&s.browse-s.browseAtLast<p.min_interval_seconds)))continue;
-     if(s.first&&!p.allow_first_launch||s.dayCount>=p.max_per_day||s.sessionCount>=p.max_per_session||!cooldown)continue;
-     const ad=choose(config.campaigns.filter(a=>a.placement===placement&&!failed.has(a.id+":"+a.updated_at)&&active(a,ctx)&&(!a.frequency_cap||(s.campaigns[a.id]??0)<a.frequency_cap)),p,s);
-     if(placement==='opening'){s.openingTried=true;write(placement,s);}
-     if(!ad)continue;
-     const req=new AbortController();pending=req;const timeout=setTimeout(()=>req.abort(),4500);
-     let media:Media;try{media=await getMedia(ad,ctx,req.signal,s.session);}catch{failed.add(ad.id+':'+ad.updated_at);continue;}finally{clearTimeout(timeout);pending=null;}
-     if(stopped||!allowed()||current.current||latest.current.context.category!==ctx.category||latest.current.context.district!==ctx.district||!active(ad,ctx)||(placement==='opening'&&Date.now()>launchUntil))return;
-     const fresh=read(p,Date.now());if(fresh.session!==s.session||fresh.dayCount>=p.max_per_day||fresh.sessionCount>=p.max_per_session||fresh.dismissed)return;
-     fresh.lastSeen=Date.now();fresh.lastShown=Date.now();fresh.lastId=ad.id;fresh.lastPos=ad.queue_position;fresh.dayCount++;fresh.sessionCount++;fresh.campaigns[ad.id]=(fresh.campaigns[ad.id]??0)+1;fresh.browseAtLast=fresh.browse;write(placement,fresh);
-     const display:Display={ad,media};
-     setSuppressed(false);
-     current.current=display;setPosterOnly(matchMedia('(prefers-reduced-motion: reduce)').matches&&!!media.poster);setShow(display);break;
-    }
-   }catch{close('auto');}finally{running=false;}
-  }
-  const timer=window.setInterval(()=>void tick(),1000);void tick();
-  return()=>{stopped=true;controller.abort();pending?.abort();clearInterval(timer);observe.disconnect();document.removeEventListener('visibilitychange',visibility);for(const e of ['pointerdown','keydown','wheel','touchstart','scroll'])window.removeEventListener(e,activity,true);current.current=null;};
- },[]);
- // The current ad is retained while the marketplace is temporarily ineligible.
- useEffect(()=>{if(show?.ad.placement==='opening'&&eligible&&!suppressed){const el=dialog.current;if(el&&!el.open)el.showModal();return()=>{if(el?.open)el.close();};}},[show,eligible,suppressed]);
- // Media duration is not a dismissal timer. Finite animations keep their last frame.
- // Best-effort viewability: at least half of the artwork onscreen, continuously for one second.
- useEffect(()=>{
-  if(!show||!eligible||suppressed||!show.media.receipt)return;
-  const node=document.querySelector<HTMLElement>('[data-cabuci-popup="'+show.ad.placement+'"] [data-popup-artwork]');if(!node)return;
-  let ratio=0,visibleSince=0,recorded=false;
-  const observer=new IntersectionObserver(entries=>{ratio=entries[0]?.intersectionRatio??0;if(ratio<.5)visibleSince=0;},{threshold:[0,.5,1]});observer.observe(node);
-  const reset=()=>{if(document.hidden)visibleSince=0;};document.addEventListener('visibilitychange',reset);
+  const node=artworkRef.current;if(!node||!media.receipt)return;
+  let ratio=0,since=0,recorded=false;
+  const io=new IntersectionObserver(entries=>{ratio=entries[0]?.intersectionRatio??0;if(ratio<.5)since=0;},{threshold:[0,.5,1]});io.observe(node);
+  const reset=()=>{if(document.hidden)since=0;};document.addEventListener('visibilitychange',reset);
   const timer=window.setInterval(()=>{
    if(recorded)return;
    const img=node.querySelector('img'),vid=node.querySelector('video');
    const ready=!!(img?.complete&&img.naturalWidth>0)||!!(vid&&(vid.readyState>=2||vid.poster));
-   const visible=ratio>=.5&&!document.hidden&&current.current===show&&node.isConnected&&ready&&!otherDialog();
-   if(!visible){visibleSince=0;return;}if(!visibleSince)visibleSince=performance.now();
-   if(performance.now()-visibleSince>=1000){recorded=true;popupTrack(show.media.receipt,'impression');}
+   if(ratio<.5||document.hidden||!node.isConnected||!ready||otherDialog()){since=0;return;}
+   if(!since)since=performance.now();
+   if(performance.now()-since>=1000){recorded=true;popupTrack(media.receipt,'impression');}
   },100);
-  return()=>{clearInterval(timer);observer.disconnect();document.removeEventListener('visibilitychange',reset);};
- },[show,eligible,suppressed]);
- if(!show||!eligible||suppressed)return null;
- const {ad,media}=show,opening=ad.placement==='opening';
- const artwork=<>{media.kind==='video'&&!posterOnly?<video src={media.media} poster={media.poster??undefined} autoPlay muted playsInline preload="auto" onError={()=>setPosterOnly(true)} style={{width:'100%',height:'100%',objectFit:'contain',display:'block',pointerEvents:'none'}}/>:<img src={posterOnly&&media.poster?media.poster:media.media} alt={ad.title} onError={()=>{if(media.poster&&!posterOnly)setPosterOnly(true);else stop.current('auto');}} style={{width:'100%',height:'100%',objectFit:'contain',display:'block'}}/>}</>;
- const closeButton=<button type="button" aria-label="Tutup iklan" onClick={()=>stop.current('close')} style={{position:'absolute',right:-8,top:-10,width:44,height:44,borderRadius:'50%',background:'white',color:'#334155',border:'1px solid #dbe4ee',fontSize:27,lineHeight:1,zIndex:2,boxShadow:'0 2px 8px #0003'}}>×</button>;
- if(opening)return <dialog ref={dialog} data-cabuci-popup="opening" aria-label={'Iklan: '+ad.title} onCancel={e=>{e.preventDefault();stop.current('close');}} style={{position:'fixed',margin:'auto',inset:0,width:'min(85vw,340px)',border:0,padding:0,background:'transparent',overflow:'visible',maxHeight:'calc(100dvh - 80px)'}}><style>{'dialog[data-cabuci-popup]::backdrop{background:rgba(12,24,44,.58)}'}</style><div style={{position:'relative',background:'#fff',borderRadius:15,boxShadow:'0 10px 36px #0005'}}>{closeButton}<div style={{fontSize:10,color:'#64748b',padding:'5px 10px'}}>Iklan</div><button type="button" data-popup-artwork aria-label={ad.title} onClick={()=>stop.current('click')} style={{display:'block',width:'100%',aspectRatio:'4/5',maxHeight:'calc(100dvh - 170px)',overflow:'hidden',background:'#f8fafc'}}>{artwork}</button><button type="button" onClick={()=>stop.current('click')} style={{display:'block',width:'100%',padding:'12px',borderRadius:'0 0 15px 15px',background:'#0864d8',color:'#fff',fontWeight:700}}>{ad.cta} ›</button></div></dialog>;
- return <aside data-cabuci-popup="floating" aria-label={'Iklan: '+ad.title} style={{position:'fixed',zIndex:29,right:'max(12px, calc((100vw - 448px)/2 + 12px))',bottom:'calc(92px + env(safe-area-inset-bottom, 0px))',width:'clamp(76px,22vw,104px)',borderRadius:12,background:'#fff',boxShadow:'0 3px 12px #0f23433d'}}>{closeButton}<div style={{fontSize:9,color:'#64748b',padding:'3px 6px'}}>Iklan</div><button type="button" data-popup-artwork aria-label={ad.title} onClick={()=>stop.current('click')} style={{display:'block',width:'100%',aspectRatio:'1/1',overflow:'hidden',borderRadius:'0 0 12px 12px'}}>{artwork}</button></aside>;
+  return()=>{clearInterval(timer);io.disconnect();document.removeEventListener('visibilitychange',reset);};
+ },[media.receipt]);
+ const artwork=media.kind==='video'&&!posterOnly?<video src={media.media} poster={media.poster??undefined} autoPlay muted playsInline preload="auto" onError={()=>{if(media.poster)setPosterOnly(true);else onBroken();}} style={{width:'100%',height:'100%',objectFit:'contain',display:'block',pointerEvents:'none'}}/>:<img src={posterOnly&&media.poster?media.poster:media.media} alt={ad.title} onError={()=>{if(media.poster&&!posterOnly)setPosterOnly(true);else onBroken();}} style={{width:'100%',height:'100%',objectFit:'contain',display:'block'}}/>;
+ return <div style={{position:'relative',background:'#fff',borderRadius:opening?15:12,boxShadow:opening?'0 10px 36px #0005':'0 3px 12px #0f23433d'}}>
+  <button type="button" aria-label={opening?'Tutup iklan pembuka':'Tutup iklan mengambang'} onClick={onClose} style={{position:'absolute',right:-8,top:-10,width:44,height:44,borderRadius:'50%',background:'white',color:'#334155',border:'1px solid #dbe4ee',fontSize:27,lineHeight:1,zIndex:2,boxShadow:'0 2px 8px #0003'}}>×</button>
+  <div style={{fontSize:opening?10:9,color:'#64748b',padding:opening?'5px 10px':'3px 6px'}}>Iklan</div>
+  <button ref={artworkRef} type="button" data-popup-artwork aria-label={ad.title} onClick={onClick} style={{display:'block',width:'100%',aspectRatio:opening?'4/5':'1/1',overflow:'hidden',background:'#f8fafc',borderRadius:opening?0:'0 0 12px 12px'}}>{artwork}</button>
+  {opening&&<button type="button" onClick={onClick} style={{display:'block',width:'100%',padding:'12px',borderRadius:'0 0 15px 15px',background:'#0864d8',color:'#fff',fontWeight:700}}>{ad.cta} ›</button>}
+ </div>;
+}
+export default function CabuciPopupDelivery({eligible,context,onTarget}:{eligible:boolean;context:AdContext;onTarget:(target:Target)=>void}){
+ const [shows,setShows]=useState<Displays>(empty),[visible,setVisible]=useState(false);
+ const latest=useRef({eligible,context,onTarget});latest.current={eligible,context,onTarget};
+ const current=useRef<Displays>(empty()),dialog=useRef<HTMLDialogElement>(null);
+ const stop=useRef<(p:Placement,r:'close'|'click'|'auto'|'broken')=>void>(()=>{});
+ useEffect(()=>{
+  if(location.origin!==HOST)return;
+  try{localStorage.setItem('cabuci_popup_probe','1');localStorage.removeItem('cabuci_popup_probe');}catch{return;}
+  let stopped=false,config:Config|null=null,configAt=0,configAttempt=0,configReq:AbortController|null=null;
+  let launch=Date.now(),lastActivity=launch,lastTick=launch,hiddenAt=document.hidden?launch:0;
+  const pending=new Map<Placement,AbortController>(),prepared=new Map<Placement,Prepared>(),failed=new Map<string,number>();
+  const allowed=()=>latest.current.eligible&&!document.hidden&&!otherDialog()&&!typing();
+  const publish=()=>{if(!stopped)setShows({...current.current});};
+  const sync=()=>{if(!stopped)setVisible(allowed()&&!!config&&Date.now()-configAt<=CONFIG_TTL);};
+  const close=(p:Placement,reason:'close'|'click'|'auto'|'broken')=>{
+   const d=current.current[p];if(!d)return;
+   if(reason==='click'||reason==='close')popupTrack(d.media.receipt,reason==='click'?'click':'dismiss');
+   if(p==='floating'&&(reason==='close'||reason==='click')){const policy=config?.policies.find(x=>x.placement===p);if(policy)try{const s=read(policy,Date.now());s.dismissed=true;write(p,s);}catch{}}
+   if(reason==='broken')failed.set(d.ad.id+':'+d.ad.updated_at,Date.now()+30000);
+   current.current[p]=null;publish();
+   if(reason==='click')latest.current.onTarget(d.ad.target);
+  };stop.current=close;
+  const activity=()=>{lastActivity=Date.now();};
+  const visibility=()=>{
+   const now=Date.now();
+   if(document.hidden){hiddenAt=now;configReq?.abort();for(const r of pending.values())r.abort();prepared.clear();}
+   else{if(hiddenAt&&config?.policies.some(p=>now-hiddenAt>=p.session_idle_seconds*1000))launch=now;lastActivity=now;lastTick=now;configAttempt=0;hiddenAt=0;tick();}
+   sync();
+  };
+  const observer=new MutationObserver(sync);observer.observe(document.body,{childList:true,subtree:true});
+  for(const e of ['pointerdown','keydown','wheel','touchstart','scroll','focusin','focusout'])window.addEventListener(e,activity,{passive:true,capture:true});
+  document.addEventListener('visibilitychange',visibility);
+  function refresh(now:number){
+   if(configReq||now-configAttempt<(config&&now-configAt<=CONFIG_TTL?30000:2000))return;
+   configAttempt=now;const req=new AbortController();configReq=req;const t=setTimeout(()=>req.abort(),10000);
+   void getConfig(req.signal).then(v=>{if(!stopped&&!req.signal.aborted){config=v;configAt=Date.now();}}).catch(()=>{}).finally(()=>{clearTimeout(t);if(configReq===req)configReq=null;if(!stopped&&!document.hidden)tick();});
+  }
+  function prepare(p:Policy,s:Local,ad:Ad,ctx:AdContext){
+   const place=p.placement,req=new AbortController();pending.set(place,req);const t=setTimeout(()=>req.abort(),12000);
+   void getMedia(ad,ctx,req.signal,s.session).then(media=>{
+    if(!stopped&&!req.signal.aborted)prepared.set(place,{ad,media,session:s.session,context:ctx});
+   }).catch(()=>{if(!stopped)failed.set(ad.id+':'+ad.updated_at,Date.now()+2500);}).finally(()=>{
+    clearTimeout(t);if(pending.get(place)===req)pending.delete(place);if(!stopped&&!document.hidden)tick();
+   });
+  }
+  function tick(){
+   if(stopped||document.hidden)return;
+   const now=Date.now(),elapsed=Math.min(1,Math.max(0,(now-lastTick)/1000));lastTick=now;
+   try{
+    refresh(now);sync();if(!config||now-configAt>CONFIG_TTL)return;
+    const ctx=latest.current.context;
+    for(const placement of PLACEMENTS){
+     const p=config.policies.find(x=>x.placement===placement);if(!p)continue;
+     const s=read(p,now);
+     if(now-lastActivity<60000){s.lastSeen=now;if(placement==='floating'&&allowed()&&!current.current.floating&&!current.current.opening)s.browse+=elapsed;}
+     write(placement,s);
+     const d=current.current[placement];
+     if(d){const live=config.campaigns.find(a=>a.id===d.ad.id&&a.updated_at===d.ad.updated_at);if(!p.enabled||!live||(live.ends_at&&Date.parse(live.ends_at)<=now))close(placement,'auto');continue;}
+     const candidates=config.campaigns.filter(a=>a.placement===placement&&active(a,ctx)&&(!a.frequency_cap||(s.campaigns[a.id]??0)<a.frequency_cap));
+     const cached=prepared.get(placement);
+     if(cached){
+      const valid=cached.session===s.session&&cached.context.category===ctx.category&&cached.context.district===ctx.district&&candidates.some(a=>a.id===cached.ad.id&&a.updated_at===cached.ad.updated_at)&&due(p,s,now,launch);
+      if(!valid){prepared.delete(placement);}
+      else if(allowed()&&now-launch>=START_DELAY){
+       const fresh=read(p,now);if(fresh.session!==s.session||!due(p,fresh,now,launch)||cached.ad.frequency_cap>0&&(fresh.campaigns[cached.ad.id]??0)>=cached.ad.frequency_cap){prepared.delete(placement);continue;}
+       fresh.lastSeen=now;fresh.lastShown=now;fresh.lastId=cached.ad.id;fresh.lastPos=cached.ad.queue_position;fresh.dayCount++;fresh.sessionCount++;fresh.campaigns[cached.ad.id]=(fresh.campaigns[cached.ad.id]??0)+1;fresh.browseAtLast=fresh.browse;if(placement==='opening')fresh.openingTried=true;
+       write(placement,fresh);prepared.delete(placement);current.current[placement]={ad:cached.ad,media:cached.media};publish();
+      }
+      continue;
+     }
+     if(pending.has(placement)||!due(p,s,now,launch))continue;
+     // Both placements prefetch independently, even while the initial catalog is loading.
+     // Publication is still gated by eligible, context, session and the one-second minimum.
+     const ad=choose(candidates.filter(a=>(failed.get(a.id+':'+a.updated_at)??0)<=now),p,s);
+     if(ad)prepare(p,s,ad,ctx);
+    }
+   }catch{sync();}
+  }
+  const timer=window.setInterval(tick,500);tick();
+  return()=>{stopped=true;configReq?.abort();for(const r of pending.values())r.abort();clearInterval(timer);observer.disconnect();document.removeEventListener('visibilitychange',visibility);for(const e of ['pointerdown','keydown','wheel','touchstart','scroll','focusin','focusout'])window.removeEventListener(e,activity,true);current.current=empty();};
+ },[]);
+ const opening=eligible&&visible&&shows.opening&&active(shows.opening.ad,context)?shows.opening:null;
+ const floating=eligible&&visible&&shows.floating&&active(shows.floating.ad,context)?shows.floating:null;
+ useEffect(()=>{if(!opening)return;const el=dialog.current;if(el&&!el.open)el.showModal();return()=>{if(el?.open)el.close();};},[opening]);
+ const creative=(d:Display,p:Placement)=><PopupCreative key={d.ad.id+':'+d.ad.updated_at} display={d} opening={p==='opening'} onClose={()=>stop.current(p,'close')} onClick={()=>stop.current(p,'click')} onBroken={()=>stop.current(p,'broken')}/>;
+ const floatingNode=floating?<aside data-cabuci-popup="floating" aria-label={'Iklan: '+floating.ad.title} style={{position:'fixed',zIndex:29,right:'max(12px, calc((100vw - 448px)/2 + 12px))',bottom:'calc(92px + env(safe-area-inset-bottom, 0px))',width:'clamp(76px,22vw,104px)'}}>{creative(floating,'floating')}</aside>:null;
+ if(opening)return <dialog ref={dialog} data-cabuci-popup="opening" aria-label={'Iklan: '+opening.ad.title} onCancel={e=>{e.preventDefault();stop.current('opening','close');}} style={{position:'fixed',inset:0,margin:0,width:'100vw',height:'100dvh',maxWidth:'none',maxHeight:'none',border:0,padding:0,background:'transparent',overflow:'hidden'}}>
+  <style>{'dialog[data-cabuci-popup]::backdrop{background:rgba(12,24,44,.58)}'}</style>
+  <div style={{position:'absolute',top:12,left:0,right:0,bottom:floating?'calc(92px + env(safe-area-inset-bottom, 0px) + clamp(76px,22vw,104px) + 44px)':'12px',display:'flex',alignItems:'center',justifyContent:'center'}}>
+   <div style={{width:floating?'min(85vw,340px,max(100px,calc((100dvh - 330px - env(safe-area-inset-bottom, 0px)) * 0.8)))':'min(85vw,340px,max(100px,calc((100dvh - 105px) * 0.8)))'}}>{creative(opening,'opening')}</div>
+  </div>{floatingNode}
+ </dialog>;
+ return floatingNode;
 }
