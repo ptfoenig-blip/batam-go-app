@@ -1,3 +1,4 @@
+import {registrationIntake,registrationReview} from '../../lib/cabuci-admin-registration-v151';
 import { v151Authorize } from '../../lib/cabuci-admin-rbac-v151';
 import { v151Active, v151Forward, v151Session, v151Manage } from '../../lib/cabuci-admin-session-v151';
 import { POST as advertising } from '../cabuci-ads/route';
@@ -32,6 +33,7 @@ export async function POST(req:Request){
  const raw=await req.text();if(raw.length>bodyLimit)return json({error:'Request terlalu besar.'},413);
  let b:Record<string,unknown>;try{b=JSON.parse(raw);if(!b||typeof b!=='object'||Array.isArray(b))throw Error();}catch{return json({error:'JSON tidak valid.'},400);}
  if(raw.length>380000&&!(popupMediaPreview&&b.action==='module'&&b.module==='ads'&&b.body&&typeof b.body==='object'&&(b.body as Record<string,unknown>).action==='popup_media_upload'))return json({error:'Request terlalu besar.'},413);
+ if(b.action==='admin_register_request'){if(raw.length>4096)return json({error:'Permintaan terlalu besar.'},413);const r=await registrationIntake(req,b);return json(r.data,r.status);}
  if(b.action==='logout'){if(v151Active()){const token=tokenFrom(req);if(token){const r=await v151Session(token,'logout');if(r.status===503)return json({error:r.error},503);}}return json({ok:true},200,cookie('',0));}
  if(b.action==='login'){
   if(typeof b.email!=='string'||typeof b.password!=='string'||b.email.length>254||b.password.length>1024)return json({error:'Login tidak valid.'},400);
@@ -53,7 +55,8 @@ export async function POST(req:Request){
   if(session.status!==200)return json({error:session.error},session.status,session.status===401||session.status===403?cookie('',0):undefined);
   if(!v151Authorize(session,b))return json({error:'Anda tidak memiliki izin untuk tindakan ini.'},403);
   verifiedSession=session;
-  if(b.action==='admin_management'){if(!popupMediaPreview||raw.length>4096)return json({error:'Tidak tersedia.'},404);const m=await v151Manage(t,session,b);return json(m.data,m.status,m.status===401?cookie('',0):undefined);}
+  if(b.action==='admin_registration_review'){if(raw.length>4096)return json({error:'Permintaan terlalu besar.'},413);const r=await registrationReview(req,t,session,b);return json(r.data,r.status,r.status===401?cookie('',0):undefined);}
+  if(b.action==='admin_management'){if(!popupMediaPreview||raw.length>4096)return json({error:'Tidak tersedia.'},404);if(b.operation!=='list')return json({error:'Gunakan registrasi email.'},403);const m=await v151Manage(t,session,b);return json(m.data,m.status,m.status===401?cookie('',0):undefined);}
   if(b.action==='session')return json({ok:true,revision:'V15.1_SESSION_PILOT',scope:'preview',seat:session.seat,role:session.role,display_name:session.display_name,admin_management:popupMediaPreview&&session.seat===1&&session.role==='super_admin'});
  }
  if(b.action==='session'){
