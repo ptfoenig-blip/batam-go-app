@@ -7,7 +7,7 @@ export function v151Active(){return process.env.VERCEL_ENV==='preview'&&process.
 // Object identity, not a caller-supplied HTTP header. Shared within the unified route.
 export function v151Forward(req:Request){internal.add(req);return req;}
 export function v151DirectBlocked(req:Request){return v151Active()&&!internal.has(req);}
-type Result={status:number;error:string;seat?:number;role?:string;display_name?:string};
+type Result={status:number;error:string;seat?:number;role?:string;display_name?:string;actor?:string};
 const failure=(status:number,error:string):Result=>({status,error});
 export async function v151Session(token:string,action:'admit'|'check'|'logout'):Promise<Result>{
  if(!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)||token.length>=3800)return failure(401,'Login admin diperlukan.');
@@ -32,6 +32,29 @@ export async function v151Session(token:string,action:'admit'|'check'|'logout'):
   if(action==='logout')return {status:200,error:''};
   // Pilot intentionally excludes all other roles until server-side RBAC exists.
   if(d.seat!==1||d.role!=='super_admin'){if(action==='admit')await rpc('logout');return failure(403,'Akses belum diaktifkan untuk akun ini.');}
-  return {status:200,error:'',seat:1,role:'super_admin',display_name:typeof d.display_name==='string'?d.display_name.slice(0,100):'Super Admin'};
+  return {status:200,error:'',seat:1,role:'super_admin',actor:user.id,display_name:typeof d.display_name==='string'?d.display_name.slice(0,100):'Super Admin'};
  }catch{return failure(503,'Layanan sesi admin belum tersedia.');}
+}
+
+// Only called by the unified gateway after server-verified session check.
+export async function v151Manage(token:string, session:Result, body:Record<string,unknown>):Promise<{status:number;data:unknown}>{
+ const fail=(status:number,error:string)=>({status,data:{ok:false,error}});
+ if(!v151Active()||session.status!==200||session.seat!==1||session.role!=='super_admin'||!session.actor||!uuid.test(session.actor))return fail(403,'Akses Super Admin diperlukan.');
+ const op=body.operation;
+ const list=op==='list';
+ if(!list&&op!=='enroll_disabled'&&op!=='edit_disabled')return fail(400,'Operasi tidak valid.');
+ const keys=list?['action','operation']:['action','operation','seat','target','role','display_name'];
+ if(Object.keys(body).some(k=>!keys.includes(k))||Object.keys(body).length!==keys.length)return fail(400,'Permintaan tidak valid.');
+ if(!list&&(typeof body.seat!=='number'||!Number.isInteger(body.seat)||body.seat<2||body.seat>5||typeof body.target!=='string'||!uuid.test(body.target)||body.target.toLowerCase()===session.actor.toLowerCase()||typeof body.role!=='string'||!['operations','support','commercial','management'].includes(body.role)||typeof body.display_name!=='string'||body.display_name.trim().length<1||body.display_name.trim().length>80))return fail(400,'Data admin tidak valid.');
+ try{
+  const secret=process.env.CABUCI_ADS_SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if(process.env.CABUCI_ADS_SUPABASE_URL?.trim().replace(/\/$/,'')!==DB||!secret)return fail(503,'Layanan pengelolaan admin belum tersedia.');
+  const headers:Record<string,string>={apikey:secret,'Content-Type':'application/json'};if(!secret.startsWith('sb_secret_'))headers.Authorization='Bearer '+secret;
+  const r=await fetch(DB+'/rest/v1/rpc/cabuci_admin_manage_v151',{method:'POST',headers,body:JSON.stringify({p_scope:'preview',p_actor:session.actor,p_fingerprint:createHash('sha256').update(token).digest('hex'),p_action:op,p_seat:list?null:body.seat,p_target:list?null:body.target,p_role:list?null:body.role,p_display_name:list?null:body.display_name}),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000)});
+  if(!r.ok)return fail(503,'Layanan pengelolaan admin belum tersedia.');
+  const d=await r.json();
+  if(d?.ok!==true){switch(d?.code){case 'forbidden':return fail(403,'Akses Super Admin diperlukan.');case 'session_inactive':return fail(401,'Sesi berakhir. Silakan login ulang.');case 'auth_user_not_eligible':return fail(400,'UID tidak ditemukan atau email belum terkonfirmasi.');case 'seat_or_account_occupied':case 'disabled_account_not_found':return fail(409,'Slot atau akun berubah. Muat ulang daftar.');default:return fail(400,'Data admin tidak valid.');}}
+  if(d.scope!=='preview'||d.activation_enabled!==false||d.max_accounts!==5||!Array.isArray(d.accounts)||d.accounts.length!==5||!d.accounts.every((a:unknown,i:number)=>{if(!a||typeof a!=='object')return false;const x=a as Record<string,unknown>;return x.seat===i+1&&typeof x.enabled==='boolean'&&typeof x.online==='boolean'&&(i===0?x.enabled===true&&x.role==='super_admin':x.enabled===false)&&(x.auth_user_id===null||typeof x.auth_user_id==='string'&&uuid.test(x.auth_user_id));}))return fail(502,'Respons pengelolaan admin tidak valid.');
+  return {status:200,data:{ok:true,scope:'preview',activation_enabled:false,max_accounts:5,accounts:d.accounts.map((a:Record<string,unknown>)=>({seat:a.seat,auth_user_id:a.auth_user_id,role:a.role,display_name:a.display_name,enabled:a.enabled,online:a.online,last_seen_at:a.last_seen_at}))}};
+ }catch{return fail(503,'Layanan pengelolaan admin belum tersedia.');}
 }
