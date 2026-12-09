@@ -1,3 +1,4 @@
+import { v151Authorize } from '../../lib/cabuci-admin-rbac-v151';
 import { v151Active, v151Forward, v151Session, v151Manage } from '../../lib/cabuci-admin-session-v151';
 import { POST as advertising } from '../cabuci-ads/route';
 import { POST as business } from '../cabuci-business/route';
@@ -49,6 +50,7 @@ export async function POST(req:Request){
  if(v151Active()){
   const session=await v151Session(t,'check');
   if(session.status!==200)return json({error:session.error},session.status,session.status===401||session.status===403?cookie('',0):undefined);
+  if(!v151Authorize(session,b))return json({error:'Anda tidak memiliki izin untuk tindakan ini.'},403);
   if(b.action==='admin_management'){if(!popupMediaPreview||raw.length>4096)return json({error:'Tidak tersedia.'},404);const m=await v151Manage(t,session,b);return json(m.data,m.status,m.status===401?cookie('',0):undefined);}
   if(b.action==='session')return json({ok:true,revision:'V15.1_SESSION_PILOT',scope:'preview',seat:session.seat,role:session.role,display_name:session.display_name,admin_management:popupMediaPreview&&session.seat===1&&session.role==='super_admin'});
  }
