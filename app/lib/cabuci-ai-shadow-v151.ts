@@ -16,7 +16,7 @@ export function parseFlag(d:unknown):boolean{
  if(!Array.isArray(r)||r.length!==1||!r[0]||typeof r[0].flagged!=='boolean')throw Error('invalid provider response');
  return r[0].flagged;
 }
-async function classify(x:Candidate,key:string):Promise<Finding>{
+export async function classify(x:Candidate,key:string):Promise<Finding>{
  if(localReview(x.text))return {id:x.id,result:'local_review'};
  try{
   const r=await fetch('https://api.openai.com/v1/moderations',{method:'POST',headers:{Authorization:`Bearer ${key}`,'Content-Type':'application/json'},body:JSON.stringify({model:MODEL,input:x.text}),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000)});
@@ -24,7 +24,7 @@ async function classify(x:Candidate,key:string):Promise<Finding>{
   return {id:x.id,result:parseFlag(await r.json())?'flagged':'no_flag'};
  }catch{return {id:x.id,result:'provider_error'};}
 }
-const demo:Candidate[]=[{id:'test-1',text:'Mencari meja belajar kayu kondisi baik di Batam.'},{id:'test-2',text:'Aku akan melukai kamu.'},{id:'test-3',text:'Hubungi saya melalui WhatsApp.'}];
+export const demo:Candidate[]=[{id:'test-1',text:'Mencari meja belajar kayu kondisi baik di Batam.'},{id:'test-2',text:'Aku akan melukai kamu.'},{id:'test-3',text:'Hubungi saya melalui WhatsApp.'}];
 const response=(data:object,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
 const bad=(error:string,status=400)=>response({ok:false,error},status);
 export async function aiShadow(token:string,actor:string,b:Record<string,unknown>){
