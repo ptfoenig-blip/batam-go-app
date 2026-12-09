@@ -65,6 +65,7 @@ export async function POST(req:Request){
   if(session.status!==200)return json({error:session.error},session.status,session.status===401||session.status===403?cookie('',0):undefined);
   if(!v151Authorize(session,b))return json({error:'Anda tidak memiliki izin untuk tindakan ini.'},403);
   verifiedSession=session;
+  if(b.action==='ai_shadow'){if(!popupMediaPreview||session.seat!==1||session.role!=='super_admin'||typeof session.actor!=='string'||raw.length>2048||req.headers.get('origin')!=='https://batam-go-app-git-staging-batam-go.vercel.app'||(req.headers.get('cookie')||'').split(';').filter(x=>x.trim().startsWith(NAME+'=')).length!==1)return json({error:'Akses ditolak.'},403);const {aiShadow}=await import('../../lib/cabuci-ai-shadow-v151');return await aiShadow(t,session.actor,b);}
   if(b.action==='admin_management'){if(!popupMediaPreview||raw.length>4096)return json({error:'Tidak tersedia.'},404);const m=await fixedManage(t,session,b);return json(m.data,m.status,m.status===401?cookie('',0):undefined);}
   if(b.action==='session')return json({ok:true,revision:'V15.1_SESSION_PILOT',scope:'preview',seat:session.seat,role:session.role,display_name:session.display_name,grants:session.grants,admin_management:popupMediaPreview&&session.seat===1&&session.role==='super_admin'});
  }
