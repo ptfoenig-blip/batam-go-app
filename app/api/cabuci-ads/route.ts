@@ -1,3 +1,4 @@
+import { v151DirectBlocked } from '../../lib/cabuci-admin-session-v151';
 import { createClient } from "@supabase/supabase-js";
 import { createHash, randomUUID, createHmac, timingSafeEqual } from "node:crypto";
 import { activeCampaign, validCampaign, DISTRICT_TARGETS, CATEGORY_TARGETS, FORMATS, THEMES, PLACEMENTS, TARGETS, MAX_IMAGE_BYTES, MAX_CAMPAIGNS, SLOT_POLICY_FIELDS, DEFAULT_SLOT_POLICY, validSlotPolicy } from "../../cabuci-advertising";
@@ -231,6 +232,7 @@ export async function POST(req: Request) {
   if(body.action==='popup_event'){if(raw.length>4096)throw new ApiError('Request terlalu besar.',413);return await popupRecordEvent(req,body);}
   if(body.action==='popup_delivery_media'){if(raw.length>4096)throw new ApiError('Request terlalu besar.',413);return await popupDeliveryMedia(req,body);}
   if (body.action === "analytics_event") { if(raw.length>4096) throw new ApiError("Batch terlalu besar.",413); return await recordAnalytics(req,body); }
+  if(v151DirectBlocked(req))throw new ApiError("Gunakan Admin Dashboard.",403);
   if (body.action === "login") {
    const email = text(body.email, 254); text(body.password, 1024);
    const { data, error } = await authClient().auth.signInWithPassword({ email, password: String(body.password) });

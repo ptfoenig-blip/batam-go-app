@@ -1,3 +1,4 @@
+import { v151DirectBlocked } from '../../lib/cabuci-admin-session-v151';
 import { createClient } from "@supabase/supabase-js";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -68,6 +69,7 @@ const objects=["advertisers","packages","contracts","payments","links","audit"] 
 const actions=["advertiser","package","contract","status","payment","void","link","unlink"];
 export async function POST(req:Request){
  try{
+  if(v151DirectBlocked(req))throw new ApiError("Gunakan Admin Dashboard.",403);
   const actor=await adminId(req);
   if(Number(req.headers.get("content-length")||0)>12000) throw new ApiError("Request terlalu besar.",413);
   const raw=await req.text(); if(raw.length>12000) throw new ApiError("Request terlalu besar.",413);

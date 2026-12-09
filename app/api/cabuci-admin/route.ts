@@ -1,3 +1,4 @@
+import { v151Active, v151Forward, v151Session } from '../../lib/cabuci-admin-session-v151';
 import { POST as advertising } from '../cabuci-ads/route';
 import { POST as business } from '../cabuci-business/route';
 import { POST as reports } from '../cabuci-reports/route';
@@ -9,7 +10,7 @@ const json = (data:unknown,status=200,cookie?:string)=>Response.json(data,{statu
 const cookie = (value:string,age:number)=>`${NAME}=${value}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${age}`;
 function tokenFrom(req:Request){const value=req.headers.get('cookie')?.split(';').map(s=>s.trim()).find(s=>s.startsWith(NAME+'='))?.slice(NAME.length+1)??'';return /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(value)&&value.length<3800?value:'';}
 function originOK(req:Request){const origin=req.headers.get('origin');if(!origin||req.headers.get('sec-fetch-site')==='cross-site')return false;try{return new URL(origin).origin===new URL(req.url).origin;}catch{return false;}}
-function forward(req:Request,body:unknown,token=''){return new Request(req.url,{method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},body:JSON.stringify(body)});}
+function forward(req:Request,body:unknown,token=''){return v151Forward(new Request(req.url,{method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},body:JSON.stringify(body)}));}
 async function check(token:string):Promise<number>{
  if(!token)return 401;
  const base=process.env.CABUCI_ADS_SUPABASE_URL?.trim(),key=process.env.CABUCI_ADS_SUPABASE_ANON_KEY?.trim(),ids=process.env.CABUCI_ADS_ADMIN_IDS?.split(',').map(x=>x.trim().toLowerCase());
@@ -30,7 +31,7 @@ export async function POST(req:Request){
  const raw=await req.text();if(raw.length>bodyLimit)return json({error:'Request terlalu besar.'},413);
  let b:Record<string,unknown>;try{b=JSON.parse(raw);if(!b||typeof b!=='object'||Array.isArray(b))throw Error();}catch{return json({error:'JSON tidak valid.'},400);}
  if(raw.length>380000&&!(popupMediaPreview&&b.action==='module'&&b.module==='ads'&&b.body&&typeof b.body==='object'&&(b.body as Record<string,unknown>).action==='popup_media_upload'))return json({error:'Request terlalu besar.'},413);
- if(b.action==='logout')return json({ok:true},200,cookie('',0));
+ if(b.action==='logout'){if(v151Active()){const token=tokenFrom(req);if(token){const r=await v151Session(token,'logout');if(r.status===503)return json({error:r.error},503);}}return json({ok:true},200,cookie('',0));}
  if(b.action==='login'){
   if(typeof b.email!=='string'||typeof b.password!=='string'||b.email.length>254||b.password.length>1024)return json({error:'Login tidak valid.'},400);
   const r=await advertising(forward(req,{action:'login',email:b.email,password:b.password}));
@@ -40,10 +41,16 @@ export async function POST(req:Request){
   // Expiration is used only to limit cookie lifetime; authorization is always server-verified.
   const exp=JSON.parse(Buffer.from(t.split('.')[1],'base64url').toString()).exp;
   const age=Math.min(3600,Math.floor(Number(exp)-Date.now()/1000));if(!Number.isFinite(age)||age<1)return json({error:'Sesi telah berakhir.'},401);
-  return json({ok:true,revision:'V12.9'},200,cookie(t,age));
+  if(v151Active()){const session=await v151Session(t,'admit');if(session.status!==200)return json({error:session.error},session.status);}
+  return json({ok:true,revision:v151Active()?'V15.1_SESSION_PILOT':'V12.9'},200,cookie(t,age));
  }
  const t=tokenFrom(req);
  if(!t)return json({error:'Login admin diperlukan.'},401);
+ if(v151Active()){
+  const session=await v151Session(t,'check');
+  if(session.status!==200)return json({error:session.error},session.status,session.status===401||session.status===403?cookie('',0):undefined);
+  if(b.action==='session')return json({ok:true,revision:'V15.1_SESSION_PILOT',scope:'preview',seat:session.seat,role:session.role,display_name:session.display_name});
+ }
  if(b.action==='session'){
   const s=await check(t);return s===200?json({ok:true,revision:'V12.9',scope:process.env.VERCEL_ENV??'development'}):json({error:s===503?'Validasi sesi belum tersedia.':'Sesi telah berakhir atau izin dicabut.'},s,s===401||s===403?cookie('',0):undefined);
  }

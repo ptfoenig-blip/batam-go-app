@@ -1,3 +1,4 @@
+import { v151Active } from '../../../lib/cabuci-admin-session-v151';
 import { NextResponse } from "next/server";
 
 const sbUrl = "https://supabase.co";
@@ -17,6 +18,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  if(v151Active())return NextResponse.json({error:"Endpoint iklan lama tidak tersedia."},{status:403,headers:{"Cache-Control":"no-store"}});
   try {
     const body = await req.json();
     const res = await fetch(`${sbUrl}/rest/v1/ads`, {
