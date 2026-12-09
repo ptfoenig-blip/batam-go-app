@@ -14,13 +14,13 @@ function internalPassword(seat:number){return 'Aa1!'+createHmac('sha256',keys().
 const fail=(status:number,error:string)=>({status,data:{ok:false,error}});
 const codeStatus=(d:any)=>d?.code==='forbidden'?403:d?.code==='session_inactive'?401:d?.code==='rate_limit'?429:409;
 export async function fixedLogin(b:Record<string,unknown>):Promise<{status:number;error:string;token?:string;hash?:string;actor?:string}>{
- if(!isSeat(b.seat)||typeof b.password!=='string'||b.password.length<16||b.password.length>128||Object.keys(b).some(k=>!['action','seat','password'].includes(k)))return {status:400,error:'Pilih slot dan masukkan password tim.'};
+ if(!isSeat(b.seat)||typeof b.password!=='string'||b.password.length<16||b.password.length>128||Object.keys(b).some(k=>!['action','seat','password'].includes(k)))return {status:400,error:'Pilih slot dan masukkan password slot.'};
  try{
   const d=await fixedRpc('gate',null,null,b.seat);
-  if(d?.ok!==true)return {status:codeStatus(d),error:d?.code==='rate_limit'?'Terlalu banyak percobaan. Coba kembali setelah 5 menit.':'Akses tim belum disiapkan.'};
+  if(d?.ok!==true)return {status:codeStatus(d),error:d?.code==='rate_limit'?'Terlalu banyak percobaan. Coba kembali setelah 5 menit.':'Password slot belum diatur.'};
   if(typeof d.hash!=='string'||!/^[0-9a-f]{32}:[0-9a-f]{128}$/.test(d.hash))return {status:503,error:'Akses tim belum tersedia.'};
   const [salt,expected]=d.hash.split(':');const actual=scryptSync(b.password,Buffer.from(salt,'hex'),64);
-  if(!timingSafeEqual(actual,Buffer.from(expected,'hex')))return {status:401,error:'Password akses tim tidak valid.'};
+  if(!timingSafeEqual(actual,Buffer.from(expected,'hex')))return {status:401,error:'Password slot Admin tidak valid.'};
   if(d.enabled!==true||!uid(d.actor))return {status:403,error:'Slot belum aktif. Hubungi Super Admin.'};
   const r=await post('/auth/v1/token?grant_type=password',keys().anon,{email:internalEmail(b.seat),password:internalPassword(b.seat)});
   if(!r.ok)return {status:503,error:'Sesi tim belum tersedia. Hubungi Super Admin.'};
@@ -32,10 +32,10 @@ export async function fixedManage(token:string,s:{status:number;seat?:number;rol
  if(s.status!==200||s.seat!==1||s.role!=='super_admin'||!uid(s.actor))return fail(403,'Akses Super Admin diperlukan.');
  const op=b.operation;
  if(typeof op!=='string'||!['list','password','provision','configure','revoke'].includes(op))return fail(400,'Operasi tidak valid.');
- if((op==='provision'||op==='configure'||op==='revoke')&&!isSeat(b.seat))return fail(400,'Slot tidak valid.');
- const expected=op==='list'?['action','operation']:op==='password'?['action','operation','password']:op==='configure'?['action','operation','seat','enabled','grants']:['action','operation','seat'];
+ if((op==='provision'||op==='configure'||op==='revoke'||op==='password')&&!isSeat(b.seat))return fail(400,'Slot tidak valid.');
+ const expected=op==='list'?['action','operation']:op==='password'?['action','operation','seat','password']:op==='configure'?['action','operation','seat','enabled','grants']:['action','operation','seat'];
  if(Object.keys(b).length!==expected.length||Object.keys(b).some(k=>!expected.includes(k)))return fail(400,'Data tidak valid.');
- if(op==='password'&&(typeof b.password!=='string'||b.password.length<16||b.password.length>128||!/[A-Za-z]/.test(b.password)||!/[0-9]/.test(b.password)))return fail(400,'Gunakan password tim minimal 16 karakter, dengan huruf dan angka.');
+ if(op==='password'&&(typeof b.password!=='string'||b.password.length<16||b.password.length>128||!/[A-Za-z]/.test(b.password)||!/[0-9]/.test(b.password)))return fail(400,'Gunakan password slot minimal 16 karakter, dengan huruf dan angka.');
  if(op==='configure'&&(typeof b.enabled!=='boolean'||!fixedGrantList(b.grants)))return fail(400,'Otorisasi tidak valid.');
  try{
   const fp=createHash('sha256').update(token).digest('hex');const actor=s.actor;
@@ -53,11 +53,11 @@ export async function fixedManage(token:string,s:{status:number;seat?:number;rol
     d=await rpc('provision',seat);
    }
   }else if(op==='password'){
-   const salt=randomBytes(16);const hash=salt.toString('hex')+':'+scryptSync(b.password as string,salt,64).toString('hex');d=await rpc(op,null,{hash});
+   const salt=randomBytes(16);const hash=salt.toString('hex')+':'+scryptSync(b.password as string,salt,64).toString('hex');const tag=createHmac('sha256',keys().secret).update('CABUCI_SLOT_PASSWORD_EQUALITY_V151\0'+(b.password as string)).digest('hex');d=await rpc(op,b.seat as number,{hash,tag});
   }else if(op==='configure')d=await rpc(op,b.seat as number,{enabled:b.enabled,grants:b.grants});
   else d=await rpc(op,op==='revoke'?b.seat as number:null);
-  if(d?.ok!==true)return fail(codeStatus(d),'Operasi belum berhasil. Periksa konfigurasi dan muat ulang.');
-  if(!Array.isArray(d.accounts)||d.accounts.length!==5||!d.accounts.every((x:any,i:number)=>x?.seat===i+1&&typeof x.provisioned==='boolean'&&typeof x.enabled==='boolean'&&typeof x.online==='boolean'&&fixedGrantList(x.grants))||typeof d.password_configured!=='boolean')return fail(502,'Respons pengelolaan tidak valid.');
-  return {status:200,data:{ok:true,accounts:d.accounts.map((x:any)=>({seat:x.seat,provisioned:x.provisioned,enabled:x.enabled,online:x.online,grants:x.grants})),password_configured:d.password_configured}};
+  if(d?.ok!==true)return fail(codeStatus(d),d?.code==='duplicate_password'?'Password sudah digunakan slot lain. Gunakan password berbeda.':'Operasi belum berhasil. Periksa konfigurasi dan muat ulang.');
+  if(!Array.isArray(d.accounts)||d.accounts.length!==5||!d.accounts.every((x:any,i:number)=>x?.seat===i+1&&typeof x.provisioned==='boolean'&&typeof x.enabled==='boolean'&&typeof x.online==='boolean'&&typeof x.password_configured==='boolean'&&fixedGrantList(x.grants))||typeof d.password_configured!=='boolean')return fail(502,'Respons pengelolaan tidak valid.');
+  return {status:200,data:{ok:true,accounts:d.accounts.map((x:any)=>({seat:x.seat,provisioned:x.provisioned,enabled:x.enabled,online:x.online,grants:x.grants,password_configured:x.password_configured})),password_configured:d.password_configured}};
  }catch{return fail(503,'Layanan pengelolaan belum tersedia.');}
 }
