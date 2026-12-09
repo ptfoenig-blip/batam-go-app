@@ -1,5 +1,6 @@
 import { v151Authorize } from '../../lib/cabuci-admin-rbac-v151';
-import { v151Active, v151Forward, v151Session, v151Manage } from '../../lib/cabuci-admin-session-v151';
+import { v151Active, v151Forward, v151Session } from '../../lib/cabuci-admin-session-v151';
+import { fixedLogin, fixedManage } from '../../lib/cabuci-fixed-admin-v151';
 import { POST as advertising } from '../cabuci-ads/route';
 import { POST as business } from '../cabuci-business/route';
 import { POST as reports } from '../cabuci-reports/route';
@@ -34,6 +35,16 @@ export async function POST(req:Request){
  if(raw.length>380000&&!(popupMediaPreview&&b.action==='module'&&b.module==='ads'&&b.body&&typeof b.body==='object'&&(b.body as Record<string,unknown>).action==='popup_media_upload'))return json({error:'Request terlalu besar.'},413);
  if(b.action==='admin_register_request'||b.action==='admin_registration_verify'||b.action==='admin_registration_review')return json({error:'Registrasi Admin ditutup.'},404);
  if(b.action==='logout'){if(v151Active()){const token=tokenFrom(req);if(token){const r=await v151Session(token,'logout');if(r.status===503)return json({error:r.error},503);}}return json({ok:true},200,cookie('',0));}
+ if(b.action==='staff_login'){
+  if(!popupMediaPreview||!v151Active()||raw.length>2048)return json({error:'Tidak tersedia.'},404);
+  if(tokenFrom(req))return json({error:'Keluar dari sesi sebelumnya.'},409);
+  const r=await fixedLogin(b);if(r.status!==200||!r.token||!r.hash||!r.actor||typeof b.seat!=='number')return json({error:r.error},r.status);
+  const t=r.token;if(t.length>=3800||!(/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(t)))return json({error:'Sesi tidak valid.'},502);
+  const exp=JSON.parse(Buffer.from(t.split('.')[1],'base64url').toString()).exp;
+  const age=Math.min(3600,Math.floor(Number(exp)-Date.now()/1000));if(!Number.isFinite(age)||age<1)return json({error:'Sesi telah berakhir.'},401);
+  const session=await v151Session(t,'admit',{hash:r.hash,actor:r.actor,seat:b.seat});if(session.status!==200)return json({error:session.error},session.status);
+  return json({ok:true},200,cookie(t,age));
+ }
  if(b.action==='login'){
   if(typeof b.email!=='string'||typeof b.password!=='string'||b.email.length>254||b.password.length>1024)return json({error:'Login tidak valid.'},400);
   const r=await advertising(forward(req,{action:'login',email:b.email,password:b.password}));
@@ -54,8 +65,8 @@ export async function POST(req:Request){
   if(session.status!==200)return json({error:session.error},session.status,session.status===401||session.status===403?cookie('',0):undefined);
   if(!v151Authorize(session,b))return json({error:'Anda tidak memiliki izin untuk tindakan ini.'},403);
   verifiedSession=session;
-  if(b.action==='admin_management'){if(!popupMediaPreview||raw.length>4096)return json({error:'Tidak tersedia.'},404);if(b.operation!=='list')return json({error:'Pengelolaan akun belum tersedia.'},403);const m=await v151Manage(t,session,b);return json(m.data,m.status,m.status===401?cookie('',0):undefined);}
-  if(b.action==='session')return json({ok:true,revision:'V15.1_SESSION_PILOT',scope:'preview',seat:session.seat,role:session.role,display_name:session.display_name,admin_management:popupMediaPreview&&session.seat===1&&session.role==='super_admin'});
+  if(b.action==='admin_management'){if(!popupMediaPreview||raw.length>4096)return json({error:'Tidak tersedia.'},404);const m=await fixedManage(t,session,b);return json(m.data,m.status,m.status===401?cookie('',0):undefined);}
+  if(b.action==='session')return json({ok:true,revision:'V15.1_SESSION_PILOT',scope:'preview',seat:session.seat,role:session.role,display_name:session.display_name,grants:session.grants,admin_management:popupMediaPreview&&session.seat===1&&session.role==='super_admin'});
  }
  if(b.action==='session'){
   const s=await check(t);return s===200?json({ok:true,revision:'V12.9',scope:process.env.VERCEL_ENV??'development'}):json({error:s===503?'Validasi sesi belum tersedia.':'Sesi telah berakhir atau izin dicabut.'},s,s===401||s===403?cookie('',0):undefined);
@@ -74,11 +85,11 @@ export async function POST(req:Request){
   if(process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='staging'||new URL(req.url).origin!==origin)return json({error:'Tidak tersedia.'},404);
   if(req.headers.get('origin')!==origin||(req.headers.get('cookie')||'').split(';').filter(x=>x.trim().startsWith(NAME+'=')).length!==1)return json({error:'Login admin diperlukan.'},401);
   if(raw.length>8192)return json({error:'Permintaan terlalu besar.'},413);
-  const status=await check(t);if(status!==200)return json({error:'Validasi admin gagal.'},status,status===401||status===403?cookie('',0):undefined);
+  if(!(verifiedSession?.status===200&&Number(verifiedSession.seat)>=2)){const status=await check(t);if(status!==200)return json({error:'Validasi admin gagal.'},status,status===401||status===403?cookie('',0):undefined);}
   const {wantedAdminModule}=await import('../../lib/cabuci-wanted-admin-v140');
   return await wantedAdminModule(payload as Record<string,unknown>);
  }
- if(b.module==='chat')return await chatModule(req,payload as Record<string,unknown>,t);
+ if(b.module==='chat')return await chatModule(req,payload as Record<string,unknown>,t,verifiedSession);
  const op=(payload as Record<string,unknown>).action;
  const allowed={ads:['list','preview','save','archive','restore','save_policy','analytics_report','chat_sponsor_set','popup_list','popup_policy','popup_reorder','popup_save','popup_archive','popup_media_upload','popup_media_preview','popup_media_remove','popup_toggle','popup_analytics_report'],business:['list','advertiser','package','contract','status','payment','void','link','unlink'],reports:['catalog','report']} as const;
  const module=b.module;
@@ -110,7 +121,7 @@ function chatReport(v:unknown,detail=false){
  if(!chatObject(v)||!chatUuid(v.id)||typeof v.reason_code!=='string'||!chatReasons.includes(v.reason_code)||typeof v.status!=='string'||!chatStatuses.includes(v.status)||!chatTime(v.created_at)||(v.reviewed_at!==null&&!chatTime(v.reviewed_at))||typeof v.has_message_evidence!=='boolean'||(detail&&!chatRole(v.reporter_role)))throw Error('invalid report');
  return {id:v.id,reason_code:v.reason_code,status:v.status,created_at:v.created_at,reviewed_at:v.reviewed_at,has_message_evidence:v.has_message_evidence,...(detail?{reporter_role:v.reporter_role}:{})};
 }
-async function chatModule(req:Request,b:Record<string,unknown>,token:string){
+async function chatModule(req:Request,b:Record<string,unknown>,token:string,session?:Awaited<ReturnType<typeof v151Session>>){
  if(process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='staging'||new URL(req.url).origin!==CHAT_ORIGIN)return chatFail(404,'Tidak tersedia.');
  if(req.headers.get('origin')!==CHAT_ORIGIN||req.headers.get('sec-fetch-site')==='cross-site')return chatFail(403,'Permintaan tidak diizinkan.');
  if((req.headers.get('cookie')||'').split(';').filter(x=>x.trim().startsWith(NAME+'=')).length!==1)return chatFail(401,'Login admin diperlukan.');
@@ -120,13 +131,16 @@ async function chatModule(req:Request,b:Record<string,unknown>,token:string){
  const secret=process.env.CABUCI_SELLER_SUPABASE_SECRET_KEY?.trim();
  if(!oldBase||!oldKey||!ids?.length||base!==CHAT_DB||!secret?.startsWith('sb_secret_'))return chatFail(503,'Layanan belum tersedia.');
  try{
+  let actor:string;
+  if(v151Active()&&session?.status===200&&Number(session.seat)>=2&&chatUuid(session.actor)&&v151Authorize(session,{action:'module',module:'chat',body:b})){actor=session.actor;}else{
   const old=new URL(oldBase);
   if(old.protocol!=='https:'||old.username||old.password||old.pathname!=='/'||old.search||old.hash||old.origin===CHAT_DB)return chatFail(503,'Layanan belum tersedia.');
   const auth=await fetch(new URL('/auth/v1/user',old),{headers:{apikey:oldKey,Authorization:`Bearer ${token}`},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(12000)});
   if(!auth.ok)return chatFail([400,401,403,404].includes(auth.status)?401:auth.status===429?429:503,'Validasi admin gagal.');
   const user:unknown=await auth.json();
   if(!chatObject(user)||!chatUuid(user.id)||user.is_anonymous===true||!ids.includes(user.id.toLowerCase()))return chatFail(403,'Akses admin ditolak.');
-  const actor=user.id;
+  actor=user.id;
+  }
   let fn:string,args:Record<string,unknown>;
   const op=b.action;
   const only=(keys:string[])=>Object.keys(b).every(k=>keys.includes(k));

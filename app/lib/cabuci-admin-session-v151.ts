@@ -1,18 +1,19 @@
 // CABUCI V15.1 STEP03B4 — staging Super Admin session pilot.
 import { createHash } from 'node:crypto';
 import { v151Authorize } from './cabuci-admin-rbac-v151';
+import { fixedRpc, fixedGrantList } from './cabuci-fixed-admin-v151';
 const DB='https://ovtkimgnklricbyyrvln.supabase.co';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const internal=new WeakSet<Request>();
 export function v151Active(){return process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='staging'&&process.env.CABUCI_ADMIN_V151_MODE!=='legacy';}
 // Object identity, not a caller-supplied HTTP header. Shared within the unified route.
 type DownstreamModule='ads'|'business'|'reports';
-type Authority=Readonly<{actor:string;seat:number;role:string;module:DownstreamModule;operation:string}>;
+type Authority=Readonly<{actor:string;seat:number;role:string;module:DownstreamModule;operation:string;grants?:string[]}>;
 const authority=new WeakMap<Request,Authority>();
 export function v151Forward(req:Request,session?:Result,module?:DownstreamModule,operation?:string){
  internal.add(req);
  if(v151Active()&&session?.status===200&&typeof session.actor==='string'&&uuid.test(session.actor)&&typeof session.seat==='number'&&typeof session.role==='string'&&module&&typeof operation==='string'&&v151Authorize(session,{action:'module',module,body:{action:operation}})){
-  authority.set(req,Object.freeze({actor:session.actor,seat:session.seat,role:session.role,module,operation}));
+  authority.set(req,Object.freeze({actor:session.actor,seat:session.seat,role:session.role,module,operation,grants:session.grants?.slice()}));
  }
  return req;
 }
@@ -20,13 +21,13 @@ export function v151Forward(req:Request,session?:Result,module?:DownstreamModule
 export function v151DownstreamActor(req:Request,module:DownstreamModule,operation:unknown):string|null{
  if(!v151Active()||!internal.has(req)||typeof operation!=='string')return null;
  const a=authority.get(req);
- if(!a||a.module!==module||a.operation!==operation||!v151Authorize({status:200,seat:a.seat,role:a.role},{action:'module',module,body:{action:operation}}))return null;
+ if(!a||a.module!==module||a.operation!==operation||!v151Authorize({status:200,seat:a.seat,role:a.role,grants:a.grants},{action:'module',module,body:{action:operation}}))return null;
  return a.actor;
 }
 export function v151DirectBlocked(req:Request){return v151Active()&&!internal.has(req);}
-type Result={status:number;error:string;seat?:number;role?:string;display_name?:string;actor?:string};
+type Result={status:number;error:string;seat?:number;role?:string;display_name?:string;actor?:string;grants?:string[]};
 const failure=(status:number,error:string):Result=>({status,error});
-export async function v151Session(token:string,action:'admit'|'check'|'logout'):Promise<Result>{
+export async function v151Session(token:string,action:'admit'|'check'|'logout',staffAdmission?:{hash:string;actor:string;seat:number}):Promise<Result>{
  if(!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)||token.length>=3800)return failure(401,'Login admin diperlukan.');
  try{
   const base=process.env.CABUCI_ADS_SUPABASE_URL?.trim().replace(/\/$/,'');
@@ -36,18 +37,27 @@ export async function v151Session(token:string,action:'admit'|'check'|'logout'):
   const a=await fetch(DB+'/auth/v1/user',{headers:{apikey:anon,Authorization:'Bearer '+token},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000)});
   if(!a.ok)return failure(a.status===401||a.status===403?401:503,'Validasi identitas admin gagal.');
   const user=await a.json();
-  if(typeof user.id!=='string'||!uuid.test(user.id)||user.is_anonymous===true||!ids.includes(user.id.toLowerCase()))return failure(403,'Akses admin ditolak.');
+  if(typeof user.id!=='string'||!uuid.test(user.id)||user.is_anonymous===true)return failure(403,'Akses admin ditolak.');
+  const marker=user.app_metadata?.cabuci_fixed_preview;
+  const staff=typeof marker==='string'&&/^admin0[2-5]$/.test(marker)&&user.email===`cabuci-preview-${marker}@cabuci.example.com`;
+  if(staff){if(action==='admit'&&(!staffAdmission||staffAdmission.actor!==user.id||marker!==`admin0${staffAdmission.seat}`))return failure(403,'Akses tim tidak valid.');}
+  else if(staffAdmission||!ids.includes(user.id.toLowerCase()))return failure(403,'Akses admin ditolak.');
   const claims=JSON.parse(Buffer.from(token.split('.')[1],'base64url').toString('utf8'));
   if(claims.sub!==user.id||!Number.isSafeInteger(claims.exp)||claims.exp<=Date.now()/1000)return failure(401,'Sesi admin berakhir.');
   const headers:Record<string,string>={apikey:secret,'Content-Type':'application/json'};
   if(!secret.startsWith('sb_secret_'))headers.Authorization='Bearer '+secret;
   const fingerprint=createHash('sha256').update(token).digest('hex');
   const rpc=async(op:string)=>fetch(DB+'/rest/v1/rpc/cabuci_admin_session_v151',{method:'POST',headers,body:JSON.stringify({p_scope:'preview',p_action:op,p_actor:user.id,p_fingerprint:fingerprint,p_token_expires_at:new Date(claims.exp*1000).toISOString()}),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000)});
-  const r=await rpc(action);if(!r.ok)return failure(503,'Layanan sesi admin belum tersedia.');
-  const d=await r.json();
+  let d:any;
+  if(staff&&action==='admit'&&staffAdmission){d=await fixedRpc('admit',user.id,fingerprint,staffAdmission.seat,{hash:staffAdmission.hash,expires_at:new Date(claims.exp*1000).toISOString()});}
+  else {const r=await rpc(action);if(!r.ok)return failure(503,'Layanan sesi admin belum tersedia.');d=await r.json();}
   if(d?.ok!==true){const code=d?.code;return failure(code==='account_already_active'?409:code==='not_enrolled'||code==='account_disabled'?403:401,code==='account_already_active'?'Akun sedang aktif di perangkat lain. Keluar dari sesi sebelumnya atau tunggu sesi berakhir.':code==='not_enrolled'||code==='account_disabled'?'Akun belum diizinkan.':'Sesi berakhir. Silakan login ulang.');}
   if(action==='logout')return {status:200,error:''};
-  // Pilot intentionally excludes all other roles until server-side RBAC exists.
+  if(staff){
+   if(!Number.isInteger(d.seat)||marker!==`admin0${d.seat}`||!['operations','support','commercial','management'].includes(d.role)){if(action==='admit')await rpc('logout');return failure(403,'Slot admin tidak valid.');}
+   const g=await fixedRpc('grants',user.id,fingerprint);if(g?.ok!==true||!fixedGrantList(g.grants)){if(action==='admit')await rpc('logout');return failure(401,'Sesi tim berakhir.');}
+   return {status:200,error:'',seat:d.seat,role:d.role,actor:user.id,display_name:`Admin 0${d.seat}`,grants:g.grants};
+  }
   if(d.seat!==1||d.role!=='super_admin'){if(action==='admit')await rpc('logout');return failure(403,'Akses belum diaktifkan untuk akun ini.');}
   return {status:200,error:'',seat:1,role:'super_admin',actor:user.id,display_name:typeof d.display_name==='string'?d.display_name.slice(0,100):'Super Admin'};
  }catch{return failure(503,'Layanan sesi admin belum tersedia.');}
