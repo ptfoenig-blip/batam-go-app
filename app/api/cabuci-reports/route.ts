@@ -1,4 +1,4 @@
-import { v151DirectBlocked } from '../../lib/cabuci-admin-session-v151';
+import { v151Active, v151DirectBlocked, v151DownstreamActor } from '../../lib/cabuci-admin-session-v151';
 import { createClient } from "@supabase/supabase-js";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -55,7 +55,8 @@ function gatewayClient(privileged: boolean) {
 function db() { return gatewayClient(true); }
 function authClient() { return gatewayClient(false); }
 function permitted(id: string) { return env("CABUCI_ADS_ADMIN_IDS").split(",").map(x => x.trim().toLowerCase()).includes(id.toLowerCase()); }
-async function adminId(req: Request) {
+async function adminId(req: Request,operation?:unknown) {
+ if(v151Active()){const actor=v151DownstreamActor(req,'reports',operation);if(!actor)throw new ApiError("Akses admin tidak diizinkan.",403);return actor;}
  const token = req.headers.get("authorization")?.match(/^Bearer (\S+)$/i)?.[1];
  if (!token) throw new ApiError("Login admin diperlukan.", 401);
  const { data, error } = await authClient().auth.getUser(token);
@@ -72,10 +73,11 @@ function dateOnly(v:unknown):string {
 export async function POST(req:Request){
  try{
   if(v151DirectBlocked(req))throw new ApiError("Gunakan Admin Dashboard.",403);
-  await adminId(req);
+  if(!v151Active())await adminId(req);
   if(Number(req.headers.get("content-length")||0)>4096)throw new ApiError("Request terlalu besar.",413);
   const raw=await req.text();if(raw.length>4096)throw new ApiError("Request terlalu besar.",413);
   let body:Record<string,unknown>;try{const v=JSON.parse(raw);if(!v||typeof v!=="object"||Array.isArray(v))throw new Error();body=v;}catch{throw new ApiError("JSON tidak valid.");}
+  if(v151Active())await adminId(req,body.action);
   const client=db(),s=scope();
   if(body.action==="catalog"){
    const {data,error}=await client.rpc("cabuci_business_report_catalog_v128",{p_scope:s});

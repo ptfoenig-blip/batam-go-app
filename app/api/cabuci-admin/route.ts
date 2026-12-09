@@ -11,7 +11,7 @@ const json = (data:unknown,status=200,cookie?:string)=>Response.json(data,{statu
 const cookie = (value:string,age:number)=>`${NAME}=${value}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${age}`;
 function tokenFrom(req:Request){const value=req.headers.get('cookie')?.split(';').map(s=>s.trim()).find(s=>s.startsWith(NAME+'='))?.slice(NAME.length+1)??'';return /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(value)&&value.length<3800?value:'';}
 function originOK(req:Request){const origin=req.headers.get('origin');if(!origin||req.headers.get('sec-fetch-site')==='cross-site')return false;try{return new URL(origin).origin===new URL(req.url).origin;}catch{return false;}}
-function forward(req:Request,body:unknown,token=''){return v151Forward(new Request(req.url,{method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},body:JSON.stringify(body)}));}
+function forward(req:Request,body:unknown,token='',session?:Awaited<ReturnType<typeof v151Session>>,module?:'ads'|'business'|'reports',operation?:string){return v151Forward(new Request(req.url,{method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},body:JSON.stringify(body)}),session,module,operation);}
 async function check(token:string):Promise<number>{
  if(!token)return 401;
  const base=process.env.CABUCI_ADS_SUPABASE_URL?.trim(),key=process.env.CABUCI_ADS_SUPABASE_ANON_KEY?.trim(),ids=process.env.CABUCI_ADS_ADMIN_IDS?.split(',').map(x=>x.trim().toLowerCase());
@@ -47,10 +47,12 @@ export async function POST(req:Request){
  }
  const t=tokenFrom(req);
  if(!t)return json({error:'Login admin diperlukan.'},401);
+ let verifiedSession:Awaited<ReturnType<typeof v151Session>>|undefined;
  if(v151Active()){
   const session=await v151Session(t,'check');
   if(session.status!==200)return json({error:session.error},session.status,session.status===401||session.status===403?cookie('',0):undefined);
   if(!v151Authorize(session,b))return json({error:'Anda tidak memiliki izin untuk tindakan ini.'},403);
+  verifiedSession=session;
   if(b.action==='admin_management'){if(!popupMediaPreview||raw.length>4096)return json({error:'Tidak tersedia.'},404);const m=await v151Manage(t,session,b);return json(m.data,m.status,m.status===401?cookie('',0):undefined);}
   if(b.action==='session')return json({ok:true,revision:'V15.1_SESSION_PILOT',scope:'preview',seat:session.seat,role:session.role,display_name:session.display_name,admin_management:popupMediaPreview&&session.seat===1&&session.role==='super_admin'});
  }
@@ -83,8 +85,8 @@ export async function POST(req:Request){
  if(typeof op!=='string'||!(allowed[module] as readonly string[]).includes(op))return json({error:'Operasi modul tidak valid.'},400);
  const handler=module==='ads'?advertising:module==='business'?business:reports;
  // CABUCI_SPONSOR_ADMIN_V135
- // Every original handler independently verifies the Supabase JWT and administrator allowlist.
- const response=await handler(forward(req,payload,t));
+ // Staging uses a server-verified request capability; legacy still verifies JWT and allowlist.
+ const response=await handler(forward(req,payload,t,verifiedSession,module,op));
  const h=new Headers(common);h.set('Content-Type','application/json');if(response.status===401)h.set('Set-Cookie',cookie('',0));
  return new Response(response.body,{status:response.status,headers:h});
  }catch{ return json({error:'Operasi admin gagal. Periksa koneksi server.'},500); }

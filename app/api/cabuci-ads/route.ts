@@ -1,4 +1,4 @@
-import { v151DirectBlocked } from '../../lib/cabuci-admin-session-v151';
+import { v151Active, v151DirectBlocked, v151DownstreamActor } from '../../lib/cabuci-admin-session-v151';
 import { createClient } from "@supabase/supabase-js";
 import { createHash, randomUUID, createHmac, timingSafeEqual } from "node:crypto";
 import { activeCampaign, validCampaign, DISTRICT_TARGETS, CATEGORY_TARGETS, FORMATS, THEMES, PLACEMENTS, TARGETS, MAX_IMAGE_BYTES, MAX_CAMPAIGNS, SLOT_POLICY_FIELDS, DEFAULT_SLOT_POLICY, validSlotPolicy } from "../../cabuci-advertising";
@@ -63,7 +63,8 @@ function gatewayClient(privileged: boolean) {
 function db() { return gatewayClient(true); }
 function authClient() { return gatewayClient(false); }
 function permitted(id: string) { return env("CABUCI_ADS_ADMIN_IDS").split(",").map(x => x.trim().toLowerCase()).includes(id.toLowerCase()); }
-async function adminId(req: Request) {
+async function adminId(req: Request,operation?:unknown) {
+ if(v151Active()){const actor=v151DownstreamActor(req,'ads',operation);if(!actor)throw new ApiError("Akses admin tidak diizinkan.",403);return actor;}
  const token = req.headers.get("authorization")?.match(/^Bearer (\S+)$/i)?.[1];
  if (!token) throw new ApiError("Login admin diperlukan.", 401);
  const { data, error } = await authClient().auth.getUser(token);
@@ -239,7 +240,7 @@ export async function POST(req: Request) {
    if (error || !data.user || !data.session || !permitted(data.user.id)) throw new ApiError("Login atau izin admin tidak valid.", 401);
    return reply({ token: data.session.access_token });
   }
-  const actor = await adminId(req); const client = db();
+  const actor = await adminId(req,body.action); const client = db();
   // V14.5 admin-only queue configuration. Public delivery and activation remain locked.
   if (typeof body.action==='string' && body.action.startsWith('popup_')) {
    if(!sponsorAdminPreview(req))throw new ApiError('Tidak tersedia.',404);

@@ -1,11 +1,28 @@
 // CABUCI V15.1 STEP03B4 — staging Super Admin session pilot.
 import { createHash } from 'node:crypto';
+import { v151Authorize } from './cabuci-admin-rbac-v151';
 const DB='https://ovtkimgnklricbyyrvln.supabase.co';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const internal=new WeakSet<Request>();
 export function v151Active(){return process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='staging'&&process.env.CABUCI_ADMIN_V151_MODE!=='legacy';}
 // Object identity, not a caller-supplied HTTP header. Shared within the unified route.
-export function v151Forward(req:Request){internal.add(req);return req;}
+type DownstreamModule='ads'|'business'|'reports';
+type Authority=Readonly<{actor:string;seat:number;role:string;module:DownstreamModule;operation:string}>;
+const authority=new WeakMap<Request,Authority>();
+export function v151Forward(req:Request,session?:Result,module?:DownstreamModule,operation?:string){
+ internal.add(req);
+ if(v151Active()&&session?.status===200&&typeof session.actor==='string'&&uuid.test(session.actor)&&typeof session.seat==='number'&&typeof session.role==='string'&&module&&typeof operation==='string'&&v151Authorize(session,{action:'module',module,body:{action:operation}})){
+  authority.set(req,Object.freeze({actor:session.actor,seat:session.seat,role:session.role,module,operation}));
+ }
+ return req;
+}
+// No authority can be reconstructed from request headers or JSON fields.
+export function v151DownstreamActor(req:Request,module:DownstreamModule,operation:unknown):string|null{
+ if(!v151Active()||!internal.has(req)||typeof operation!=='string')return null;
+ const a=authority.get(req);
+ if(!a||a.module!==module||a.operation!==operation||!v151Authorize({status:200,seat:a.seat,role:a.role},{action:'module',module,body:{action:operation}}))return null;
+ return a.actor;
+}
 export function v151DirectBlocked(req:Request){return v151Active()&&!internal.has(req);}
 type Result={status:number;error:string;seat?:number;role?:string;display_name?:string;actor?:string};
 const failure=(status:number,error:string):Result=>({status,error});
