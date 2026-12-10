@@ -65,6 +65,11 @@ export async function POST(req:Request){
   if(session.status!==200)return json({error:session.error},session.status,session.status===401||session.status===403?cookie('',0):undefined);
   if(!v151Authorize(session,b))return json({error:'Anda tidak memiliki izin untuk tindakan ini.'},403);
   verifiedSession=session;
+  if(b.action==='storage_budget_v15212'){
+   if(!popupMediaPreview||session.seat!==1||session.role!=='super_admin'||typeof session.actor!=='string'||raw.length>2048||req.headers.get('origin')!=='https://batam-go-app-git-staging-batam-go.vercel.app'||(req.headers.get('cookie')||'').split(';').filter(x=>x.trim().startsWith(NAME+'=')).length!==1)return json({error:'Akses Super Admin staging diperlukan.'},403);
+   const {storageBudget}=await import('../../lib/cabuci-storage-status-v15212');
+   const result=await storageBudget(session.actor,b);return json(result,result.ok?200:409);
+  }
   if(b.action==='storage_status_v15212'){
    if(!popupMediaPreview||session.seat!==1||session.role!=='super_admin'||Object.keys(b).length!==1||req.headers.get('origin')!=='https://batam-go-app-git-staging-batam-go.vercel.app'||(req.headers.get('cookie')||'').split(';').filter(x=>x.trim().startsWith(NAME+'=')).length!==1)return json({error:'Akses Super Admin staging diperlukan.'},403);
    const {storageStatus}=await import('../../lib/cabuci-storage-status-v15212');
