@@ -1,7 +1,7 @@
 import {v151Active} from './cabuci-admin-session-v151';
 const DB='https://ovtkimgnklricbyyrvln.supabase.co';
 const ORIGIN='https://batam-go-app-git-staging-batam-go.vercel.app';
-const views=['advertisers','packages','contracts','payments','links','audit','summary','contract_detail'];
+const views=['advertisers','packages','contracts','payments','links','audit','summary','contract_detail','campaign_choices','expiring'];
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const reply=(data:unknown,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 const fail=(status:number,error:string)=>reply({ok:false,error},status);
@@ -16,7 +16,7 @@ export async function commercialPage(req:Request,s:Session,b:Record<string,unkno
   if(process.env.CABUCI_ADS_SUPABASE_URL?.trim().replace(/\/$/,'')!==DB||!key)return fail(503,'Layanan data belum tersedia.');
   const headers:Record<string,string>={apikey:key,'Content-Type':'application/json'};
   if(!key.startsWith('sb_secret_'))headers.Authorization='Bearer '+key;
-  const r=await fetch(DB+'/rest/v1/rpc/cabuci_business_page_v15212',{method:'POST',headers,body:JSON.stringify({p_scope:'preview',p_view:view,p_page:page,p_size:size,p_search:search,p_contract:contract,p_active_only:active_only}),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000)});
+  const r=await fetch(DB+'/rest/v1/rpc/'+(['campaign_choices','expiring','links'].includes(view)?'cabuci_business_page_v15212b':'cabuci_business_page_v15212'),{method:'POST',headers,body:JSON.stringify({p_scope:'preview',p_view:view,p_page:page,p_size:size,p_search:search,p_contract:contract,p_active_only:active_only}),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000)});
   if(!r.ok)return fail(503,'Data belum tersedia.');const d=await r.json();
   if(d?.ok===false)return fail(d.reason==='not_found'?404:400,'Permintaan data ditolak.');
   if(d?.ok!==true||d.scope!=='preview'||d.view!==view||typeof d.today!=='string')return fail(502,'Respons data tidak valid.');
