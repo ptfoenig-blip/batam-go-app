@@ -1245,6 +1245,9 @@ const CABUCI_CSS = `
 
 `;
 
+const CABUCI_MOBILE_CSS = CABUCI_CSS.replace(/@media\s*\(min-width:\s*(?:768|900|1024|1280|1600)px\)/g, "@media not all");
+
+
 type Account = { id: string; email: string; profile_registered: boolean };
 type Result = { ok?: boolean; account?: Account; remote_logout_confirmed?: boolean };
 function validAccount(a: unknown): a is Account {
@@ -2046,6 +2049,13 @@ function SellerStudioPanel({accountId,onOpen,onSignIn,onChanged}:{accountId:stri
 }
 
 export default function CabuciApp() {
+  const [desktopView, setDesktopView] = useState(false);
+  useEffect(() => {
+    setDesktopView(
+      new URLSearchParams(window.location.search).get("view") === "desktop"
+    );
+  }, []);
+
   useCabuciSoundUnlock();
   const [homeLayout,setHomeLayout]=useState(DEFAULT_LAYOUT);
   useEffect(()=>{const c=new AbortController();fetch('/api/cabuci-layout',{signal:c.signal,credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(d=>{if(!c.signal.aborted&&d?.ok===true&&validLayout(d.config))setHomeLayout(d.config);}).catch(()=>{});return()=>c.abort();},[]);
@@ -2579,7 +2589,7 @@ export default function CabuciApp() {
   return (
     <div className={`cabuci-shell min-h-screen flex justify-center font-sans text-slate-900${activeTab==="home"?" cabuci-layout-home":""}`}>
       <div className="cabuci-app min-h-screen flex flex-col relative" data-cabuci-revision="V13.1_HYBRID_MARKETPLACE">
-        <style>{CABUCI_CSS}</style>{activeTab==="home"&&<style>{layoutCss(homeLayout)}</style>}
+        <style>{desktopView ? CABUCI_CSS : CABUCI_MOBILE_CSS}</style>{activeTab==="home"&&<style>{layoutCss(homeLayout)}</style>}
         {account&&!accountLoading&&!logoutBusy&&<CabuciForeground key={account.id} accountId={account.id} onOpen={()=>changeTab("chat")} onOpenRadar={()=>changeTab("radar")}/>}
         <header className="cabuci-header">
           <div className="cabuci-brand-row">
