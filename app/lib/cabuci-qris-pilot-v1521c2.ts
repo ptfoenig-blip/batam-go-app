@@ -1,0 +1,60 @@
+import {createHash,timingSafeEqual} from 'node:crypto';
+export const ORIGIN='https://batam-go-app-git-staging-batam-go.vercel.app';
+const DB='https://fctgkpsdixykwctepgnv.supabase.co', BASE='https://api.sandbox.midtrans.com', MERCHANT='M416068788';
+type Obj=Record<string,unknown>;
+type Order={id:string;amount_idr:number;transaction_id:string|null;state:string;plan_code:string;rank_level:number;ends_at:string|null};
+export const isOrderId=(v:unknown):v is string=>typeof v==='string'&&/^CABUCI-PILOT-[0-9a-f]{32}$/.test(v);
+const validTransaction=(v:unknown):v is string=>typeof v==='string'&&/^[A-Za-z0-9-]{8,100}$/.test(v);
+const validSecret=(v:string)=>v.length>14&&v.length<=512&&!/[^\x21-\x7e]|:/.test(v);
+export function boundary(req:Request){return process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='staging'&&new URL(req.url).origin===ORIGIN&&process.env.CABUCI_SELLER_SUPABASE_URL?.trim().replace(/\/$/,'')===DB;}
+function config(){const key=(process.env.CABUCI_MIDTRANS_SANDBOX_SERVER_KEY||'').trim(),secret=(process.env.CABUCI_MIDTRANS_SANDBOX_SIGNATURE_SECRET||'').trim();if(process.env.CABUCI_MIDTRANS_SANDBOX_MERCHANT_ID!==MERCHANT||!key.startsWith('SB-Mid-server-')||!validSecret(key)||!validSecret(secret)||key===secret)return null;return {key,secret};}
+export function signed(d:Obj,secret:string){if(!isOrderId(d.order_id)||typeof d.status_code!=='string'||!/^\d{3}$/.test(d.status_code)||typeof d.gross_amount!=='string'||!/^\d{1,9}(?:\.00)?$/.test(d.gross_amount)||typeof d.signature_key!=='string'||! /^[a-f0-9]{128}$/i.test(d.signature_key))return false;const expected=createHash('sha512').update(d.order_id+d.status_code+d.gross_amount+secret).digest();return timingSafeEqual(expected,Buffer.from(d.signature_key,'hex'));}
+export function validateStatus(d:Obj,o:Order,charge=false){
+ if(d.order_id!==o.id||d.merchant_id!==MERCHANT||!validTransaction(d.transaction_id)||(o.transaction_id&&d.transaction_id!==o.transaction_id)||d.currency!=='IDR'||d.payment_type!=='qris'||!/^\d{1,9}(?:\.00)?$/.test(String(d.gross_amount))||Number(d.gross_amount)!==o.amount_idr)throw Error('Identitas pembayaran tidak sesuai.');
+ const state=d.transaction_status;
+ if(typeof state!=='string'||!['pending','settlement','expire','cancel','deny','refund','partial_refund'].includes(state))throw Error('Status pembayaran belum didukung.');
+ if(charge&&(state!=='pending'||String(d.status_code)!=='201'))throw Error('Charge belum dapat dikonfirmasi.');
+ let paid:string|null=null;
+ if(state==='settlement'){
+  if(String(d.status_code)!=='200'||d.fraud_status!=='accept'||typeof d.settlement_time!=='string'||!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(d.settlement_time))throw Error('Settlement belum dapat diverifikasi.');
+  const t=new Date(d.settlement_time.replace(' ','T')+'+07:00');if(!Number.isFinite(t.getTime()))throw Error('Waktu settlement tidak valid.');paid=t.toISOString();
+ }
+ return {transaction:d.transaction_id,amount:o.amount_idr,state,paid};
+}
+async function rpc(op:string,args:Obj={}){const key=process.env.CABUCI_SELLER_SUPABASE_SECRET_KEY?.trim();if(process.env.CABUCI_SELLER_SUPABASE_URL?.trim().replace(/\/$/,'')!==DB||!key?.startsWith('sb_secret_'))throw Error('Konfigurasi Marketplace belum tersedia.');const r=await fetch(DB+'/rest/v1/rpc/cabuci_qris_pilot_v1521c2',{method:'POST',headers:{apikey:key,'Content-Type':'application/json'},body:JSON.stringify({p_scope:'preview',p_op:op,...args}),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('Ledger Sandbox belum tersedia.');return await r.json();}
+async function provider(key:string,path:string,body?:Obj){const r=await fetch(BASE+path,{method:body?'POST':'GET',headers:{Authorization:'Basic '+Buffer.from(key+':').toString('base64'),Accept:'application/json',...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('Midtrans belum dapat dikonfirmasi (HTTP '+r.status+'). Jangan membuat order pengganti.');return await r.json() as Obj;}
+async function apply(o:Order,d:Obj,charge=false){const v=validateStatus(d,o,charge);const result=await rpc('apply',{p_id:o.id,p_transaction:v.transaction,p_amount:v.amount,p_state:v.state,p_paid_at:v.paid});if(result.ok!==true)throw Error('Rekonsiliasi pembayaran ditolak.');return result.order as Order;}
+function withQr(o:Order){return {...o,qr_image_url:o.state==='pending'&&validTransaction(o.transaction_id)?BASE+'/v2/qris/'+o.transaction_id+'/qr-code':null};}
+export async function pilotAdmin(actor:string,b:Obj){
+ try{const c=config();const op=b.operation;
+ if(op==='list'&&Object.keys(b).length===2){const d=await rpc('list',{p_actor:actor});return {...d,gateway_configured:!!c,orders:Array.isArray(d.orders)?d.orders.map(withQr):[]};}
+ if(!c)return {ok:false,error:'Server Key dan Signature Secret Key Sandbox belum dikonfigurasi.'};
+ if(op==='create'&&Object.keys(b).length===3&&typeof b.plan==='string'&&['daily','weekly','monthly'].includes(b.plan)){
+  const r=await rpc('reserve',{p_actor:actor,p_plan:b.plan});if(!r.ok)throw Error('Order Sandbox tidak dapat dibuat.');const o=r.order as Order;
+  // Only the request which created the DB reservation may charge. Timeout recovery uses GET only.
+  if(r.created===true){const d=await provider(c.key,'/v2/charge',{payment_type:'qris',transaction_details:{order_id:o.id,gross_amount:o.amount_idr},qris:{acquirer:'gopay'}});return {ok:true,order:withQr(await apply(o,d,true))};}
+  return {ok:true,order:withQr(o)};
+ }
+ if(op==='status'&&Object.keys(b).length===3&&isOrderId(b.id)){
+  const r=await rpc('get',{p_actor:actor,p_id:b.id});if(!r.ok)throw Error('Order tidak ditemukan.');const o=r.order as Order;
+  return {ok:true,order:withQr(await apply(o,await provider(c.key,'/v2/'+encodeURIComponent(o.id)+'/status')))};
+ }
+ return {ok:false,error:'Permintaan tidak valid.'};
+ }catch(e){return {ok:false,error:e instanceof Error?e.message:'Operasi Sandbox gagal.'};}
+}
+export async function pilotWebhook(req:Request){
+ const reply=(status:number)=>Response.json({ok:status===200},{status,headers:{'Cache-Control':'no-store'}});
+ if(!boundary(req))return reply(404);
+ const c=config();if(!c)return reply(503);
+ if(!req.headers.get('content-type')?.startsWith('application/json'))return reply(415);
+ try{
+  if(Number(req.headers.get('content-length')||0)>16384)return reply(413);
+  const reader=req.body?.getReader();if(!reader)return reply(400);let bytes=0,raw='';const dec=new TextDecoder('utf-8',{fatal:true});try{while(true){const {done,value}=await reader.read();if(done)break;bytes+=value.byteLength;if(bytes>16384){await reader.cancel();return reply(413);}raw+=dec.decode(value,{stream:true});}raw+=dec.decode();}finally{reader.releaseLock();}
+  let d:Obj;try{d=JSON.parse(raw);if(!d||typeof d!=='object'||Array.isArray(d))return reply(400);}catch{return reply(400);}
+  // Ignore other merchant workflows without performing provider calls or mutating data.
+  if(!isOrderId(d.order_id))return reply(200);
+  if(!signed(d,c.secret))return reply(403);
+  const r=await rpc('get',{p_id:d.order_id});if(r.code==='not_found')return reply(200);if(!r.ok)return reply(503);
+  const o=r.order as Order;await apply(o,await provider(c.key,'/v2/'+encodeURIComponent(o.id)+'/status'));return reply(200);
+ }catch{return reply(503);}
+}

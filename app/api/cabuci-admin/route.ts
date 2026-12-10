@@ -65,6 +65,10 @@ export async function POST(req:Request){
   if(session.status!==200)return json({error:session.error},session.status,session.status===401||session.status===403?cookie('',0):undefined);
   if(!v151Authorize(session,b))return json({error:'Anda tidak memiliki izin untuk tindakan ini.'},403);
   verifiedSession=session;
+  if(b.action==='qris_pilot_v1521c2'){
+   if(!popupMediaPreview||session.seat!==1||session.role!=='super_admin'||typeof session.actor!=='string'||raw.length>2048||req.headers.get('origin')!=='https://batam-go-app-git-staging-batam-go.vercel.app'||(req.headers.get('cookie')||'').split(';').filter(x=>x.trim().startsWith(NAME+'=')).length!==1)return json({error:'Akses Super Admin staging diperlukan.'},403);
+   const {pilotAdmin,boundary}=await import('../../lib/cabuci-qris-pilot-v1521c2');if(!boundary(req))return json({error:'Tidak tersedia.'},404);const d=await pilotAdmin(session.actor,b);return json(d,d.ok?200:409);
+  }
   if(b.action==='promotion_status_v1521c2'){
    if(!popupMediaPreview||session.seat!==1||session.role!=='super_admin'||Object.keys(b).length!==1||raw.length>2048||req.headers.get('origin')!=='https://batam-go-app-git-staging-batam-go.vercel.app'||(req.headers.get('cookie')||'').split(';').filter(x=>x.trim().startsWith(NAME+'=')).length!==1)return json({error:'Akses Super Admin staging diperlukan.'},403);
    const {promotionStatus}=await import('../../lib/cabuci-promotion-status-v1521c2');const d=await promotionStatus();return json(d,d.ok?200:503);
