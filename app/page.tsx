@@ -4,7 +4,8 @@ import {CabuciSoundSettings,cabuciNotify,useCabuciSoundUnlock} from './cabuci-so
 import {CabuciForeground,useCabuciOpenThread} from './cabuci-foreground-v138';
 import CabuciPopupDelivery from "./cabuci-popup-delivery-v145";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {DEFAULT_LAYOUT,validLayout,layoutCss} from "./lib/cabuci-layout-v1521b2";
+import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ChangeEvent, FormEvent, ReactNode } from "react";
 import { CabuciRadar } from "./cabuci-radar-v139";
 import { CabuciRadarWanted } from "./cabuci-wanted-v140";
@@ -2055,6 +2056,8 @@ function SellerStudioPanel({accountId,onOpen,onSignIn,onChanged}:{accountId:stri
 
 export default function CabuciApp() {
   useCabuciSoundUnlock();
+  const [homeLayout,setHomeLayout]=useState(DEFAULT_LAYOUT);
+  useEffect(()=>{const c=new AbortController();fetch('/api/cabuci-layout',{signal:c.signal,credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(d=>{if(!c.signal.aborted&&d?.ok===true&&validLayout(d.config))setHomeLayout(d.config);}).catch(()=>{});return()=>c.abort();},[]);
   const [activeTab, setActiveTab] = useState<TabType>("home");
   const [smartSection,setSmartSection]=useState<SmartSection>("radar");
   // V13.1 STEP 04C.3: OTP for existing staging accounts; no legacy chat or publishing calls.
@@ -2582,9 +2585,9 @@ export default function CabuciApp() {
     });
   }
   return (
-    <div className="cabuci-shell min-h-screen flex justify-center font-sans text-slate-900">
+    <div className={`cabuci-shell min-h-screen flex justify-center font-sans text-slate-900${activeTab==="home"?" cabuci-layout-home":""}`}>
       <div className="cabuci-app min-h-screen flex flex-col relative" data-cabuci-revision="V13.1_HYBRID_MARKETPLACE">
-        <style>{CABUCI_CSS}</style>
+        <style>{CABUCI_CSS}</style>{activeTab==="home"&&<style>{layoutCss(homeLayout)}</style>}
         {account&&!accountLoading&&!logoutBusy&&<CabuciForeground key={account.id} accountId={account.id} onOpen={()=>changeTab("chat")} onOpenRadar={()=>changeTab("radar")}/>}
         <header className="cabuci-header">
           <div className="cabuci-brand-row">
@@ -2608,12 +2611,11 @@ export default function CabuciApp() {
         <main className="cabuci-main flex-1" data-cabuci-tab={activeTab}>
           {notice && <div role="status" className={`rounded-xl p-3 text-sm ${notice.error ? "bg-red-50 text-red-800" : "bg-blue-50 text-blue-800"}`}><div className="flex justify-between gap-2"><span>{notice.text}</span><button type="button" aria-label="Tutup pemberitahuan" onClick={() => setNotice(null)}>✕</button></div></div>}
           {(activeTab === "home" || activeTab === "favorites") && <>
-            {activeTab === "home" && <section className="cabuci-categories" aria-label="Kategori iklan">{CATS.map((c) =>
+            {homeLayout.order.map(block=><Fragment key={block}>{block==="categories"?(activeTab === "home" && <section className="cabuci-categories" aria-label="Kategori iklan">{CATS.map((c) =>
               <button type="button" key={c.id} aria-pressed={selectedCategory === c.id} onClick={() => setSelectedCategory(c.id)} className={`cabuci-category ${selectedCategory === c.id && c.id !== "semua" ? "cabuci-category-active" : ""}`}>
                 <Photo src={c.icon} alt="" className="cabuci-category-art" /><span>{c.label}</span>
               </button>)}
-            </section>}
-            {showFeedPromos && topCampaign && (topCampaign.id === "top-original" && !topCampaign.image_hash ?
+            </section>):block==="banner"?(showFeedPromos && topCampaign && (topCampaign.id === "top-original" && !topCampaign.image_hash ?
               <button ref={topVisibilityRef} type="button" className="cabuci-promo" onClick={() => {trackAd(topCampaign.id,"click",audienceContext);activateFeedPromo(asPromo(topCampaign).target);}} aria-label="Jelajahi iklan lokal CABUCI">
                 <span className="cabuci-local-banner-v144">
                   <span className="cabuci-local-banner-copy-v144"><small>JUAL BELI LOKAL</small><strong>Temukan di Batam.</strong><span>Barang incaran, lebih dekat.</span><span className="cabuci-local-banner-cta-v144">Jelajahi iklan <span aria-hidden="true">›</span></span></span>
@@ -2630,14 +2632,13 @@ export default function CabuciApp() {
               <button ref={topVisibilityRef} type="button" className="cabuci-promo" onClick={()=>{trackAd(topCampaign.id,"click",audienceContext);activateFeedPromo(asPromo(topCampaign).target);}} aria-label={`${topCampaign.title} — ${topCampaign.cta}`}>
                 <Photo key={campaignImage(topCampaign)} src={campaignImage(topCampaign)} alt={topCampaign.title} className="cabuci-top-custom-art" />
                 <span className="cabuci-promo-note">PROMO CABUCI</span>
-              </button> : <FeedPromoCard promo={asPromo(topCampaign)} onActivate={activateFeedPromo} context={audienceContext} />)}
-            {activeTab === "home" && <section className="cabuci-discovery-v142" aria-label="Temukan lebih cepat">
+              </button> : <FeedPromoCard promo={asPromo(topCampaign)} onActivate={activateFeedPromo} context={audienceContext} />)):(activeTab === "home" && <section className="cabuci-discovery-v142" aria-label="Temukan lebih cepat">
               <h2>Temukan lebih cepat</h2>
               <div className="cabuci-discovery-modes" role="group" aria-label="Radar dan Wanted">
                 <button type="button" onClick={()=>changeTab("radar","radar")} disabled={busy!==null} className="cabuci-discovery-mode"><UIIcon name="radar"/><span><strong>Radar</strong><small>Pantau incaran</small></span></button>
                 <button type="button" onClick={()=>changeTab("radar","wanted")} disabled={busy!==null} className="cabuci-discovery-mode"><UIIcon name="wanted"/><span><strong>Wanted</strong><small>Barang dicari</small></span></button>
               </div>
-            </section>}
+            </section>)}</Fragment>)}
             {activeTab === "favorites" && <h2 className="cabuci-section-title">Favorit</h2>}
             {activeTab === "home" && <h2 className="cabuci-feed-title-v144">Iklan di Batam</h2>}
             {selectedDistrict !== "Semua Batam" && <button type="button" className={secondary} onClick={() => setSelectedDistrict("Semua Batam")}>{selectedDistrict} · Hapus filter ×</button>}
