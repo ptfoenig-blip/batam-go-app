@@ -21,6 +21,7 @@ export function viewAllowed(role:AdminViewRole,id:string,scope:string,management
   if(id==='analytics')return grants.includes('analytics')||grants.includes('popup');
   return Object.prototype.hasOwnProperty.call(map,id)&&grants.includes(map[id]);
  }
+ if(id==='seller-promotion')return role==='super_admin'&&scope==='preview'&&managementAvailable;
  if(id==='commercial-inquiry')return role==='super_admin'&&scope==='preview'&&managementAvailable;
  if(id==='ad-rates')return role==='super_admin'&&scope==='preview'&&managementAvailable;
  if(id==='layout-studio')return role==='super_admin'&&scope==='preview'&&managementAvailable;
