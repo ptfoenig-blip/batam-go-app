@@ -63,7 +63,7 @@ function due(p:Policy,s:Local,now:number,launch:number){
  // First floating display joins opening at startup. Subsequent displays obey Admin cadence.
  return s.sessionCount===0||(p.interval_mode==='active_browsing'&&s.browse-s.browseAtLast>=p.min_interval_seconds);
 }
-function PopupCreative({display,onClose,onClick,onBroken,opening}:{display:Display;onClose:()=>void;onClick:()=>void;onBroken:()=>void;opening:boolean}){
+export function PopupCreative({display,onClose,onClick,onBroken,opening}:{display:{ad:Pick<Ad,'title'|'cta'>;media:Media};onClose:()=>void;onClick:()=>void;onBroken:()=>void;opening:boolean}){
  const {ad,media}=display;
  const [posterOnly,setPosterOnly]=useState(()=>!!media.poster&&matchMedia('(prefers-reduced-motion: reduce)').matches);
  const artworkRef=useRef<HTMLButtonElement>(null);
