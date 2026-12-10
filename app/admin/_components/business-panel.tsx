@@ -20,7 +20,15 @@ async function request(_url:string,body:unknown,_token="") {return moduleRequest
 const newAdv=()=>({id:"",name:"",pic:"",email:"",phone:"",archived:false,updated_at:""});
 const newPack=()=>({id:"",name:"",priority:25,price:null as number|null,days:30,benefits:"",archived:false,updated_at:""});
 const newContract=(today="")=>({id:"",advertiser_id:"",package_id:"",reference:"",starts_on:today,ends_on:today,amount:"",version:""});
-export default function BusinessAdmin({tab,setTab}:{tab:string;setTab:(value:string)=>void}){
+import BusinessAuditPage from './business-audit-page-v15212';
+export default function BusinessAdmin(props:{tab:string;setTab:(value:string)=>void}){
+ const [preview,setPreview]=useState<boolean|null>(null);
+ useEffect(()=>setPreview(window.location.origin==='https://batam-go-app-git-staging-batam-go.vercel.app'),[]);
+ if(preview===null)return <p role="status">Memuat modul…</p>;
+ if(preview&&props.tab==='Audit')return <BusinessAuditPage/>;
+ return <LegacyBusinessAdmin {...props}/>;
+}
+function LegacyBusinessAdmin({tab,setTab}:{tab:string;setTab:(value:string)=>void}){
  const [canDelete,setCanDelete]=useState(false);
  useEffect(()=>{let live=true;void adminRequest('session').then(d=>{if(live)setCanDelete(d.ok===true&&d.scope==='preview'&&d.seat===1&&d.role==='super_admin'&&d.commercial_smart_delete===true);}).catch(()=>{if(live)setCanDelete(false);});return()=>{live=false;};},[]);
  const token="central";const [data,setData]=useState<Data|null>(null);const [drawer,setDrawer]=useState(false);

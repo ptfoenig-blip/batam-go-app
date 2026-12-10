@@ -3,7 +3,7 @@ type Session={status:number;seat?:number;role?:string;grants?:string[]};
 const rights:Record<string,Record<string,readonly string[]>>={
  wanted:{wanted:['queue','decide']},chat:{chat:['queue','detail','review']},
  popup:{ads:['popup_list','popup_policy','popup_reorder','popup_save','popup_archive','popup_media_upload','popup_media_preview','popup_media_remove','popup_toggle','popup_analytics_report']},
- business:{business:['list','advertiser','package','contract','status','payment','void','link','unlink']},
+ business:{business:['list','page_v15212','advertiser','package','contract','status','payment','void','link','unlink']},
  analytics:{ads:['analytics_report','popup_analytics_report']},reports:{reports:['catalog','report']}
 };
 export function v151Authorize(s:Session,b:Record<string,unknown>):boolean{
