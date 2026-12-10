@@ -24,7 +24,7 @@ export function viewAllowed(role:AdminViewRole,id:string,scope:string,management
  if(id==='admin-management')return role==='super_admin'&&managementAvailable&&scope==='preview';
  if(id==='popup-campaigns')return role==='commercial'&&scope==='preview';
  if(id==='wanted-moderation'&&scope!=='preview')return false;
- if(role==='super_admin'||role==='legacy')return ['overview','wanted-moderation','chat-moderation','campaigns','rotation','analytics','ad-audit','business','advertisers','packages','contracts','payments','business-audit','reports','legacy'].includes(id);
+ if(role==='super_admin'||role==='legacy')return ['overview','wanted-moderation','chat-moderation','campaigns','rotation','analytics','ad-audit','business','advertisers','packages','contracts','payments','business-audit','reports'].includes(id);
  return Object.prototype.hasOwnProperty.call(tabs,role)&&tabs[role].includes(id);
 }
 export const roleTitle:Record<AdminViewRole,string>={legacy:'Administrator',super_admin:'Super Admin',operations:'Operations Admin',support:'Support Admin',commercial:'Commercial Admin',management:'Management Admin',unknown:'Akses tidak tersedia'};
