@@ -4,6 +4,7 @@ import {CabuciSoundSettings,cabuciNotify,useCabuciSoundUnlock} from './cabuci-so
 import {CabuciForeground,useCabuciOpenThread} from './cabuci-foreground-v138';
 import CabuciPopupDelivery from "./cabuci-popup-delivery-v145";
 
+import {FeedCreative} from "./lib/cabuci-feed-creative-v1521b2";
 import {DEFAULT_LAYOUT,validLayout,layoutCss} from "./lib/cabuci-layout-v1521b2";
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ChangeEvent, FormEvent, ReactNode } from "react";
@@ -594,17 +595,7 @@ function compactFeedWidths(entries: readonly FeedEntry[], seed: number): boolean
   return triple;
 }
 
-function PromoArtwork({ format }: { format: PromoFormat }) {
-  // Original lightweight vector creative; not a recycled seller photo or externally hosted image.
-  const art: Record<PromoFormat, ReactNode> = {
-    strip: <><path d="M18 47 58 13l40 34v50H18z" fill="#e0fffb"/><path d="m8 48 50-42 50 42" stroke="#ffdf8d" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round"/><path d="M48 97V64h20v33M29 55h13v14H29zM75 55h13v14H75z" fill="#187a86"/><path d="M13 98h91" stroke="#a9f8df" strokeWidth="5" strokeLinecap="round"/></>,
-    tile: <><path d="m16 62 12-25q4-8 15-8h35q12 0 16 10l10 23 7 7v17H9V73z" fill="#fff4da"/><path d="m35 39-9 20h70l-8-20z" fill="#255277"/><path d="M17 70h20m46 0h20" stroke="#f2a737" strokeWidth="6" strokeLinecap="round"/><circle cx="29" cy="88" r="11" fill="#27354d"/><circle cx="91" cy="88" r="11" fill="#27354d"/><circle cx="29" cy="88" r="4" fill="#d8e3eb"/><circle cx="91" cy="88" r="4" fill="#d8e3eb"/></>,
-    feature: <><path d="M12 48 60 25l48 23-48 24z" fill="#ffdc86"/><path d="M12 48v45l48 22V72z" fill="#f6a84a"/><path d="M108 48v45l-48 22V72z" fill="#ffe0a3"/><path d="m36 37 48 23" stroke="#fff3ce" strokeWidth="10"/><circle cx="94" cy="19" r="17" fill="#fff"/><path d="M94 11v16m-8-8h16" stroke="#7052d2" strokeWidth="4" strokeLinecap="round"/></>,
-    portrait: <><circle cx="60" cy="60" r="48" fill="#c6f4ff" fillOpacity=".18" stroke="#a1f2ff" strokeWidth="2"/><circle cx="60" cy="60" r="33" fill="none" stroke="#a1f2ff" strokeWidth="2"/><circle cx="60" cy="60" r="17" fill="none" stroke="#a1f2ff" strokeWidth="2"/><path d="M60 12v48l37-31" fill="#adfff0" fillOpacity=".4" stroke="#d8fff5" strokeWidth="3"/><circle cx="79" cy="41" r="6" fill="#ffdc83"/><circle cx="42" cy="76" r="4" fill="#fff"/><circle cx="60" cy="60" r="5" fill="#fff"/></>,
-    compact: <><rect x="27" y="12" width="66" height="96" rx="13" fill="#fff5f8"/><path d="M43 23h34M50 97h20" stroke="#d98bae" strokeWidth="4" strokeLinecap="round"/><path d="M60 82 39 62c-14-14 5-29 21-13 16-16 35-1 21 13z" fill="#e95083"/><path d="M101 13v18m-9-9h18M13 81v16m-8-8h16" stroke="#ffde9b" strokeWidth="4" strokeLinecap="round"/></>,
-  };
-  return <svg viewBox="0 0 120 120" className="cabuci-feed-promo-art" aria-hidden="true" focusable="false">{art[format]}</svg>;
-}
+
 // V12.5: best-effort anonymous, batched visibility/click events. No external SDK.
 type AdMetric = {id:string;kind:"impression"|"click";district:AdContext["district"];category:AdContext["category"]};
 // Local daily exposure cap. Keep only today's bounded counts, no extra visitor identifier.
@@ -661,9 +652,7 @@ function FeedPromoCard({ promo, onActivate, context }: { promo: FeedPromo; onAct
   const visibilityRef=useAdVisibility<HTMLElement>(promo.id,true,context,promo.frequencyCap);
   return <aside ref={visibilityRef} className={`cabuci-feed-promo cabuci-feed-${promo.format} cabuci-theme-${promo.theme}`} aria-label={`Promo CABUCI: ${promo.title}`}>
     <button type="button" onClick={() => {trackAd(promo.id,"click",context);onActivate(promo.target);}} className="cabuci-feed-promo-button">
-      <span className="cabuci-feed-promo-badge">PROMO CABUCI</span>
-      {promo.image ? <Photo key={promo.image} src={promo.image} alt={promo.title} className="cabuci-feed-promo-art cabuci-custom-promo-art" /> : <PromoArtwork format={promo.format} />}
-      <span className="cabuci-feed-promo-copy"><strong>{promo.title}</strong><span>{promo.description}</span><span className="cabuci-feed-promo-cta">{promo.cta} <span aria-hidden="true">›</span></span></span>
+      <FeedCreative promo={promo} imageNode={promo.image ? <Photo key={promo.image} src={promo.image} alt={promo.title} className="cabuci-feed-promo-art cabuci-custom-promo-art" /> : undefined} />
     </button>
   </aside>;
 }

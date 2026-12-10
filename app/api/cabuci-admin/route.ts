@@ -65,6 +65,10 @@ export async function POST(req:Request){
   if(session.status!==200)return json({error:session.error},session.status,session.status===401||session.status===403?cookie('',0):undefined);
   if(!v151Authorize(session,b))return json({error:'Anda tidak memiliki izin untuk tindakan ini.'},403);
   verifiedSession=session;
+  if(b.action==='ad_rates_v1521b2'){
+   if(!popupMediaPreview||session.seat!==1||session.role!=='super_admin'||typeof session.actor!=='string'||raw.length>4096||req.headers.get('origin')!=='https://batam-go-app-git-staging-batam-go.vercel.app'||(req.headers.get('cookie')||'').split(';').filter(x=>x.trim().startsWith(NAME+'=')).length!==1)return json({error:'Akses Super Admin staging diperlukan.'},403);
+   const {ratesAdmin}=await import('../../lib/cabuci-ad-rates-server-v1521b2');const d=await ratesAdmin(session.actor,b);return json(d,d.ok?200:409);
+  }
   if(b.action==='layout_v1521b2'){
    if(!popupMediaPreview||session.seat!==1||session.role!=='super_admin'||typeof session.actor!=='string'||raw.length>4096||req.headers.get('origin')!=='https://batam-go-app-git-staging-batam-go.vercel.app'||(req.headers.get('cookie')||'').split(';').filter(x=>x.trim().startsWith(NAME+'=')).length!==1)return json({error:'Akses Super Admin staging diperlukan.'},403);
    const {layoutAdmin}=await import('../../lib/cabuci-layout-server-v1521b2');const d=await layoutAdmin(session.actor,b);return json(d,d.ok?200:409);
