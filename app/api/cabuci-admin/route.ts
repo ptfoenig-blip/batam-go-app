@@ -65,6 +65,11 @@ export async function POST(req:Request){
   if(session.status!==200)return json({error:session.error},session.status,session.status===401||session.status===403?cookie('',0):undefined);
   if(!v151Authorize(session,b))return json({error:'Anda tidak memiliki izin untuk tindakan ini.'},403);
   verifiedSession=session;
+  if(b.action==='storage_status_v15212'){
+   if(!popupMediaPreview||session.seat!==1||session.role!=='super_admin'||Object.keys(b).length!==1||req.headers.get('origin')!=='https://batam-go-app-git-staging-batam-go.vercel.app'||(req.headers.get('cookie')||'').split(';').filter(x=>x.trim().startsWith(NAME+'=')).length!==1)return json({error:'Akses Super Admin staging diperlukan.'},403);
+   const {storageStatus}=await import('../../lib/cabuci-storage-status-v15212');
+   return json(await storageStatus());
+  }
   if(b.action==='module'&&b.module==='business'&&b.body&&typeof b.body==='object'&&!Array.isArray(b.body)&&(b.body as Record<string,unknown>).action==='page_v15212'){
    if(!popupMediaPreview||raw.length>2048||Object.keys(b).length!==3)return json({error:'Pagination hanya tersedia di staging.'},403);
    const {commercialPage}=await import('../../lib/cabuci-business-page-v15212');
