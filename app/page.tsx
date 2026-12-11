@@ -345,6 +345,8 @@ const ALL_DISTRICT = "Semua Batam";
 // options and demo locations until the listing API/data migration is audited.
 const LISTING_DISTRICTS = Array.from(new Set<string>([ALL_DISTRICT, ...BATAM_DISTRICTS]));
 const OFFICIAL_DISTRICTS = DISTRICT_TARGETS.map(d => DISTRICT_LABELS[d]);
+// Listing locations must be actual districts, not the advertising/filter wildcard.
+const SELLER_DISTRICT_TARGETS = DISTRICT_TARGETS.filter(d => d !== "all");
 const DISTRICTS = Array.from(new Set<string>([...OFFICIAL_DISTRICTS, ...LISTING_DISTRICTS]));
 const DEMO_DISTRICTS = LISTING_DISTRICTS.filter((d) => d !== ALL_DISTRICT && d.trim());
 const districtText = (value: string) => value.trim().toLocaleLowerCase("id-ID").replace(/\s+/g, " ");
@@ -1902,7 +1904,7 @@ function StudioManageDialog({row,action,accountId,onClose,onRefresh,onSuccess}:{
   useEffect(()=>()=>controller.current?.abort(),[]);
   const edit=action==="edit",sold=action==="sold";
   const label=edit?"Simpan perubahan":sold?"Tandai terjual":"Tarik iklan";
-  const valid=!edit||(title.trim().length>=3&&title.trim().length<=160&&description.trim().length>=1&&description.trim().length<=2000&&/^\d{1,15}$/.test(price)&&Number.isSafeInteger(Number(price))&&Number(price)>0&&Number(price)<=999999999999999&&CATS.some(c=>c.id===category&&c.id!=="semua")&&DISTRICT_TARGETS.some(d=>d===district));
+  const valid=!edit||(title.trim().length>=3&&title.trim().length<=160&&description.trim().length>=1&&description.trim().length<=2000&&/^\d{1,15}$/.test(price)&&Number.isSafeInteger(Number(price))&&Number(price)>0&&Number(price)<=999999999999999&&CATS.some(c=>c.id===category&&c.id!=="semua")&&SELLER_DISTRICT_TARGETS.some(d=>d===district));
   async function submit(e:FormEvent){
     e.preventDefault();if(lock.current||!valid||!confirmed||reload)return;
     lock.current=true;setBusy(true);setError("");const c=new AbortController();controller.current=c;const timer=window.setTimeout(()=>c.abort(),40000);
@@ -1921,7 +1923,7 @@ function StudioManageDialog({row,action,accountId,onClose,onRefresh,onSuccess}:{
     {edit?<><label className="block text-sm font-semibold">Judul<input className={field} value={title} onChange={e=>setTitle(e.target.value)} minLength={3} maxLength={160} required disabled={busy||reload}/></label>
     <label className="block text-sm font-semibold">Harga (Rp)<input className={field} value={price} inputMode="numeric" onChange={e=>setPrice(e.target.value.replace(/\D/g,"").slice(0,15))} required disabled={busy||reload}/></label>
     <label className="block text-sm font-semibold">Kategori<select className={field} value={category} onChange={e=>setCategory(e.target.value)} required disabled={busy||reload}><option value="">Pilih kategori</option>{CATS.filter(c=>c.id!=="semua").map(c=><option key={c.id} value={c.id}>{c.label}</option>)}</select></label>
-    <label className="block text-sm font-semibold">Lokasi<select className={field} value={district} onChange={e=>setDistrict(e.target.value)} required disabled={busy||reload}><option value="">Pilih lokasi</option>{DISTRICT_TARGETS.map(d=><option key={d} value={d}>{DISTRICT_LABELS[d]}</option>)}</select></label>
+    <label className="block text-sm font-semibold">Lokasi<select className={field} value={district} onChange={e=>setDistrict(e.target.value)} required disabled={busy||reload}><option value="">Pilih lokasi</option>{SELLER_DISTRICT_TARGETS.map(d=><option key={d} value={d}>{DISTRICT_LABELS[d]}</option>)}</select></label>
     <label className="block text-sm font-semibold">Deskripsi<textarea className={field} rows={4} maxLength={2000} value={description} onChange={e=>setDescription(e.target.value)} required disabled={busy||reload}/></label><p className="text-xs text-slate-500">Foto yang sudah tersimpan tidak berubah.</p></>:<><p className="break-words font-bold">{row.title}</p><p className="text-sm text-slate-600">{sold?"Barang akan ditandai terjual dan tidak lagi tampil di marketplace.":"Iklan tidak lagi tampil di marketplace. Data dan foto tetap tersimpan."} Pengaktifan kembali belum tersedia.</p></>}
     <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)} disabled={busy||reload}/>Saya mengonfirmasi {edit?"perubahan ini":sold?"barang sudah terjual":"penarikan iklan ini"}.</label>
     {error&&<p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
@@ -2391,7 +2393,7 @@ export default function CabuciApp() {
     const description = newDesc.trim();
     const price = Number(newPrice);
 
-    const district = DISTRICT_TARGETS.find(d => d === newDistrict);
+    const district = SELLER_DISTRICT_TARGETS.find(d => d === newDistrict);
 
     if (title.length < 3 || !description) {
       tell("Lengkapi nama dan deskripsi barang.", true);
@@ -2649,7 +2651,7 @@ export default function CabuciApp() {
               <label className="block text-xs">Judul<input required maxLength={70} className={field} value={newTitle} onChange={(e) => { setNewTitle(e.target.value); }} /></label>
               <label className="block text-xs">Harga (Rp)<input required inputMode="numeric" pattern="[0-9]+" maxLength={15} className={field} value={newPrice} onChange={(e) => setNewPrice(e.target.value.replace(/\D/g, ""))} /></label>
               <label className="block text-xs">Kategori<select className={field} value={newCategory} onChange={(e) => { setNewCategory(e.target.value as Exclude<Category, "semua">); }}>{CATS.filter((c) => c.id !== "semua").map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select></label>
-              <label className="block text-xs">Lokasi<select required className={field} value={newDistrict} onChange={(e) => setNewDistrict(e.target.value)}><option value="">Pilih kecamatan</option>{DISTRICT_TARGETS.map(d => <option key={d} value={d}>{DISTRICT_LABELS[d]}</option>)}</select></label>
+              <label className="block text-xs">Lokasi<select required className={field} value={newDistrict} onChange={(e) => setNewDistrict(e.target.value)}><option value="">Pilih kecamatan</option>{SELLER_DISTRICT_TARGETS.map(d => <option key={d} value={d}>{DISTRICT_LABELS[d]}</option>)}</select></label>
               <label className="block text-xs">Deskripsi<textarea required maxLength={2000} rows={4} className={field} value={newDesc} onChange={(e) => { setNewDesc(e.target.value); }} /></label>
               <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-3">
                 <div className="flex items-center justify-between">
@@ -2864,7 +2866,7 @@ export default function CabuciApp() {
                     {newTitle}
                   </h3>
                   <p className="text-sm text-slate-500">
-                    {DISTRICT_TARGETS.map(d => ({code:d,label:DISTRICT_LABELS[d]})).find(d => d.code === newDistrict)?.label ?? "Pilih kecamatan"} · {CATS.find(c => c.id === newCategory)?.label ?? newCategory}
+                    {SELLER_DISTRICT_TARGETS.map(d => ({code:d,label:DISTRICT_LABELS[d]})).find(d => d.code === newDistrict)?.label ?? "Pilih kecamatan"} · {CATS.find(c => c.id === newCategory)?.label ?? newCategory}
                   </p>
                 </div>
 
