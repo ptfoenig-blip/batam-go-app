@@ -2111,7 +2111,7 @@ export default function CabuciApp() {
   const [newTitle, setNewTitle] = useState("");
   const [newPrice, setNewPrice] = useState("");
   const [newCategory, setNewCategory] = useState<Exclude<Category, "semua">>("properti");
-  const [newDistrict, setNewDistrict] = useState("Batam Center");
+  const [newDistrict, setNewDistrict] = useState("");
   const [newDesc, setNewDesc] = useState("");
   const [previews, setPreviews] = useState<string[]>([]);
   const sellJobRef = useRef<{
@@ -2148,7 +2148,7 @@ export default function CabuciApp() {
     setSellPreviewIndex(0);
     setSellProgress("");
     setSellUploaded(0);
-    draftOwnerRef.current=null;setDraftOwner(null);setPreviews([]);setNewTitle("");setNewPrice("");setNewDesc("");setNewCategory("properti");setNewDistrict("Batam Center");
+    draftOwnerRef.current=null;setDraftOwner(null);setPreviews([]);setNewTitle("");setNewPrice("");setNewDesc("");setNewCategory("properti");setNewDistrict("");
   }
   function claimSellDraft(id:string){
     if(draftOwnerRef.current!==id){clearSellDraft();draftOwnerRef.current=id;setDraftOwner(id);}
@@ -2391,29 +2391,7 @@ export default function CabuciApp() {
     const description = newDesc.trim();
     const price = Number(newPrice);
 
-    const locationMap: Record<string, string> = {
-      "batam center": "batam-kota",
-      "batam centre": "batam-kota",
-      "batam-kota": "batam-kota",
-      "batu-aji": "batu-aji",
-      "batu-ampar": "batu-ampar",
-      "belakang-padang": "belakang-padang",
-      "bengkong": "bengkong",
-      "bulang": "bulang",
-      "galang": "galang",
-      "lubuk-baja": "lubuk-baja",
-      "nongsa": "nongsa",
-      "sagulung": "sagulung",
-      "sei-beduk": "sei-beduk",
-      "seibeduk": "sei-beduk",
-      "sungai-beduk": "sei-beduk",
-      "sekupang": "sekupang"
-    };
-
-    const rawLocation = newDistrict.trim().toLowerCase();
-    const district =
-      locationMap[rawLocation] ||
-      locationMap[rawLocation.replace(/\s+/g, "-")];
+    const district = DISTRICT_TARGETS.find(d => d === newDistrict);
 
     if (title.length < 3 || !description) {
       tell("Lengkapi nama dan deskripsi barang.", true);
@@ -2671,7 +2649,7 @@ export default function CabuciApp() {
               <label className="block text-xs">Judul<input required maxLength={70} className={field} value={newTitle} onChange={(e) => { setNewTitle(e.target.value); }} /></label>
               <label className="block text-xs">Harga (Rp)<input required inputMode="numeric" pattern="[0-9]+" maxLength={15} className={field} value={newPrice} onChange={(e) => setNewPrice(e.target.value.replace(/\D/g, ""))} /></label>
               <label className="block text-xs">Kategori<select className={field} value={newCategory} onChange={(e) => { setNewCategory(e.target.value as Exclude<Category, "semua">); }}>{CATS.filter((c) => c.id !== "semua").map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select></label>
-              <label className="block text-xs">Lokasi<select className={field} value={newDistrict} onChange={(e) => setNewDistrict(e.target.value)}>{LISTING_DISTRICTS.filter((d) => d !== "Semua Batam").map((d) => <option key={d}>{d}</option>)}</select></label>
+              <label className="block text-xs">Lokasi<select required className={field} value={newDistrict} onChange={(e) => setNewDistrict(e.target.value)}><option value="">Pilih kecamatan</option>{DISTRICT_TARGETS.map(d => <option key={d} value={d}>{DISTRICT_LABELS[d]}</option>)}</select></label>
               <label className="block text-xs">Deskripsi<textarea required maxLength={2000} rows={4} className={field} value={newDesc} onChange={(e) => { setNewDesc(e.target.value); }} /></label>
               <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-3">
                 <div className="flex items-center justify-between">
@@ -2886,7 +2864,7 @@ export default function CabuciApp() {
                     {newTitle}
                   </h3>
                   <p className="text-sm text-slate-500">
-                    {newDistrict} · {CATS.find(c => c.id === newCategory)?.label ?? newCategory}
+                    {DISTRICT_TARGETS.map(d => ({code:d,label:DISTRICT_LABELS[d]})).find(d => d.code === newDistrict)?.label ?? "Pilih kecamatan"} · {CATS.find(c => c.id === newCategory)?.label ?? newCategory}
                   </p>
                 </div>
 
