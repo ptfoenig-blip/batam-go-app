@@ -234,17 +234,20 @@ type MmMedia={kind:'image'|'animation'|'video';mime:string;path:string;bytes:num
 async function multimediaAdmin(req:Request,body:Record<string,unknown>,actor:string,client:ReturnType<typeof db>){
  if(!sponsorAdminPreview(req))throw new ApiError('Tidak tersedia.',404);
  const campaignId=text(body.id,80),op=choice(body.op,['read','media','append','reorder','remove','settings'] as const);
- if(body.action!==(op==='read'||op==='media'?'preview':'save'))throw new ApiError('Aksi tidak valid.',400);
- const c=await client.from(TABLE).select('id,format,archived').eq('id',campaignId).maybeSingle();
+ const placement=choice(body.placement??'commercial_feed',['commercial_feed','opening','floating'] as const);
+ const isPopup=placement!=='commercial_feed',read=op==='read'||op==='media';
+ if(body.action!==(isPopup?(read?'popup_media_preview':'popup_media_upload'):(read?'preview':'save')))throw new ApiError('Aksi tidak valid.',400);
+ if(isPopup&&!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(campaignId))throw new ApiError('ID popup tidak valid.',400);
+ const c=isPopup?await client.from('cabuci_popup_campaigns_v145').select('id,placement,archived').eq('scope','preview').eq('placement',placement).eq('id',campaignId).maybeSingle():await client.from(TABLE).select('id,format,archived').eq('id',campaignId).maybeSingle();
  if(c.error)throw new ApiError('Campaign belum tersedia.',503);
  if(!c.data||c.data.archived)throw new ApiError('Campaign tidak ditemukan.',404);
- const [r,p]=await Promise.all([client.from(MM_TABLE).select(MM_FIELDS).eq('scope','preview').eq('placement','commercial_feed').eq('campaign_id',campaignId).maybeSingle(),client.from(MM_POLICY).select(MM_POLICY_FIELDS).eq('scope','preview').single()]);
+ const [r,p]=await Promise.all([client.from(MM_TABLE).select(MM_FIELDS).eq('scope','preview').eq('placement',placement).eq('campaign_id',campaignId).maybeSingle(),client.from(MM_POLICY).select(MM_POLICY_FIELDS).eq('scope','preview').single()]);
  if(r.error||p.error||!p.data)throw new ApiError('Penyimpanan multimedia belum tersedia.',503);
  const policy=p.data,row=r.data;
  if(row&&row.delivery_enabled!==false)throw new ApiError('Status penayangan tidak valid.',503);
  const items=(row?.media??[]) as MmMedia[];
  if(!Array.isArray(items)||items.length>8)throw new ApiError('Daftar media tidak valid.',503);
- const result=(d:typeof row)=>reply({ok:true,scope:'preview',delivery_enabled:false,policy,format:c.data!.format,draft:d?{version:d.version,media:(d.media as MmMedia[]).map(({path,...m})=>({...m,id:path.split('/').pop()})),autoplay:d.autoplay,interval_seconds:d.interval_seconds,fit:d.fit}:{version:null,media:[],autoplay:true,interval_seconds:policy.default_interval_seconds,fit:'contain'}});
+ const result=(d:typeof row)=>reply({ok:true,scope:'preview',delivery_enabled:false,policy,format:isPopup?placement:(c.data&&'format' in c.data?c.data.format:undefined),draft:d?{version:d.version,media:(d.media as MmMedia[]).map(({path,...m})=>({...m,id:path.split('/').pop()})),autoplay:d.autoplay,interval_seconds:d.interval_seconds,fit:d.fit}:{version:null,media:[],autoplay:true,interval_seconds:policy.default_interval_seconds,fit:'contain'}});
  if(op==='read')return result(row);
  if(op==='media'){
   if(!row||body.version!==row.version)throw new ApiError('Media berubah. Muat ulang.',409);
@@ -298,7 +301,7 @@ async function multimediaAdmin(req:Request,body:Record<string,unknown>,actor:str
   autoplay=body.autoplay;interval_seconds=body.interval_seconds;fit=choice(body.fit,['contain','cover'] as const);
  }
  const values={media:next,autoplay,interval_seconds,fit,version:randomUUID(),updated_by:actor,updated_at:new Date().toISOString()};
- const saved=row?await client.from(MM_TABLE).update(values).eq('id',id).eq('scope','preview').eq('version',row.version).eq('delivery_enabled',false).select(MM_FIELDS).maybeSingle():await client.from(MM_TABLE).insert({...values,id,scope:'preview',placement:'commercial_feed',campaign_id:campaignId,delivery_enabled:false}).select(MM_FIELDS).single();
+ const saved=row?await client.from(MM_TABLE).update(values).eq('id',id).eq('scope','preview').eq('version',row.version).eq('delivery_enabled',false).select(MM_FIELDS).maybeSingle():await client.from(MM_TABLE).insert({...values,id,scope:'preview',placement,campaign_id:campaignId,delivery_enabled:false}).select(MM_FIELDS).single();
  // Do not delete potentially committed uploads on ambiguous transport errors.
  if(saved.error){if(uploaded&&saved.error.code==='23505')await bucket.remove([uploaded]).catch(()=>{});throw new ApiError('Status simpan belum pasti. Muat ulang sebelum mengulangi.',503);}
  if(!saved.data){if(uploaded)await bucket.remove([uploaded]).catch(()=>{});throw new ApiError('Data berubah. Muat ulang.',409);}
@@ -378,8 +381,10 @@ export async function POST(req: Request) {
    return reply({ token: data.session.access_token });
   }
   const actor = await adminId(req,body.action); const client = db();
+  // Popup grants cannot be reused to invoke unrelated feed/ticker/slider handlers.
+  if(typeof body.action==='string'&&body.action.startsWith('popup_')&&(body.ticker!==undefined||body.slider_only===true))throw new ApiError('Aksi tidak valid.',400);
+  if(body.multimedia_only===true){if(body.ticker!==undefined||body.slider_only===true)throw new ApiError('Aksi tidak valid.',400);return await multimediaAdmin(req,body,actor,client);}
   if(body.ticker!==undefined)return await tickerAdmin(req,body,actor,client);
-  if(body.multimedia_only===true)return await multimediaAdmin(req,body,actor,client);
   if(body.slider_only===true)return await sliderAdmin(req,body,actor,client);
   // V14.5 admin-only queue configuration. Public delivery and activation remain locked.
   if (typeof body.action==='string' && body.action.startsWith('popup_')) {

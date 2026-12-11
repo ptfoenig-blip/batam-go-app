@@ -126,7 +126,7 @@ export default function AdvertisingAdmin({view}:{view:"campaigns"|"analytics"|"r
    <h2 className="text-lg font-bold">Advertising Studio</h2><p className="text-xs text-sky-100">Kelola semua format iklan dari satu tempat.</p>
    <div role="group" aria-label="Pilih studio iklan" className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4">{([['feed','▦','Feed & Banner'],['popup','◈','Opening & Floating'],['ticker','↔','Smart Ticker'],['sponsor','◇','Sponsor Chat']] as const).map(([key,icon,label])=><button key={key} type="button" aria-pressed={studioTab===key} disabled={drawer||!!pendingArchive||busy} onClick={()=>{setStudioTab(key);if(key==='popup'||key==='ticker')setVisited(v=>({...v,[key]:true}));}} className={'rounded-xl px-3 py-3 text-left text-sm font-bold transition disabled:opacity-60 '+(studioTab===key?'bg-white text-sky-900 shadow-sm':'bg-white/10 text-white hover:bg-white/20')}><span aria-hidden="true" className="mr-2">{icon}</span>{label}</button>)}</div>
   </header>
-  {visited.popup&&<div hidden={studioTab!=="popup"}><PopupQueueManager/></div>}
+  {visited.popup&&<div hidden={studioTab!=="popup"}><PopupQueueManager active={studioTab==='popup'}/></div>}
   {visited.ticker&&<div hidden={studioTab!=="ticker"}><SmartTickerAdmin/></div>}
   <div hidden={studioTab!=="feed"}><AdsMediaGuide/></div>
  </>}

@@ -32,7 +32,9 @@ export async function POST(req:Request){
  try{
  const raw=await req.text();if(raw.length>bodyLimit)return json({error:'Request terlalu besar.'},413);
  let b:Record<string,unknown>;try{b=JSON.parse(raw);if(!b||typeof b!=='object'||Array.isArray(b))throw Error();}catch{return json({error:'JSON tidak valid.'},400);}
- if(raw.length>380000&&!(popupMediaPreview&&b.action==='module'&&b.module==='ads'&&b.body&&typeof b.body==='object'&&(b.body as Record<string,unknown>).action==='popup_media_upload'))return json({error:'Request terlalu besar.'},413);
+ const uploadBody=b.body&&typeof b.body==='object'&&!Array.isArray(b.body)?b.body as Record<string,unknown>:null;
+ const largeMedia=uploadBody&&(uploadBody.action==='popup_media_upload'||(uploadBody.action==='save'&&uploadBody.multimedia_only===true&&uploadBody.op==='append'&&uploadBody.mime==='video/mp4'&&raw.length<=690000));
+ if(raw.length>380000&&!(popupMediaPreview&&b.action==='module'&&b.module==='ads'&&largeMedia))return json({error:'Request terlalu besar.'},413);
  if(b.action==='admin_register_request'||b.action==='admin_registration_verify'||b.action==='admin_registration_review')return json({error:'Registrasi Admin ditutup.'},404);
  if(b.action==='logout'){if(v151Active()){const token=tokenFrom(req);if(token){const r=await v151Session(token,'logout');if(r.status===503)return json({error:r.error},503);}}return json({ok:true},200,cookie('',0));}
  if(b.action==='staff_login'){
