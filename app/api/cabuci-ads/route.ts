@@ -1,6 +1,7 @@
 import { v151Active, v151DirectBlocked, v151DownstreamActor } from '../../lib/cabuci-admin-session-v151';
 import { createClient } from "@supabase/supabase-js";
 import { createHash, randomUUID, createHmac, timingSafeEqual } from "node:crypto";
+import {inspectCabuciMp4} from "../../lib/cabuci-mp4-inspect-v1521d4b4b2";
 import { activeCampaign, validCampaign, DISTRICT_TARGETS, CATEGORY_TARGETS, FORMATS, THEMES, PLACEMENTS, TARGETS, MAX_IMAGE_BYTES, MAX_CAMPAIGNS, SLOT_POLICY_FIELDS, DEFAULT_SLOT_POLICY, validSlotPolicy } from "../../cabuci-advertising";
 import type { Campaign } from "../../cabuci-advertising";
 export const runtime = "nodejs";
@@ -258,11 +259,14 @@ async function multimediaAdmin(req:Request,body:Record<string,unknown>,actor:str
  const bucket=client.storage.from(MM_BUCKET);
  if(op==='append'){
   if(next.length>=Math.min(8,policy.max_media))throw new ApiError('Jumlah media sudah maksimal.',400);
-  const mime=choice(body.mime,['image/jpeg','image/png','image/webp','image/gif'] as const);
-  const raw=body.media;if(typeof raw!=='string'||raw.length>334000||! /^[A-Za-z0-9+/]+={0,2}$/.test(raw))throw new ApiError('File terlalu besar atau tidak valid.',400);
-  const bytes=Buffer.from(raw,'base64');if(!bytes.length||bytes.length>250000||bytes.toString('base64')!==raw)throw new ApiError('File tidak valid.',400);
+  const mime=choice(body.mime,['image/jpeg','image/png','image/webp','image/gif','video/mp4'] as const);
+  const raw=body.media;if(typeof raw!=='string'||raw.length>(mime==='video/mp4'?666668:334000)||! /^[A-Za-z0-9+/]+={0,2}$/.test(raw))throw new ApiError('File terlalu besar atau tidak valid.',400);
+  const bytes=Buffer.from(raw,'base64');if(!bytes.length||bytes.length>(mime==='video/mp4'?500000:250000)||bytes.toString('base64')!==raw)throw new ApiError('File tidak valid.',400);
+  let kind:MmMedia['kind']='image',width=0,height=0,duration_ms=0;
+  if(mime==='video/mp4'){
+   try{({width,height,duration_ms}=inspectCabuciMp4(bytes,Math.min(15000,policy.max_video_ms)));kind='video';}catch(e){throw new ApiError(e instanceof Error?e.message:'Video tidak valid.',400);}
+  }else{
   const sharp=(await import('sharp')).default;
-  let kind:'image'|'animation'='image',width=0,height=0,duration_ms=0;
   try{
    const img=sharp(bytes,{animated:true,limitInputPixels:24000000,failOn:'error'});const m=await img.metadata();
    const expected={'image/jpeg':'jpeg','image/png':'png','image/webp':'webp','image/gif':'gif'}[mime];
@@ -273,11 +277,12 @@ async function multimediaAdmin(req:Request,body:Record<string,unknown>,actor:str
    else if(mime==='image/gif')throw Error('GIF statis');
    await img.raw().toBuffer();
   }catch{throw new ApiError('Media rusak/tidak sesuai. Maks. 1280 × 1280 px; animasi maks. 120 frame dan 120 detik.',400);}
-  const cap=kind==='animation'?Math.min(250000,policy.max_animation_bytes):Math.min(60000,policy.max_image_bytes);
+  }
+  const cap=kind==='video'?Math.min(500000,policy.max_video_bytes):kind==='animation'?Math.min(250000,policy.max_animation_bytes):Math.min(60000,policy.max_image_bytes);
   if(bytes.length>cap)throw new ApiError('Ukuran media melebihi '+Math.floor(cap/1000)+' KB.',400);
   if(next.reduce((n,m)=>n+m.bytes,0)+bytes.length>Math.min(4000000,policy.max_total_bytes))throw new ApiError('Total kapasitas melebihi batas.',400);
   const sha256=createHash('sha256').update(bytes).digest('hex');if(next.some(m=>m.sha256===sha256))throw new ApiError('Media yang sama sudah ada.',400);
-  const ext={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif'}[mime];
+  const ext={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif','video/mp4':'mp4'}[mime];
   const path=`preview/${id}/${randomUUID()}.${ext}`;
   const put=await bucket.upload(path,bytes,{contentType:mime,cacheControl:'0',upsert:false});if(put.error)throw new ApiError('Upload media gagal.',503);
   uploaded=path;next.push({kind,mime,path,bytes:bytes.length,width,height,duration_ms,sha256});
@@ -341,7 +346,7 @@ export async function POST(req: Request) {
   if (Number(req.headers.get("content-length") || 0) > bodyLimit) throw new ApiError("Ukuran request terlalu besar.", 413);
   const raw = await req.text(); if (raw.length > bodyLimit) throw new ApiError("Ukuran request terlalu besar.", 413);
   let body: Record<string, unknown>; try { body = record(JSON.parse(raw)); } catch { throw new ApiError("JSON tidak valid."); }
-  if(raw.length>360000&&!(sponsorAdminPreview(req)&&body.action==='popup_media_upload'))throw new ApiError("Ukuran request terlalu besar.",413);
+  if(raw.length>360000&&!(sponsorAdminPreview(req)&&(body.action==='popup_media_upload'||(body.action==='save'&&body.multimedia_only===true&&body.op==='append'&&body.mime==='video/mp4'&&raw.length<=680000))))throw new ApiError("Ukuran request terlalu besar.",413);
   if(body.action==='popup_event'){if(raw.length>4096)throw new ApiError('Request terlalu besar.',413);return await popupRecordEvent(req,body);}
   if(body.action==='popup_delivery_media'){if(raw.length>4096)throw new ApiError('Request terlalu besar.',413);return await popupDeliveryMedia(req,body);}
   if (body.action === "analytics_event") { if(raw.length>4096) throw new ApiError("Batch terlalu besar.",413); return await recordAnalytics(req,body); }
