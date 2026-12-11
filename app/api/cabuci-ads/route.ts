@@ -233,9 +233,9 @@ const MM_POLICY_FIELDS='max_media,max_total_bytes,max_image_bytes,max_animation_
 type MmMedia={kind:'image'|'animation'|'video';mime:string;path:string;bytes:number;width:number;height:number;duration_ms:number;sha256:string};
 async function multimediaAdmin(req:Request,body:Record<string,unknown>,actor:string,client:ReturnType<typeof db>){
  if(!sponsorAdminPreview(req))throw new ApiError('Tidak tersedia.',404);
- const campaignId=text(body.id,80),op=choice(body.op,['read','media','append','reorder','remove','settings'] as const);
+ const campaignId=text(body.id,80),op=choice(body.op,['read','media','append','reorder','remove','settings','publication','prepare','pause','resume','rollback'] as const);
  const placement=choice(body.placement??'commercial_feed',['commercial_feed','opening','floating'] as const);
- const isPopup=placement!=='commercial_feed',read=op==='read'||op==='media';
+ const isPopup=placement!=='commercial_feed',read=op==='read'||op==='media'||op==='publication';
  if(body.action!==(isPopup?(read?'popup_media_preview':'popup_media_upload'):(read?'preview':'save')))throw new ApiError('Aksi tidak valid.',400);
  if(isPopup&&!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(campaignId))throw new ApiError('ID popup tidak valid.',400);
  const c=isPopup?await client.from('cabuci_popup_campaigns_v145').select('id,placement,archived').eq('scope','preview').eq('placement',placement).eq('id',campaignId).maybeSingle():await client.from(TABLE).select('id,format,archived').eq('id',campaignId).maybeSingle();
@@ -249,6 +249,47 @@ async function multimediaAdmin(req:Request,body:Record<string,unknown>,actor:str
  if(!Array.isArray(items)||items.length>8)throw new ApiError('Daftar media tidak valid.',503);
  const result=(d:typeof row)=>reply({ok:true,scope:'preview',delivery_enabled:false,policy,format:isPopup?placement:(c.data&&'format' in c.data?c.data.format:undefined),draft:d?{version:d.version,media:(d.media as MmMedia[]).map(({path,...m})=>({...m,id:path.split('/').pop()})),autoplay:d.autoplay,interval_seconds:d.interval_seconds,fit:d.fit}:{version:null,media:[],autoplay:true,interval_seconds:policy.default_interval_seconds,fit:'contain'}});
  if(op==='read')return result(row);
+ // Immutable publication candidates. No public renderer or production activation in this step.
+ if(op==='publication'||op==='prepare'||op==='pause'||op==='resume'||op==='rollback'){
+  const load=async()=>{
+   const r=await client.from('cabuci_mm_publication_v1521u2b').select('revision,current_id,previous_id,paused,updated_at').eq('scope','preview').eq('placement',placement).eq('campaign_id',campaignId).maybeSingle();
+   if(r.error)throw new ApiError('Versi publikasi belum tersedia.',503);
+   if(!r.data)return {revision:null,current_id:null,previous_id:null,paused:false,updated_at:null,draft_version:null,count:0};
+   const x=await client.from('cabuci_mm_snapshots_v1521u2b').select('draft_version,media').eq('id',r.data.current_id).eq('scope','preview').eq('placement',placement).eq('campaign_id',campaignId).single();
+   if(x.error||!x.data||!Array.isArray(x.data.media))throw new ApiError('Versi publikasi tidak valid.',503);
+   return {...r.data,draft_version:x.data.draft_version,count:x.data.media.length};
+  };
+  const current=await load();
+  if(op==='publication')return reply({ok:true,publication:current,renderer_enabled:false});
+  if(body.expected!==current.revision)throw new ApiError('Versi berubah. Muat ulang.',409);
+  if(op!=='prepare'&&!current.current_id)throw new ApiError('Belum ada versi publikasi.',409);
+  if(op==='rollback'&&!current.previous_id)throw new ApiError('Belum ada versi sebelumnya.',409);
+  let snapshot:string|null=null,manifest:MmMedia[]|null=null;
+  if(op==='prepare'){
+   if(!row||body.version!==row.version||!items.length||items.length>policy.max_media)throw new ApiError('Draf berubah atau kosong. Muat ulang.',409);
+   if(current.draft_version===row.version&&!current.paused)throw new ApiError('Draf ini sudah disiapkan.',409);
+   const total=items.reduce((n,m)=>n+m.bytes,0);
+   if(total>policy.max_total_bytes||items.some(m=>m.bytes>(m.kind==='video'?policy.max_video_bytes:m.kind==='animation'?policy.max_animation_bytes:policy.max_image_bytes)||(m.kind==='video'&&m.duration_ms>policy.max_video_ms)))throw new ApiError('Media melampaui batas saat ini.',400);
+   snapshot=randomUUID();manifest=[];
+   const bucket=client.storage.from(MM_BUCKET),written:string[]=[];
+   try{
+    for(const m of items){
+     if(!m.path.startsWith('preview/'+row.id+'/')||!/^preview\/[a-f0-9-]{36}\/[a-f0-9-]{36}\.(jpg|png|webp|gif|mp4)$/.test(m.path)||m.bytes<1||m.bytes>500000)throw new ApiError('Media tidak valid.',503);
+     const dl=await bucket.download(m.path);if(dl.error||!dl.data)throw new ApiError('Media gagal disalin. Muat ulang.',503);
+     const bytes=Buffer.from(await dl.data.arrayBuffer());if(bytes.length!==m.bytes||createHash('sha256').update(bytes).digest('hex')!==m.sha256)throw new ApiError('Integritas media tidak valid.',503);
+     const path='preview/'+snapshot+'/'+randomUUID()+'.'+m.path.split('.').pop();
+     written.push(path);const upload=await bucket.upload(path,bytes,{contentType:m.mime,upsert:false});if(upload.error)throw new ApiError('Salinan media gagal dibuat.',503);
+     manifest.push({...m,path});
+    }
+   }catch(e){if(written.length)await bucket.remove(written).catch(()=>{});throw e;}
+  }
+  const result=await client.rpc('cabuci_mm_prepare_v1521u2b',{p_placement:placement,p_campaign:campaignId,p_expected:current.revision,p_operation:op,p_draft:op==='prepare'?row?.version:null,p_snapshot:snapshot,p_media:manifest,p_actor:actor});
+  // Never delete copies after an ambiguous RPC failure: it may already be committed.
+  if(result.error||!result.data)throw new ApiError('Status simpan belum pasti. Muat ulang sebelum mengulang.',503);
+  if(result.data.conflict){if(manifest?.length)await client.storage.from(MM_BUCKET).remove(manifest.map(m=>m.path)).catch(()=>{});throw new ApiError('Data berubah. Muat ulang.',409);}
+  if(result.data.ok!==true)throw new ApiError('Status publikasi belum pasti. Muat ulang.',503);
+  return reply({ok:true,publication:await load(),renderer_enabled:false});
+ }
  if(op==='media'){
   if(!row||body.version!==row.version)throw new ApiError('Media berubah. Muat ulang.',409);
   const i=body.index;if(typeof i!=='number'||!Number.isInteger(i)||i<0||i>=items.length)throw new ApiError('Media tidak ditemukan.',404);
