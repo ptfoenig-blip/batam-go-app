@@ -224,6 +224,82 @@ async function sliderImage(req:Request,client:ReturnType<typeof db>){
  const j=jpeg(s.data.media[Number(i)]);if(j.image_hash!==s.data.hashes[Number(i)]||Buffer.from(j.image_data,"base64").length>60000)throw new ApiError("Media tidak valid.",404);
  return new Response(new Uint8Array(Buffer.from(j.image_data,"base64")),{headers:{...headers,"Content-Type":"image/jpeg","Content-Disposition":'inline; filename="slide.jpg"',"Cross-Origin-Resource-Policy":"same-origin"}});
 }
+// STEP15D4B4B1: private multimedia draft gateway, existing admin auth only.
+const MM_TABLE='cabuci_multimedia_drafts_v1521d4b4a',MM_POLICY='cabuci_multimedia_policy_v1521d4b4a',MM_BUCKET='cabuci-multimedia-preview-v1521';
+const MM_FIELDS='id,scope,placement,campaign_id,version,media,autoplay,interval_seconds,fit,delivery_enabled';
+const MM_POLICY_FIELDS='max_media,max_total_bytes,max_image_bytes,max_animation_bytes,max_video_bytes,max_video_ms,default_interval_seconds';
+type MmMedia={kind:'image'|'animation'|'video';mime:string;path:string;bytes:number;width:number;height:number;duration_ms:number;sha256:string};
+async function multimediaAdmin(req:Request,body:Record<string,unknown>,actor:string,client:ReturnType<typeof db>){
+ if(!sponsorAdminPreview(req))throw new ApiError('Tidak tersedia.',404);
+ const campaignId=text(body.id,80),op=choice(body.op,['read','media','append','reorder','remove','settings'] as const);
+ if(body.action!==(op==='read'||op==='media'?'preview':'save'))throw new ApiError('Aksi tidak valid.',400);
+ const c=await client.from(TABLE).select('id,format,archived').eq('id',campaignId).maybeSingle();
+ if(c.error)throw new ApiError('Campaign belum tersedia.',503);
+ if(!c.data||c.data.archived)throw new ApiError('Campaign tidak ditemukan.',404);
+ const [r,p]=await Promise.all([client.from(MM_TABLE).select(MM_FIELDS).eq('scope','preview').eq('placement','commercial_feed').eq('campaign_id',campaignId).maybeSingle(),client.from(MM_POLICY).select(MM_POLICY_FIELDS).eq('scope','preview').single()]);
+ if(r.error||p.error||!p.data)throw new ApiError('Penyimpanan multimedia belum tersedia.',503);
+ const policy=p.data,row=r.data;
+ if(row&&row.delivery_enabled!==false)throw new ApiError('Status penayangan tidak valid.',503);
+ const items=(row?.media??[]) as MmMedia[];
+ if(!Array.isArray(items)||items.length>8)throw new ApiError('Daftar media tidak valid.',503);
+ const result=(d:typeof row)=>reply({ok:true,scope:'preview',delivery_enabled:false,policy,format:c.data!.format,draft:d?{version:d.version,media:(d.media as MmMedia[]).map(({path,...m})=>({...m,id:path.split('/').pop()})),autoplay:d.autoplay,interval_seconds:d.interval_seconds,fit:d.fit}:{version:null,media:[],autoplay:true,interval_seconds:policy.default_interval_seconds,fit:'contain'}});
+ if(op==='read')return result(row);
+ if(op==='media'){
+  if(!row||body.version!==row.version)throw new ApiError('Media berubah. Muat ulang.',409);
+  const i=body.index;if(typeof i!=='number'||!Number.isInteger(i)||i<0||i>=items.length)throw new ApiError('Media tidak ditemukan.',404);
+  const m=items[i];if(!m.path.startsWith('preview/'+row.id+'/')||m.bytes>500000)throw new ApiError('Media tidak valid.',503);
+  const dl=await client.storage.from(MM_BUCKET).download(m.path);if(dl.error||!dl.data)throw new ApiError('Media gagal dimuat.',503);
+  const b=Buffer.from(await dl.data.arrayBuffer());if(b.length!==m.bytes||createHash('sha256').update(b).digest('hex')!==m.sha256)throw new ApiError('Media tidak valid.',503);
+  return reply({ok:true,version:row.version,index:i,src:`data:${m.mime};base64,${b.toString('base64')}`});
+ }
+ if(body.version!==(row?.version??null))throw new ApiError('Data berubah. Muat ulang.',409);
+ let next=items.slice(),autoplay=row?.autoplay??true,interval_seconds=row?.interval_seconds??policy.default_interval_seconds,fit=row?.fit??'contain';
+ const id=row?.id??randomUUID();let uploaded:string|null=null,removed:string|null=null;
+ const bucket=client.storage.from(MM_BUCKET);
+ if(op==='append'){
+  if(next.length>=Math.min(8,policy.max_media))throw new ApiError('Jumlah media sudah maksimal.',400);
+  const mime=choice(body.mime,['image/jpeg','image/png','image/webp','image/gif'] as const);
+  const raw=body.media;if(typeof raw!=='string'||raw.length>334000||! /^[A-Za-z0-9+/]+={0,2}$/.test(raw))throw new ApiError('File terlalu besar atau tidak valid.',400);
+  const bytes=Buffer.from(raw,'base64');if(!bytes.length||bytes.length>250000||bytes.toString('base64')!==raw)throw new ApiError('File tidak valid.',400);
+  const sharp=(await import('sharp')).default;
+  let kind:'image'|'animation'='image',width=0,height=0,duration_ms=0;
+  try{
+   const img=sharp(bytes,{animated:true,limitInputPixels:24000000,failOn:'error'});const m=await img.metadata();
+   const expected={'image/jpeg':'jpeg','image/png':'png','image/webp':'webp','image/gif':'gif'}[mime];
+   if(m.format!==expected)throw Error('format');
+   const frames=m.pages??1;width=m.width??0;height=m.pageHeight??m.height??0;
+   if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||width>1280||height>1280||frames<1||frames>120||width*height*frames>24000000)throw Error('dimensi');
+   if(frames>1){if(mime!=='image/gif'&&mime!=='image/webp')throw Error('animasi');kind='animation';duration_ms=(m.delay??[]).reduce((a,b)=>a+Math.max(20,b),0);if(!Number.isInteger(duration_ms)||duration_ms<1||duration_ms>120000)throw Error('durasi');}
+   else if(mime==='image/gif')throw Error('GIF statis');
+   await img.raw().toBuffer();
+  }catch{throw new ApiError('Media rusak/tidak sesuai. Maks. 1280 × 1280 px; animasi maks. 120 frame dan 120 detik.',400);}
+  const cap=kind==='animation'?Math.min(250000,policy.max_animation_bytes):Math.min(60000,policy.max_image_bytes);
+  if(bytes.length>cap)throw new ApiError('Ukuran media melebihi '+Math.floor(cap/1000)+' KB.',400);
+  if(next.reduce((n,m)=>n+m.bytes,0)+bytes.length>Math.min(4000000,policy.max_total_bytes))throw new ApiError('Total kapasitas melebihi batas.',400);
+  const sha256=createHash('sha256').update(bytes).digest('hex');if(next.some(m=>m.sha256===sha256))throw new ApiError('Media yang sama sudah ada.',400);
+  const ext={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif'}[mime];
+  const path=`preview/${id}/${randomUUID()}.${ext}`;
+  const put=await bucket.upload(path,bytes,{contentType:mime,cacheControl:'0',upsert:false});if(put.error)throw new ApiError('Upload media gagal.',503);
+  uploaded=path;next.push({kind,mime,path,bytes:bytes.length,width,height,duration_ms,sha256});
+ }else if(op==='reorder'){
+  if(!row||!Array.isArray(body.order)||body.order.length!==items.length||!body.order.every(i=>typeof i==='number'&&Number.isInteger(i)&&i>=0&&i<items.length)||new Set(body.order).size!==items.length)throw new ApiError('Urutan tidak valid.',400);
+  next=(body.order as number[]).map(i=>items[i]);
+ }else if(op==='remove'){
+  const i=body.index;if(!row||typeof i!=='number'||!Number.isInteger(i)||i<0||i>=items.length)throw new ApiError('Media tidak ditemukan.',404);
+  removed=items[i].path;next.splice(i,1);
+ }else if(op==='settings'){
+  if(typeof body.autoplay!=='boolean'||typeof body.interval_seconds!=='number'||!Number.isInteger(body.interval_seconds)||body.interval_seconds<3||body.interval_seconds>15)throw new ApiError('Pengaturan tidak valid.',400);
+  autoplay=body.autoplay;interval_seconds=body.interval_seconds;fit=choice(body.fit,['contain','cover'] as const);
+ }
+ const values={media:next,autoplay,interval_seconds,fit,version:randomUUID(),updated_by:actor,updated_at:new Date().toISOString()};
+ const saved=row?await client.from(MM_TABLE).update(values).eq('id',id).eq('scope','preview').eq('version',row.version).eq('delivery_enabled',false).select(MM_FIELDS).maybeSingle():await client.from(MM_TABLE).insert({...values,id,scope:'preview',placement:'commercial_feed',campaign_id:campaignId,delivery_enabled:false}).select(MM_FIELDS).single();
+ // Do not delete potentially committed uploads on ambiguous transport errors.
+ if(saved.error){if(uploaded&&saved.error.code==='23505')await bucket.remove([uploaded]).catch(()=>{});throw new ApiError('Status simpan belum pasti. Muat ulang sebelum mengulangi.',503);}
+ if(!saved.data){if(uploaded)await bucket.remove([uploaded]).catch(()=>{});throw new ApiError('Data berubah. Muat ulang.',409);}
+ if(removed){const clean=await bucket.remove([removed]).catch(()=>null);if(!clean||clean.error)console.warn('CABUCI multimedia: object cleanup pending');}
+ return result(saved.data);
+}
+
 export async function GET(req: Request) {
  try {
   if(new URL(req.url).searchParams.get("popup_config")==="1")return await popupConfig(req);
@@ -277,6 +353,7 @@ export async function POST(req: Request) {
    return reply({ token: data.session.access_token });
   }
   const actor = await adminId(req,body.action); const client = db();
+  if(body.multimedia_only===true)return await multimediaAdmin(req,body,actor,client);
   if(body.slider_only===true)return await sliderAdmin(req,body,actor,client);
   // V14.5 admin-only queue configuration. Public delivery and activation remain locked.
   if (typeof body.action==='string' && body.action.startsWith('popup_')) {
