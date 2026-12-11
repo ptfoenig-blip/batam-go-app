@@ -1,4 +1,5 @@
 "use client";
+import SmartTickerAdmin from './smart-ticker-v1521';
 import { useEffect, useState, useRef } from "react";
 import type { FormEvent } from "react";
 import FeedCreativePreview from "./feed-creative-preview-v1521b2";
@@ -116,6 +117,7 @@ export default function AdvertisingAdmin({view}:{view:"campaigns"|"analytics"|"r
  const message=notice?<p role={error?"alert":"status"} className={`rounded-lg border p-3 text-sm font-medium break-words ${error?"border-red-200 bg-red-50 text-red-800":"border-emerald-200 bg-emerald-50 text-emerald-800"}`}>{notice}</p>:null;
  const notification=notice?<div className="fixed bottom-4 right-4 left-4 z-50 sm:left-auto sm:max-w-md" role={error?"alert":"status"}><div className={`flex items-start gap-3 rounded-xl border p-4 shadow-xl ${error?"border-red-300 bg-red-50 text-red-900":"border-emerald-300 bg-emerald-50 text-emerald-900"}`}><div className="min-w-0 flex-1"><p className="font-bold text-sm">{error?"Operasi gagal":"Informasi server"}</p><p className="mt-1 text-sm break-words">{notice}</p></div><button type="button" aria-label="Tutup notifikasi" onClick={()=>setNotice("")} className="shrink-0 rounded-md px-2 py-1 text-lg leading-none">×</button></div></div>:null;
  return <section className="cabuci-module space-y-2">
+ {view==="campaigns"&&<SmartTickerAdmin/>}
  {view==="campaigns"&&<><AdsMediaGuide/><PopupQueueManager/></>}
  {view==="campaigns"&&<div className="grid grid-cols-2 gap-2 md:grid-cols-4">{[["Total",rows.length],["Tayang",rows.filter(c=>activeCampaign(c)).length],["Terjadwal",rows.filter(c=>status(c)==="Terjadwal").length],["Arsip",rows.filter(c=>c.archived).length]].map(([name,n])=><div key={name} className={panel}><p className="text-xs text-slate-500">{name}</p><p className="text-2xl font-bold">{n}</p></div>)}</div>}
  {view==="analytics"&&<><PopupAnalyticsV145/><AnalyticsPanel token={token}/></>}

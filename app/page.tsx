@@ -1,4 +1,5 @@
 "use client";
+import SmartTicker from './cabuci-smart-ticker-v1521';
 import {CabuciPushSettings} from './cabuci-push-settings';
 import {CabuciSoundSettings,cabuciNotify,useCabuciSoundUnlock} from './cabuci-sonic';
 import {CabuciForeground,useCabuciOpenThread} from './cabuci-foreground-v138';
@@ -2697,6 +2698,8 @@ export default function CabuciApp() {
           </div>
         </header>
         <main className="cabuci-main flex-1" data-cabuci-tab={activeTab}>
+          <div id="cabuci-ticker-search" style={{display:"contents"}}/>
+          <SmartTicker eligible={activeTab==="home"&&!onlyFavorites&&!searchQuery.trim()&&!selectedAd&&liveDetailId===null&&!listingChat&&!openedListingChat&&!gate&&!authIntent&&!showLegal&&!busy&&!accountLoading&&!logoutBusy} category={audienceContext.category} district={audienceContext.district} onTarget={target=>{if(target==="none")return;activateFeedPromo(target==="sell"||target==="radar"||target==="favorites"?{tab:target}:{tab:"home",category:target});}}/>
           {notice && <div role="status" className={`rounded-xl p-3 text-sm ${notice.error ? "bg-red-50 text-red-800" : "bg-blue-50 text-blue-800"}`}><div className="flex justify-between gap-2"><span>{notice.text}</span><button type="button" aria-label="Tutup pemberitahuan" onClick={() => setNotice(null)}>✕</button></div></div>}
           {(activeTab === "home" || activeTab === "favorites") && <>
             {homeLayout.order.map(block=><Fragment key={block}>{block==="categories"?(activeTab === "home" && <section className="cabuci-categories" aria-label="Kategori iklan">{CATS.map((c) =>
@@ -2726,7 +2729,7 @@ export default function CabuciApp() {
                 <button type="button" onClick={()=>changeTab("radar","radar")} disabled={busy!==null} className="cabuci-discovery-mode"><UIIcon name="radar"/><span><strong>Radar</strong><small>Pantau incaran</small></span></button>
                 <button type="button" onClick={()=>changeTab("radar","wanted")} disabled={busy!==null} className="cabuci-discovery-mode"><UIIcon name="wanted"/><span><strong>Wanted</strong><small>Barang dicari</small></span></button>
               </div>
-            </section>)}</Fragment>)}
+            </section>)}{block==="categories"&&<div id="cabuci-ticker-category" style={{display:"contents"}}/>}{block==="banner"&&<div id="cabuci-ticker-banner" style={{display:"contents"}}/>}</Fragment>)}
             {activeTab === "favorites" && <h2 className="cabuci-section-title">Favorit</h2>}
             {activeTab === "home" && <h2 className="cabuci-feed-title-v144">Iklan di Batam</h2>}
             {selectedDistrict !== "Semua Batam" && <button type="button" className={secondary} onClick={() => setSelectedDistrict("Semua Batam")}>{selectedDistrict} · Hapus filter ×</button>}

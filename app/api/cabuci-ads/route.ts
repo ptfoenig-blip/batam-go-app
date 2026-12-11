@@ -1,3 +1,4 @@
+import {empty as tickerEmpty,validate as tickerValidate,eligible as tickerEligible} from '../../lib/cabuci-ticker-v1521';
 import { v151Active, v151DirectBlocked, v151DownstreamActor } from '../../lib/cabuci-admin-session-v151';
 import { createClient } from "@supabase/supabase-js";
 import { createHash, randomUUID, createHmac, timingSafeEqual } from "node:crypto";
@@ -305,7 +306,26 @@ async function multimediaAdmin(req:Request,body:Record<string,unknown>,actor:str
  return result(saved.data);
 }
 
+// Smart Ticker: isolated staging configuration, no changes to ad slots.
+const TICKER_TABLE='cabuci_ticker_v1521';
+async function tickerPublic(req:Request){
+ if(!sponsorAdminPreview(req))return reply({config:tickerEmpty});
+ const q=new URL(req.url).searchParams,category=choice(q.get('category'),[...CATEGORY_TARGETS,'unknown'] as const),district=choice(q.get('district'),[...DISTRICT_TARGETS,'unknown'] as const);
+ const r=await db().from(TICKER_TABLE).select('live').eq('scope','preview').single();if(r.error||!r.data)return reply({config:tickerEmpty});
+ try{const c=tickerValidate(r.data.live);return reply({config:{enabled:c.enabled,position:c.position,messages:tickerEligible(c,category,district)}});}catch{return reply({config:tickerEmpty});}
+}
+async function tickerAdmin(req:Request,body:Record<string,unknown>,actor:string,client:ReturnType<typeof db>){
+ if(!sponsorAdminPreview(req))throw new ApiError('Tidak tersedia.',404);
+ const op=choice(body.ticker,['read','save','publish','pause','rollback'] as const);
+ if(body.action!==(op==='read'?'preview':'save'))throw new ApiError('Aksi tidak valid.',400);
+ if(op==='read'){const r=await client.from(TICKER_TABLE).select('revision,draft,live,previous').eq('scope','preview').single();if(r.error||!r.data)throw new ApiError('Smart Ticker belum tersedia.',503);return reply({ok:true,state:r.data});}
+ if(typeof body.revision!=='number'||!Number.isSafeInteger(body.revision)||body.revision<0)throw new ApiError('Muat ulang pengaturan.',409);
+ let config=null;if(op==='save'||op==='publish'){try{config=tickerValidate(body.config);}catch(e){throw new ApiError(e instanceof Error?e.message:'Data tidak valid.',400);}}
+ const r=await client.rpc('cabuci_ticker_change_v1521',{p_revision:body.revision,p_operation:op,p_config:config,p_actor:actor});if(r.error||!r.data)throw new ApiError('Pengaturan gagal disimpan.',503);if(r.data.conflict)throw new ApiError('Data telah berubah. Muat ulang sebelum menyimpan.',409);return reply({ok:true,state:r.data});
+}
+
 export async function GET(req: Request) {
+ if(new URL(req.url).searchParams.get("ticker")==="1"){try{return await tickerPublic(req);}catch{return reply({config:tickerEmpty});}}
  try {
   if(new URL(req.url).searchParams.get("popup_config")==="1")return await popupConfig(req);
   const client = db(); if(new URL(req.url).searchParams.has("slider_image"))return await sliderImage(req,client); const imageId = new URL(req.url).searchParams.get("image");
@@ -358,6 +378,7 @@ export async function POST(req: Request) {
    return reply({ token: data.session.access_token });
   }
   const actor = await adminId(req,body.action); const client = db();
+  if(body.ticker!==undefined)return await tickerAdmin(req,body,actor,client);
   if(body.multimedia_only===true)return await multimediaAdmin(req,body,actor,client);
   if(body.slider_only===true)return await sliderAdmin(req,body,actor,client);
   // V14.5 admin-only queue configuration. Public delivery and activation remain locked.
