@@ -167,7 +167,9 @@ async function popupConfig(req:Request){
  const client=db();
  const [p,c]=await Promise.all([client.from(popupPolicies).select(popupPolicyFields).eq('scope','preview'),client.from(popupCampaigns).select(popupPublicFields).eq('scope','preview').eq('enabled',true).eq('archived',false).order('queue_position').limit(200)]);
  if(p.error||c.error||p.data?.length!==2||!c.data)throw new ApiError('Iklan belum tersedia.',503);
- return reply({ok:true,policies:p.data,campaigns:c.data.filter(x=>activeCampaign(x)&&x.media_kind&&p.data!.some(y=>y.enabled&&y.placement===x.placement))});
+ const maps=await Promise.all([liveMmMap(client,'opening',c.data.filter(x=>x.placement==='opening').map(x=>x.id)),liveMmMap(client,'floating',c.data.filter(x=>x.placement==='floating').map(x=>x.id))]).catch(()=>null);
+ const campaigns=c.data.filter(x=>activeCampaign(x)&&p.data!.some(y=>y.enabled&&y.placement===x.placement)).map(x=>{const mm=maps?.[x.placement==='opening'?0:1].get(x.id);return mm?{...x,mm}:x;}).filter(x=>x.media_kind||('mm' in x&&x.mm));
+ return reply({ok:true,policies:p.data,campaigns});
 }
 async function popupDeliveryMedia(req:Request,body:Record<string,unknown>){
  if(!sponsorAdminPreview(req)||req.headers.get('origin')!==new URL(req.url).origin||req.headers.get('sec-fetch-site')==='cross-site')throw new ApiError('Tidak tersedia.',404);
@@ -177,9 +179,11 @@ async function popupDeliveryMedia(req:Request,body:Record<string,unknown>){
  const client=db();
  const found=await client.from(popupCampaigns).select('id,placement,enabled,archived,starts_at,ends_at,updated_at,audience_district,audience_category,media_kind,media_mime,media_path,media_bytes,media_sha256,media_duration_ms,poster_path,poster_bytes').eq('scope','preview').eq('id',id).eq('updated_at',version).maybeSingle();
  const row=found.data;
- if(found.error||!row||!activeCampaign(row)||!row.media_kind||!(row.audience_district==='all'||row.audience_district===district)||!(row.audience_category==='all'||row.audience_category===category))throw new ApiError('Iklan tidak tersedia.',404);
+ if(found.error||!row||!activeCampaign(row)||!(row.audience_district==='all'||row.audience_district===district)||!(row.audience_category==='all'||row.audience_category===category))throw new ApiError('Iklan tidak tersedia.',404);
  const policy=await client.from(popupPolicies).select('enabled').eq('scope','preview').eq('placement',row.placement).maybeSingle();
  if(policy.error||!policy.data?.enabled)throw new ApiError('Iklan tidak tersedia.',404);
+ if(body.snapshot!==undefined){const mm=(await liveMmMap(client,choice(row.placement,['opening','floating'] as const),[id])).get(id);if(!mm||body.snapshot!==mm.snapshot)throw new ApiError('Versi berubah.',409);return reply({ok:true,id,version,mm,receipt:popupReceipt(req,body,id,row.placement)});}
+ if(!row.media_kind)throw new ApiError('Media tidak tersedia.',404);
  const valid=(p:unknown)=>typeof p==='string'&&p.startsWith('preview/'+id+'/')&&/^preview\/[a-f0-9-]{36}\/[a-f0-9-]{36}\.(jpg|png|webp|gif|mp4)$/.test(p);
  if(!valid(row.media_path)||!['image/jpeg','image/png','image/webp','image/gif','video/mp4'].includes(row.media_mime??''))throw new ApiError('Media tidak tersedia.',404);
  const bucket=client.storage.from('cabuci-popup-preview-v145');
@@ -233,7 +237,7 @@ const MM_POLICY_FIELDS='max_media,max_total_bytes,max_image_bytes,max_animation_
 type MmMedia={kind:'image'|'animation'|'video';mime:string;path:string;bytes:number;width:number;height:number;duration_ms:number;sha256:string};
 async function multimediaAdmin(req:Request,body:Record<string,unknown>,actor:string,client:ReturnType<typeof db>){
  if(!sponsorAdminPreview(req))throw new ApiError('Tidak tersedia.',404);
- const campaignId=text(body.id,80),op=choice(body.op,['read','media','append','reorder','remove','settings','publication','prepare','pause','resume','rollback'] as const);
+ const campaignId=text(body.id,80),op=choice(body.op,['read','media','append','reorder','remove','settings','publication','prepare','pause','resume','rollback','publish','live_pause','live_resume','live_rollback'] as const);
  const placement=choice(body.placement??'commercial_feed',['commercial_feed','opening','floating'] as const);
  const isPopup=placement!=='commercial_feed',read=op==='read'||op==='media'||op==='publication';
  if(body.action!==(isPopup?(read?'popup_media_preview':'popup_media_upload'):(read?'preview':'save')))throw new ApiError('Aksi tidak valid.',400);
@@ -250,18 +254,25 @@ async function multimediaAdmin(req:Request,body:Record<string,unknown>,actor:str
  const result=(d:typeof row)=>reply({ok:true,scope:'preview',delivery_enabled:false,policy,format:isPopup?placement:(c.data&&'format' in c.data?c.data.format:undefined),draft:d?{version:d.version,media:(d.media as MmMedia[]).map(({path,...m})=>({...m,id:path.split('/').pop()})),autoplay:d.autoplay,interval_seconds:d.interval_seconds,fit:d.fit}:{version:null,media:[],autoplay:true,interval_seconds:policy.default_interval_seconds,fit:'contain'}});
  if(op==='read')return result(row);
  // Immutable publication candidates. No public renderer or production activation in this step.
- if(op==='publication'||op==='prepare'||op==='pause'||op==='resume'||op==='rollback'){
+ if(['publication','prepare','pause','resume','rollback','publish','live_pause','live_resume','live_rollback'].includes(op)){
   const load=async()=>{
-   const r=await client.from('cabuci_mm_publication_v1521u2b').select('revision,current_id,previous_id,paused,updated_at').eq('scope','preview').eq('placement',placement).eq('campaign_id',campaignId).maybeSingle();
+   const r=await client.from('cabuci_mm_publication_v1521u2b').select('revision,current_id,previous_id,paused,updated_at,live_id,live_previous_id,live_paused').eq('scope','preview').eq('placement',placement).eq('campaign_id',campaignId).maybeSingle();
    if(r.error)throw new ApiError('Versi publikasi belum tersedia.',503);
-   if(!r.data)return {revision:null,current_id:null,previous_id:null,paused:false,updated_at:null,draft_version:null,count:0};
+   if(!r.data)return {revision:null,current_id:null,previous_id:null,paused:false,updated_at:null,draft_version:null,count:0,live_id:null,live_previous_id:null,live_paused:true};
    const x=await client.from('cabuci_mm_snapshots_v1521u2b').select('draft_version,media').eq('id',r.data.current_id).eq('scope','preview').eq('placement',placement).eq('campaign_id',campaignId).single();
    if(x.error||!x.data||!Array.isArray(x.data.media))throw new ApiError('Versi publikasi tidak valid.',503);
    return {...r.data,draft_version:x.data.draft_version,count:x.data.media.length};
   };
   const current=await load();
-  if(op==='publication')return reply({ok:true,publication:current,renderer_enabled:false});
+  if(op==='publication')return reply({ok:true,publication:current,renderer_enabled:true});
   if(body.expected!==current.revision)throw new ApiError('Versi berubah. Muat ulang.',409);
+  if(['publish','live_pause','live_resume','live_rollback'].includes(op)){
+   const changed=await client.rpc('cabuci_mm_live_change_v1521u2b2',{p_placement:placement,p_campaign:campaignId,p_expected:current.revision,p_operation:op,p_actor:actor});
+   if(changed.error||!changed.data)throw new ApiError('Status tayang belum pasti. Muat ulang.',503);
+   if(changed.data.conflict)throw new ApiError('Versi berubah. Muat ulang.',409);
+   if(changed.data.ok!==true)throw new ApiError('Perubahan belum terkonfirmasi.',503);
+   return reply({ok:true,publication:await load(),renderer_enabled:true});
+  }
   if(op!=='prepare'&&!current.current_id)throw new ApiError('Belum ada versi publikasi.',409);
   if(op==='rollback'&&!current.previous_id)throw new ApiError('Belum ada versi sebelumnya.',409);
   let snapshot:string|null=null,manifest:MmMedia[]|null=null;
@@ -288,7 +299,7 @@ async function multimediaAdmin(req:Request,body:Record<string,unknown>,actor:str
   if(result.error||!result.data)throw new ApiError('Status simpan belum pasti. Muat ulang sebelum mengulang.',503);
   if(result.data.conflict){if(manifest?.length)await client.storage.from(MM_BUCKET).remove(manifest.map(m=>m.path)).catch(()=>{});throw new ApiError('Data berubah. Muat ulang.',409);}
   if(result.data.ok!==true)throw new ApiError('Status publikasi belum pasti. Muat ulang.',503);
-  return reply({ok:true,publication:await load(),renderer_enabled:false});
+  return reply({ok:true,publication:await load(),renderer_enabled:true});
  }
  if(op==='media'){
   if(!row||body.version!==row.version)throw new ApiError('Media berubah. Muat ulang.',409);
@@ -368,10 +379,46 @@ async function tickerAdmin(req:Request,body:Record<string,unknown>,actor:string,
  const r=await client.rpc('cabuci_ticker_change_v1521',{p_revision:body.revision,p_operation:op,p_config:config,p_actor:actor});if(r.error||!r.data)throw new ApiError('Pengaturan gagal disimpan.',503);if(r.data.conflict)throw new ApiError('Data telah berubah. Muat ulang sebelum menyimpan.',409);return reply({ok:true,state:r.data});
 }
 
+// U2B2: only explicitly published immutable snapshots, staging delivery.
+type MmPlace='commercial_feed'|'opening'|'floating';
+async function liveMmMap(client:ReturnType<typeof db>,placement:MmPlace,ids:string[]){
+ const map=new Map<string,{snapshot:string;autoplay:boolean;seconds:number;fit:'contain'|'cover';items:{kind:string;duration_ms:number}[]}>();
+ if(!ids.length)return map;
+ const rows=await client.from('cabuci_mm_publication_v1521u2b').select('campaign_id,live_id').eq('scope','preview').eq('placement',placement).eq('live_paused',false).not('live_id','is',null).in('campaign_id',ids);
+ if(rows.error||!rows.data)return map;
+ const publishedRows=rows.data;const keys=publishedRows.map(x=>x.live_id).filter((x):x is string=>typeof x==='string');if(!keys.length)return map;
+ const snaps=await client.from('cabuci_mm_snapshots_v1521u2b').select('id,campaign_id,media,autoplay,interval_seconds,fit').eq('scope','preview').eq('placement',placement).in('id',keys);
+ if(snaps.error||!snaps.data)return map;
+ for(const x of snaps.data){if(!publishedRows.some(p=>p.live_id===x.id&&p.campaign_id===x.campaign_id)||!Array.isArray(x.media)||x.media.length<1||x.media.length>8||!Number.isInteger(x.interval_seconds)||x.interval_seconds<3||x.interval_seconds>15||typeof x.autoplay!=='boolean'||(x.fit!=='contain'&&x.fit!=='cover'))continue;
+ const items=(x.media as MmMedia[]).map(m=>({kind:m.kind,duration_ms:m.duration_ms}));if(items.some(m=>!['image','animation','video'].includes(m.kind)||!Number.isInteger(m.duration_ms)||m.duration_ms<0))continue;
+ map.set(x.campaign_id,{snapshot:x.id,autoplay:x.autoplay,seconds:x.interval_seconds,fit:x.fit,items});}
+ return map;
+}
+async function mmLiveMedia(req:Request){
+ if(!sponsorAdminPreview(req)||req.headers.get('sec-fetch-site')==='cross-site')throw new ApiError('Tidak tersedia.',404);
+ const q=new URL(req.url).searchParams,id=text(q.get('mm_id'),80),placement=choice(q.get('placement'),['commercial_feed','opening','floating'] as const),snapshot=text(q.get('snapshot'),36);
+ const district=choice(q.get('district'),[...DISTRICT_TARGETS,'unknown'] as const),category=choice(q.get('category'),[...CATEGORY_TARGETS,'unknown'] as const);
+ const client=db(),fields='enabled,archived,starts_at,ends_at,audience_district,audience_category';
+ const c=placement==='commercial_feed'?await client.from(TABLE).select(fields).eq('id',id).maybeSingle():await client.from(popupCampaigns).select(fields).eq('scope','preview').eq('placement',placement).eq('id',id).maybeSingle();
+ if(c.error||!c.data||!activeCampaign(c.data)||!(c.data.audience_district==='all'||c.data.audience_district===district)||!(c.data.audience_category==='all'||c.data.audience_category===category))throw new ApiError('Iklan tidak tersedia.',404);
+ if(placement!=='commercial_feed'){const p=await client.from(popupPolicies).select('enabled').eq('scope','preview').eq('placement',placement).maybeSingle();if(p.error||!p.data?.enabled)throw new ApiError('Iklan tidak tersedia.',404);}
+ const row=await client.from('cabuci_mm_publication_v1521u2b').select('live_id').eq('scope','preview').eq('placement',placement).eq('campaign_id',id).eq('live_paused',false).eq('live_id',snapshot).maybeSingle();
+ if(row.error||!row.data)throw new ApiError('Versi tidak tayang.',404);
+ if(q.get('status')==='1')return reply({ok:true});
+ const n=q.get('slide');if(n===null||!/^\d$/.test(n))throw new ApiError('Slide tidak valid.',404);
+ const s=await client.from('cabuci_mm_snapshots_v1521u2b').select('media').eq('scope','preview').eq('placement',placement).eq('campaign_id',id).eq('id',snapshot).maybeSingle();
+ const m=Array.isArray(s.data?.media)?(s.data.media as MmMedia[])[Number(n)]:null;
+ if(s.error||!m||!m.path.startsWith('preview/'+snapshot+'/')||!/^preview\/[a-f0-9-]{36}\/[a-f0-9-]{36}\.(jpg|png|webp|gif|mp4)$/.test(m.path)||!['image/jpeg','image/png','image/webp','image/gif','video/mp4'].includes(m.mime)||m.bytes<1||m.bytes>500000)throw new ApiError('Media tidak tersedia.',404);
+ const dl=await client.storage.from(MM_BUCKET).download(m.path);if(dl.error||!dl.data)throw new ApiError('Media belum tersedia.',503);
+ const b=Buffer.from(await dl.data.arrayBuffer());if(b.length!==m.bytes||createHash('sha256').update(b).digest('hex')!==m.sha256)throw new ApiError('Media tidak valid.',503);
+ return new Response(new Uint8Array(b),{headers:{...headers,'Content-Type':m.mime,'Content-Disposition':'inline','Cross-Origin-Resource-Policy':'same-origin'}});
+}
+
 export async function GET(req: Request) {
  if(new URL(req.url).searchParams.get("ticker")==="1"){try{return await tickerPublic(req);}catch{return reply({config:tickerEmpty});}}
  try {
   if(new URL(req.url).searchParams.get("popup_config")==="1")return await popupConfig(req);
+  if(new URL(req.url).searchParams.has("mm_id"))return await mmLiveMedia(req);
   const client = db(); if(new URL(req.url).searchParams.has("slider_image"))return await sliderImage(req,client); const imageId = new URL(req.url).searchParams.get("image");
   if (imageId !== null) {
    if (!imageId || imageId.length > 80) throw new ApiError("Foto tidak ditemukan.", 404);
@@ -401,7 +448,9 @@ export async function GET(req: Request) {
     if(!r.error&&r.data){const map=new Map<string,{version:string;enabled:boolean;autoplay:boolean;seconds:number;hashes:string[]}>();for(const s of r.data){if(typeof s.campaign_id==="string"&&typeof s.version==="string"&&/^[a-f0-9-]{36}$/i.test(s.version)&&typeof s.autoplay==="boolean"&&Number.isInteger(s.seconds)&&Array.isArray(s.hashes))map.set(s.campaign_id,s);}campaigns=campaigns.map(c=>{const s=map.get(c.id);if(!s)return {...c,slider:{version:"00000000-0000-4000-8000-000000000001",count:3,autoplay:true,seconds:5,demo:true}};if(!s.enabled||!Array.isArray(s.hashes)||s.hashes.length<2||s.hashes.length>4||!Number.isInteger(s.seconds)||s.seconds<3||s.seconds>15)return c;return {...c,slider:{version:s.version,count:s.hashes.length,autoplay:s.autoplay,seconds:s.seconds}};});}
    }catch{/* Existing campaigns remain available on optional slider failure. */}
   }
-  return reply({ slot_policy: {premium:policy.premium,regular:policy.regular,internal:policy.internal}, campaigns, ...(process.env.VERCEL_ENV === "preview" ? { revision: "V12.7.1" } : {}) });
+  const live=sponsorAdminPreview(req)?await liveMmMap(client,"commercial_feed",campaigns.map(c=>c.id)).catch(()=>null):null;
+  const delivered=campaigns.map(c=>{const mm=live?.get(c.id);return mm?{...c,mm}:c;});
+  return reply({ slot_policy: {premium:policy.premium,regular:policy.regular,internal:policy.internal}, campaigns:delivered, ...(process.env.VERCEL_ENV === "preview" ? { revision: "V12.7.1" } : {}) });
  } catch(e) { return fail(e); }
 }
 export async function POST(req: Request) {

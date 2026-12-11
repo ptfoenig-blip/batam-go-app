@@ -5,6 +5,8 @@ import {CabuciSoundSettings,cabuciNotify,useCabuciSoundUnlock} from './cabuci-so
 import {CabuciForeground,useCabuciOpenThread} from './cabuci-foreground-v138';
 import CabuciPopupDelivery from "./cabuci-popup-delivery-v145";
 import CommercialSliderArt from "./cabuci-commercial-slider-v1521d4b";
+import LiveMultimedia,{getMm} from "./cabuci-multimedia-live-v1521u2b2";
+import type {MmLiveConfig} from "./cabuci-multimedia-live-v1521u2b2";
 
 import {FeedCreative} from "./lib/cabuci-feed-creative-v1521b2";
 import {DEFAULT_LAYOUT,validLayout,layoutCss} from "./lib/cabuci-layout-v1521b2";
@@ -536,10 +538,10 @@ const STAGING_TEST_IDS = new Set([
 // Replace campaign copy/targets with approved sponsor creative only after commercial approval.
 type PromoFormat = "strip" | "tile" | "feature" | "portrait" | "compact";
 type PromoTarget = { tab: "home"; category: Category } | { tab: "sell" | "radar" | "favorites" | "spotlight" };
-type FeedPromo = { slider?: Campaign["slider"]; id: string; format: PromoFormat; theme: string; title: string; description: string; cta: string; target: PromoTarget; image: string; priority: number; placement: Campaign["placement"]; relevanceWeight:number; frequencyCap:number };
+type FeedPromo = { mm?:MmLiveConfig|null; slider?: Campaign["slider"]; id: string; format: PromoFormat; theme: string; title: string; description: string; cta: string; target: PromoTarget; image: string; priority: number; placement: Campaign["placement"]; relevanceWeight:number; frequencyCap:number };
 function asPromo(c: Campaign): FeedPromo {
   const target: PromoTarget = c.target === "sell" || c.target === "radar" || c.target === "favorites" || c.target === "spotlight" ? { tab: c.target } : { tab: "home", category: c.target };
-  return { slider:c.slider, id:c.id, format:c.format === "top" ? "strip" : c.format, theme:c.theme, title:c.title, description:c.description, cta:c.cta, target, image:campaignImage(c), priority:c.priority, placement:c.placement, relevanceWeight:audienceWeight(c), frequencyCap:c.frequency_cap??0 };
+  return { mm:getMm(c), slider:c.slider, id:c.id, format:c.format === "top" ? "strip" : c.format, theme:c.theme, title:c.title, description:c.description, cta:c.cta, target, image:campaignImage(c), priority:c.priority, placement:c.placement, relevanceWeight:audienceWeight(c), frequencyCap:c.frequency_cap??0 };
 }
 type FeedEntry = { kind: "listing"; ad: HybridItem } | { kind: "promo"; promo: FeedPromo };
 function feedRandom(seed: number) {
@@ -658,7 +660,7 @@ function FeedPromoCard({ promo, onActivate, context }: { promo: FeedPromo; onAct
   const visibilityRef=useAdVisibility<HTMLElement>(promo.id,true,context,promo.frequencyCap);
   return <aside ref={visibilityRef} className={`cabuci-feed-promo cabuci-feed-${promo.format} cabuci-theme-${promo.theme}`} aria-label={`Promo CABUCI: ${promo.title}`}>
     <button type="button" onClick={() => {trackAd(promo.id,"click",context);onActivate(promo.target);}} className="cabuci-feed-promo-button">
-      <FeedCreative promo={promo} imageNode={promo.slider ? <CommercialSliderArt key={promo.slider.version} id={promo.id} config={promo.slider} alt={promo.title} className="cabuci-feed-promo-art cabuci-custom-promo-art" fallback={promo.image}/> : promo.image ? <Photo key={promo.image} src={promo.image} alt={promo.title} className="cabuci-feed-promo-art cabuci-custom-promo-art" /> : undefined} />
+      <FeedCreative promo={promo} imageNode={promo.mm ? <LiveMultimedia key={promo.mm.snapshot} id={promo.id} placement="commercial_feed" config={promo.mm} context={context} alt={promo.title} className="cabuci-feed-promo-art cabuci-custom-promo-art" fallback={promo.image?<img src={promo.image} alt={promo.title} className="cabuci-slider-image" loading="lazy"/>:undefined}/> : promo.slider ? <CommercialSliderArt key={promo.slider.version} id={promo.id} config={promo.slider} alt={promo.title} className="cabuci-feed-promo-art cabuci-custom-promo-art" fallback={promo.image}/> : promo.image ? <Photo key={promo.image} src={promo.image} alt={promo.title} className="cabuci-feed-promo-art cabuci-custom-promo-art" /> : undefined} />
     </button>
   </aside>;
 }
@@ -2281,7 +2283,17 @@ export default function CabuciApp() {
       }
     }).catch(()=>{ /* catalog remains available; advertising fails closed */ });
     const timer = window.setInterval(() => setSpotlightIdx((i) => (i + 1) % 1000000), 4000);
-    return () => { controller.abort(); window.clearInterval(timer); };
+    // Preserve the session seed and current feed ordering; refresh only existing campaign metadata in staging.
+    let refreshing=false;
+    const liveTimer=location.origin==='https://batam-go-app-git-staging-batam-go.vercel.app'?window.setInterval(()=>{
+      if(document.hidden||refreshing||signal.aborted)return;refreshing=true;
+      void api('/api/cabuci-ads',undefined,signal).then(data=>{
+       if(signal.aborted||!Array.isArray(data.campaigns)||!data.campaigns.every(validCampaign))return;
+       const fresh=new Map<string,Campaign>(data.campaigns.filter(c=>activeCampaign(c)).map(c=>[c.id,c]));
+       setCampaigns(prev=>prev.flatMap(c=>{const v=fresh.get(c.id);return v?[{...v,mm:getMm(v)}]:[];}));
+      }).catch(()=>{}).finally(()=>{refreshing=false;});
+    },30000):undefined;
+    return () => { controller.abort(); window.clearInterval(timer); if(liveTimer!==undefined)window.clearInterval(liveTimer); };
   }, []);
   useEffect(() => {
     const now=Date.now(); const ends=campaigns.flatMap(c=>c.ends_at ? [Date.parse(c.ends_at)] : []).filter(t=>Number.isFinite(t));
@@ -2411,7 +2423,7 @@ export default function CabuciApp() {
   const eligibleCampaigns=useMemo(()=>{if(!campaigns.length)return [];const counts=readCapCounts();return campaigns.filter(c=>matchesAudience(c,audienceContext)&&(!(c.frequency_cap??0)||(counts[c.id]??0)<(c.frequency_cap??0)));},[campaigns,audienceContext,feedSeed,showFeedPromos]);
   const feedCampaigns = useMemo(()=>eligibleCampaigns.filter(c=>c.format!=="top").map(asPromo),[eligibleCampaigns]);
   const topCampaign = useMemo(()=>chooseCampaigns(eligibleCampaigns.filter(c=>c.format==="top").map(c=>({...c,relevanceWeight:audienceWeight(c)})), 1, feedRandom(feedSeed ^ 0x35a827))[0], [eligibleCampaigns,feedSeed]);
-  const topVisibilityRef=useAdVisibility<HTMLButtonElement>(topCampaign?.id,Boolean(showFeedPromos&&topCampaign&&(topCampaign.id==="top-original"||topCampaign.image_hash||topCampaign.slider)),audienceContext,topCampaign?.frequency_cap??0);
+  const topVisibilityRef=useAdVisibility<HTMLButtonElement>(topCampaign?.id,Boolean(showFeedPromos&&topCampaign&&(topCampaign.id==="top-original"||topCampaign.image_hash||topCampaign.slider||getMm(topCampaign))),audienceContext,topCampaign?.frequency_cap??0);
   const homeFeed = useMemo(() => buildHomeFeed(filteredAds, showFeedPromos, feedSeed, feedCampaigns, slotPolicy), [filteredAds, showFeedPromos, feedSeed, feedCampaigns, slotPolicy]);
   const compactWidths = useMemo(() => compactFeedWidths(homeFeed, feedSeed), [homeFeed, feedSeed]);
   const prios = filteredAds.filter(isDemoListing).filter(a => a.isPriority);
@@ -2706,7 +2718,7 @@ export default function CabuciApp() {
               <button type="button" key={c.id} aria-pressed={selectedCategory === c.id} onClick={() => setSelectedCategory(c.id)} className={`cabuci-category ${selectedCategory === c.id && c.id !== "semua" ? "cabuci-category-active" : ""}`}>
                 <Photo src={c.icon} alt="" className="cabuci-category-art" /><span>{c.label}</span>
               </button>)}
-            </section>):block==="banner"?(showFeedPromos && topCampaign && (topCampaign.id === "top-original" && !topCampaign.image_hash && !topCampaign.slider ?
+            </section>):block==="banner"?(showFeedPromos && topCampaign && (topCampaign.id === "top-original" && !topCampaign.image_hash && !topCampaign.slider && !getMm(topCampaign) ?
               <button ref={topVisibilityRef} type="button" className="cabuci-promo" onClick={() => {trackAd(topCampaign.id,"click",audienceContext);activateFeedPromo(asPromo(topCampaign).target);}} aria-label="Jelajahi iklan lokal CABUCI">
                 <span className="cabuci-local-banner-v144">
                   <span className="cabuci-local-banner-copy-v144"><small>JUAL BELI LOKAL</small><strong>Temukan di Batam.</strong><span>Barang incaran, lebih dekat.</span><span className="cabuci-local-banner-cta-v144">Jelajahi iklan <span aria-hidden="true">›</span></span></span>
@@ -2719,9 +2731,9 @@ export default function CabuciApp() {
                     <path d="M31 99h38m46-9h37" stroke="#053c8a" strokeWidth="4" strokeLinecap="round"/>
                   </svg>
                 </span>
-              </button> : (topCampaign.image_hash || topCampaign.slider) ?
+              </button> : (topCampaign.image_hash || topCampaign.slider || getMm(topCampaign)) ?
               <button ref={topVisibilityRef} type="button" className="cabuci-promo" onClick={()=>{trackAd(topCampaign.id,"click",audienceContext);activateFeedPromo(asPromo(topCampaign).target);}} aria-label={`${topCampaign.title} — ${topCampaign.cta}`}>
-                {topCampaign.slider ? <CommercialSliderArt key={topCampaign.slider.version} id={topCampaign.id} config={topCampaign.slider} alt={topCampaign.title} className="cabuci-top-custom-art" fallback={campaignImage(topCampaign)} top/> : <Photo key={campaignImage(topCampaign)} src={campaignImage(topCampaign)} alt={topCampaign.title} className="cabuci-top-custom-art" />}
+                {getMm(topCampaign) ? <LiveMultimedia key={getMm(topCampaign)!.snapshot} id={topCampaign.id} placement="commercial_feed" config={getMm(topCampaign)!} context={audienceContext} alt={topCampaign.title} className="cabuci-top-custom-art" fallback={topCampaign.image_hash?<img src={campaignImage(topCampaign)} alt={topCampaign.title} className="cabuci-slider-image" loading="lazy"/>:undefined}/> : topCampaign.slider ? <CommercialSliderArt key={topCampaign.slider.version} id={topCampaign.id} config={topCampaign.slider} alt={topCampaign.title} className="cabuci-top-custom-art" fallback={campaignImage(topCampaign)} top/> : <Photo key={campaignImage(topCampaign)} src={campaignImage(topCampaign)} alt={topCampaign.title} className="cabuci-top-custom-art" />}
                 <span className="cabuci-promo-note">PROMO CABUCI</span>
               </button> : <FeedPromoCard promo={asPromo(topCampaign)} onActivate={activateFeedPromo} context={audienceContext} />)):(activeTab === "home" && <section className="cabuci-discovery-v142" aria-label="Temukan lebih cepat">
               <h2>Temukan lebih cepat</h2>

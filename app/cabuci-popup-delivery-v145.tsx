@@ -1,12 +1,14 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
 import type {AdContext,Campaign as LegacyCampaign} from './cabuci-advertising';
+import LiveMultimedia,{getMm} from './cabuci-multimedia-live-v1521u2b2';
+import type {MmLiveConfig} from './cabuci-multimedia-live-v1521u2b2';
 type Placement='opening'|'floating';
 type Target=LegacyCampaign['target'];
 type Policy={placement:Placement;enabled:boolean;rotation:'sequence'|'weighted'|'shuffle';session_idle_seconds:number;allow_first_launch:boolean;interval_mode:'session'|'active_browsing';min_interval_seconds:number;initial_browse_seconds:number;visible_seconds:number;max_per_session:number;max_per_day:number};
 type Ad={id:string;placement:Placement;queue_position:number;title:string;cta:string;target:Target;priority:number;starts_at:string|null;ends_at:string|null;audience_district:string;audience_category:string;frequency_cap:number;media_kind:string;updated_at:string};
 type Config={policies:Policy[];campaigns:Ad[]};
-type Media={media:string;poster:string|null;kind:string;duration_ms:number;receipt:string|null};
+type Media={media:string;poster:string|null;kind:string;duration_ms:number;receipt:string|null;mm?:MmLiveConfig;mmId?:string;mmPlacement?:Placement;mmContext?:AdContext};
 type Display={ad:Ad;media:Media};
 type Local={session:string;lastSeen:number;first:boolean;day:string;dayCount:number;sessionCount:number;campaigns:Record<string,number>;lastId:string;lastPos:number;lastShown:number;browse:number;browseAtLast:number;dismissed:boolean;openingTried:boolean};
 const HOST='https://batam-go-app-git-staging-batam-go.vercel.app';
@@ -43,8 +45,10 @@ function popupTrack(receipt:string|null,kind:'impression'|'click'|'dismiss'){
  void fetch(ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'popup_event',receipt,kind}),keepalive:true,cache:'no-store'}).catch(()=>{});
 }
 async function getMedia(ad:Ad,context:AdContext,signal:AbortSignal,session:string):Promise<Media>{
- const r=await fetch(ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'popup_delivery_media',id:ad.id,version:ad.updated_at,...context,visitor:popupVisitor(),session}),cache:'no-store',signal});
+ const mm=getMm(ad);
+ const r=await fetch(ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'popup_delivery_media',id:ad.id,version:ad.updated_at,...context,visitor:popupVisitor(),session,...(mm?{snapshot:mm.snapshot}:{})}),cache:'no-store',signal});
  if(!r.ok)throw Error('Media');const d=await r.json();
+ if(mm){const published=getMm(d);if(d.ok!==true||d.id!==ad.id||d.version!==ad.updated_at||!published||published.snapshot!==mm.snapshot)throw Error('Media');return {media:'',poster:null,kind:'multimedia',duration_ms:0,receipt:typeof d.receipt==='string'&&d.receipt.length<=1500?d.receipt:null,mm:published,mmId:ad.id,mmPlacement:ad.placement,mmContext:context};}
  if(d.ok!==true||d.id!==ad.id||d.version!==ad.updated_at||!['image/jpeg','image/png','image/webp','image/gif','video/mp4'].includes(d.mime)||typeof d.media!=='string'||!d.media.startsWith('data:'+d.mime+';base64,')||d.media.length>1000100||!(d.poster===null||typeof d.poster==='string'&&d.poster.startsWith('data:image/jpeg;base64,')&&d.poster.length<54000)||d.kind!==ad.media_kind)throw Error('Media');
  const image=new Image();image.src=d.poster??d.media;if(d.kind!=='video'||d.poster)await image.decode();else throw Error('Poster');
  return {media:d.media,poster:d.poster,kind:d.kind,duration_ms:d.duration_ms,receipt:typeof d.receipt==='string'&&d.receipt.length<=1500?d.receipt:null};
@@ -82,7 +86,7 @@ export function PopupCreative({display,onClose,onClick,onBroken,opening}:{displa
   },100);
   return()=>{clearInterval(timer);io.disconnect();document.removeEventListener('visibilitychange',reset);};
  },[media.receipt]);
- const artwork=media.kind==='video'&&!posterOnly?<video src={media.media} poster={media.poster??undefined} autoPlay muted playsInline preload="auto" onError={()=>{if(media.poster)setPosterOnly(true);else onBroken();}} style={{width:'100%',height:'100%',objectFit:'contain',display:'block',pointerEvents:'none'}}/>:<img src={posterOnly&&media.poster?media.poster:media.media} alt={ad.title} onError={()=>{if(media.poster&&!posterOnly)setPosterOnly(true);else onBroken();}} style={{width:'100%',height:'100%',objectFit:'contain',display:'block'}}/>;
+ const artwork=media.mm&&media.mmId&&media.mmPlacement&&media.mmContext?<LiveMultimedia key={media.mm.snapshot} id={media.mmId} placement={media.mmPlacement} config={media.mm} context={media.mmContext} alt={ad.title}/>:media.kind==='video'&&!posterOnly?<video data-cabuci-ad-video src={media.media} poster={media.poster??undefined} autoPlay muted playsInline preload="auto" onPlay={e=>{document.querySelectorAll<HTMLVideoElement>("video[data-cabuci-ad-video]").forEach(v=>{if(v!==e.currentTarget&&!v.paused)v.pause();});}} onError={()=>{if(media.poster)setPosterOnly(true);else onBroken();}} style={{width:'100%',height:'100%',objectFit:'contain',display:'block',pointerEvents:'none'}}/>:<img src={posterOnly&&media.poster?media.poster:media.media} alt={ad.title} onError={()=>{if(media.poster&&!posterOnly)setPosterOnly(true);else onBroken();}} style={{width:'100%',height:'100%',objectFit:'contain',display:'block'}}/>;
  return <div style={{position:'relative',background:'#fff',borderRadius:opening?15:12,boxShadow:opening?'0 10px 36px #0005':'0 3px 12px #0f23433d'}}>
   <button type="button" aria-label={opening?'Tutup iklan pembuka':'Tutup iklan mengambang'} onClick={onClose} style={{position:'absolute',right:-8,top:-10,width:44,height:44,borderRadius:'50%',background:'white',color:'#334155',border:'1px solid #dbe4ee',fontSize:27,lineHeight:1,zIndex:2,boxShadow:'0 2px 8px #0003'}}>×</button>
   <div style={{fontSize:opening?10:9,color:'#64748b',padding:opening?'5px 10px':'3px 6px'}}>Iklan</div>
@@ -147,7 +151,7 @@ export default function CabuciPopupDelivery({eligible,context,onTarget}:{eligibl
      if(now-lastActivity<60000){s.lastSeen=now;if(placement==='floating'&&allowed()&&!current.current.floating&&!current.current.opening)s.browse+=elapsed;}
      write(placement,s);
      const d=current.current[placement];
-     if(d){const live=config.campaigns.find(a=>a.id===d.ad.id&&a.updated_at===d.ad.updated_at);if(!p.enabled||!live||(live.ends_at&&Date.parse(live.ends_at)<=now))close(placement,'auto');continue;}
+     if(d){const live=config.campaigns.find(a=>a.id===d.ad.id&&a.updated_at===d.ad.updated_at);if(!p.enabled||!live||(live.ends_at&&Date.parse(live.ends_at)<=now))close(placement,'auto');else if(d.media.mm){const next=getMm(live);if(next&&next.snapshot!==d.media.mm.snapshot){current.current[placement]={ad:live,media:{...d.media,mm:next,mmContext:ctx}};publish();}}continue;}
      const candidates=config.campaigns.filter(a=>a.placement===placement&&active(a,ctx)&&(!a.frequency_cap||(s.campaigns[a.id]??0)<a.frequency_cap));
      const cached=prepared.get(placement);
      if(cached){
