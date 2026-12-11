@@ -3,7 +3,9 @@ export const FORMATS = ["top", "strip", "tile", "feature", "portrait", "compact"
 export const THEMES = ["aqua", "sunset", "violet", "ocean", "rose"] as const;
 export const PLACEMENTS = ["auto", "early", "middle", "late"] as const;
 export const TARGETS = ["semua", "properti", "otomotif", "elektronik", "perkakas", "lainnya", "sell", "radar", "favorites", "spotlight"] as const;
+export type CommercialSliderConfig = {version:string; count:number; autoplay:boolean; seconds:number};
 export type Campaign = {
+  slider?: CommercialSliderConfig;
   id: string; format: typeof FORMATS[number]; theme: typeof THEMES[number]; placement: typeof PLACEMENTS[number];
   title: string; description: string; cta: string; target: typeof TARGETS[number]; priority: number;
   enabled: boolean; archived: boolean; starts_at: string | null; ends_at: string | null;
@@ -41,10 +43,14 @@ export function activeCampaign(c: Pick<Campaign,"enabled"|"archived"|"starts_at"
   return c.enabled && !c.archived && (!c.starts_at || Date.parse(c.starts_at) <= now) && (!c.ends_at || Date.parse(c.ends_at) > now);
 }
 export function campaignImage(c: Campaign) { return c.image_hash ? `/api/cabuci-ads?image=${encodeURIComponent(c.id)}&v=${encodeURIComponent(c.updated_at)}` : ""; }
+export function validCommercialSlider(v:unknown):v is CommercialSliderConfig {
+ if(!v||typeof v!=="object")return false;const x=v as CommercialSliderConfig;
+ return typeof x.version==="string"&&/^[a-f0-9-]{36}$/i.test(x.version)&&Number.isInteger(x.count)&&x.count>=2&&x.count<=4&&typeof x.autoplay==="boolean"&&Number.isInteger(x.seconds)&&x.seconds>=3&&x.seconds<=15;
+}
 export function validCampaign(v: unknown): v is Campaign {
   if (!v || typeof v !== "object") return false;
   const c = v as Campaign;
-  return validAudience(c) && typeof c.id === "string" && FORMATS.includes(c.format) && THEMES.includes(c.theme) && PLACEMENTS.includes(c.placement) && TARGETS.includes(c.target) && typeof c.title === "string" && typeof c.description === "string" && typeof c.cta === "string" && Number.isInteger(c.priority) && typeof c.enabled === "boolean" && typeof c.archived === "boolean" && typeof c.updated_at === "string" && (c.image_hash === null || typeof c.image_hash === "string") && (c.starts_at === null || typeof c.starts_at === "string") && (c.ends_at === null || typeof c.ends_at === "string");
+  return (c.slider===undefined||validCommercialSlider(c.slider)) && validAudience(c) && typeof c.id === "string" && FORMATS.includes(c.format) && THEMES.includes(c.theme) && PLACEMENTS.includes(c.placement) && TARGETS.includes(c.target) && typeof c.title === "string" && typeof c.description === "string" && typeof c.cta === "string" && Number.isInteger(c.priority) && typeof c.enabled === "boolean" && typeof c.archived === "boolean" && typeof c.updated_at === "string" && (c.image_hash === null || typeof c.image_hash === "string") && (c.starts_at === null || typeof c.starts_at === "string") && (c.ends_at === null || typeof c.ends_at === "string");
 }
 
 // V12.4: bounded, editable five-slot allocation. Priority 0 is house;

@@ -3,6 +3,7 @@ import {CabuciPushSettings} from './cabuci-push-settings';
 import {CabuciSoundSettings,cabuciNotify,useCabuciSoundUnlock} from './cabuci-sonic';
 import {CabuciForeground,useCabuciOpenThread} from './cabuci-foreground-v138';
 import CabuciPopupDelivery from "./cabuci-popup-delivery-v145";
+import CommercialSliderArt from "./cabuci-commercial-slider-v1521d4b";
 
 import {FeedCreative} from "./lib/cabuci-feed-creative-v1521b2";
 import {DEFAULT_LAYOUT,validLayout,layoutCss} from "./lib/cabuci-layout-v1521b2";
@@ -534,10 +535,10 @@ const STAGING_TEST_IDS = new Set([
 // Replace campaign copy/targets with approved sponsor creative only after commercial approval.
 type PromoFormat = "strip" | "tile" | "feature" | "portrait" | "compact";
 type PromoTarget = { tab: "home"; category: Category } | { tab: "sell" | "radar" | "favorites" | "spotlight" };
-type FeedPromo = { id: string; format: PromoFormat; theme: string; title: string; description: string; cta: string; target: PromoTarget; image: string; priority: number; placement: Campaign["placement"]; relevanceWeight:number; frequencyCap:number };
+type FeedPromo = { slider?: Campaign["slider"]; id: string; format: PromoFormat; theme: string; title: string; description: string; cta: string; target: PromoTarget; image: string; priority: number; placement: Campaign["placement"]; relevanceWeight:number; frequencyCap:number };
 function asPromo(c: Campaign): FeedPromo {
   const target: PromoTarget = c.target === "sell" || c.target === "radar" || c.target === "favorites" || c.target === "spotlight" ? { tab: c.target } : { tab: "home", category: c.target };
-  return { id:c.id, format:c.format === "top" ? "strip" : c.format, theme:c.theme, title:c.title, description:c.description, cta:c.cta, target, image:campaignImage(c), priority:c.priority, placement:c.placement, relevanceWeight:audienceWeight(c), frequencyCap:c.frequency_cap??0 };
+  return { slider:c.slider, id:c.id, format:c.format === "top" ? "strip" : c.format, theme:c.theme, title:c.title, description:c.description, cta:c.cta, target, image:campaignImage(c), priority:c.priority, placement:c.placement, relevanceWeight:audienceWeight(c), frequencyCap:c.frequency_cap??0 };
 }
 type FeedEntry = { kind: "listing"; ad: HybridItem } | { kind: "promo"; promo: FeedPromo };
 function feedRandom(seed: number) {
@@ -656,7 +657,7 @@ function FeedPromoCard({ promo, onActivate, context }: { promo: FeedPromo; onAct
   const visibilityRef=useAdVisibility<HTMLElement>(promo.id,true,context,promo.frequencyCap);
   return <aside ref={visibilityRef} className={`cabuci-feed-promo cabuci-feed-${promo.format} cabuci-theme-${promo.theme}`} aria-label={`Promo CABUCI: ${promo.title}`}>
     <button type="button" onClick={() => {trackAd(promo.id,"click",context);onActivate(promo.target);}} className="cabuci-feed-promo-button">
-      <FeedCreative promo={promo} imageNode={promo.image ? <Photo key={promo.image} src={promo.image} alt={promo.title} className="cabuci-feed-promo-art cabuci-custom-promo-art" /> : undefined} />
+      <FeedCreative promo={promo} imageNode={promo.slider ? <CommercialSliderArt key={promo.slider.version} id={promo.id} config={promo.slider} alt={promo.title} className="cabuci-feed-promo-art cabuci-custom-promo-art" fallback={promo.image}/> : promo.image ? <Photo key={promo.image} src={promo.image} alt={promo.title} className="cabuci-feed-promo-art cabuci-custom-promo-art" /> : undefined} />
     </button>
   </aside>;
 }
@@ -1022,6 +1023,17 @@ const CABUCI_CSS = `
 .cabuci-category-art { display:block; width:74px; height:49px; object-fit:contain; mix-blend-mode:multiply; }
 .cabuci-listings { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:11px; align-items:start; }
 .cabuci-custom-promo-art { object-fit:contain; border-radius:8px; }
+.cabuci-app .cabuci-commercial-slider { position:relative; pointer-events:auto; display:block; overflow:hidden; touch-action:pan-y; }
+.cabuci-app .cabuci-commercial-slider-top { width:100%; aspect-ratio:666/150; }
+.cabuci-app .cabuci-feed-strip .cabuci-commercial-slider,.cabuci-app .cabuci-feed-feature .cabuci-commercial-slider { position:absolute; aspect-ratio:5/4; }
+.cabuci-commercial-slider .cabuci-slider-image { display:block; width:100%; height:100%; object-fit:contain; }
+.cabuci-commercial-slider-top .cabuci-slider-image { object-fit:cover; }
+.cabuci-slider-prev,.cabuci-slider-next { position:absolute; top:50%; transform:translateY(-50%); background:#0008; color:white; font-size:15px; line-height:20px; width:17px; text-align:center; border-radius:4px; z-index:2; }
+.cabuci-slider-prev { left:1px; }.cabuci-slider-next { right:1px; }
+.cabuci-slider-dots { position:absolute; left:50%; transform:translateX(-50%); bottom:3px; display:flex; gap:3px; background:#0006; padding:3px; border-radius:10px; }
+.cabuci-slider-dots i { display:block; width:5px; height:5px; border-radius:50%; background:#ffffff70; }.cabuci-slider-dots i.active { background:white; }
+.cabuci-slider-unavailable { display:grid; place-items:center; width:100%; height:100%; font-size:11px; }
+
 .cabuci-top-custom-art { display:block; width:100%; height:auto; aspect-ratio:666/150; object-fit:cover; }
 /* V11 native promotional placements: styles isolated from the approved header and listing cards. */
 .cabuci-feed-promo { position:relative; min-width:0; overflow:hidden; border-radius:14px; color:#fff; box-shadow:0 5px 10px #33415522; isolation:isolate; align-self:stretch; }
@@ -2397,7 +2409,7 @@ export default function CabuciApp() {
   const eligibleCampaigns=useMemo(()=>{if(!campaigns.length)return [];const counts=readCapCounts();return campaigns.filter(c=>matchesAudience(c,audienceContext)&&(!(c.frequency_cap??0)||(counts[c.id]??0)<(c.frequency_cap??0)));},[campaigns,audienceContext,feedSeed,showFeedPromos]);
   const feedCampaigns = useMemo(()=>eligibleCampaigns.filter(c=>c.format!=="top").map(asPromo),[eligibleCampaigns]);
   const topCampaign = useMemo(()=>chooseCampaigns(eligibleCampaigns.filter(c=>c.format==="top").map(c=>({...c,relevanceWeight:audienceWeight(c)})), 1, feedRandom(feedSeed ^ 0x35a827))[0], [eligibleCampaigns,feedSeed]);
-  const topVisibilityRef=useAdVisibility<HTMLButtonElement>(topCampaign?.id,Boolean(showFeedPromos&&topCampaign&&(topCampaign.id==="top-original"||topCampaign.image_hash)),audienceContext,topCampaign?.frequency_cap??0);
+  const topVisibilityRef=useAdVisibility<HTMLButtonElement>(topCampaign?.id,Boolean(showFeedPromos&&topCampaign&&(topCampaign.id==="top-original"||topCampaign.image_hash||topCampaign.slider)),audienceContext,topCampaign?.frequency_cap??0);
   const homeFeed = useMemo(() => buildHomeFeed(filteredAds, showFeedPromos, feedSeed, feedCampaigns, slotPolicy), [filteredAds, showFeedPromos, feedSeed, feedCampaigns, slotPolicy]);
   const compactWidths = useMemo(() => compactFeedWidths(homeFeed, feedSeed), [homeFeed, feedSeed]);
   const prios = filteredAds.filter(isDemoListing).filter(a => a.isPriority);
@@ -2690,7 +2702,7 @@ export default function CabuciApp() {
               <button type="button" key={c.id} aria-pressed={selectedCategory === c.id} onClick={() => setSelectedCategory(c.id)} className={`cabuci-category ${selectedCategory === c.id && c.id !== "semua" ? "cabuci-category-active" : ""}`}>
                 <Photo src={c.icon} alt="" className="cabuci-category-art" /><span>{c.label}</span>
               </button>)}
-            </section>):block==="banner"?(showFeedPromos && topCampaign && (topCampaign.id === "top-original" && !topCampaign.image_hash ?
+            </section>):block==="banner"?(showFeedPromos && topCampaign && (topCampaign.id === "top-original" && !topCampaign.image_hash && !topCampaign.slider ?
               <button ref={topVisibilityRef} type="button" className="cabuci-promo" onClick={() => {trackAd(topCampaign.id,"click",audienceContext);activateFeedPromo(asPromo(topCampaign).target);}} aria-label="Jelajahi iklan lokal CABUCI">
                 <span className="cabuci-local-banner-v144">
                   <span className="cabuci-local-banner-copy-v144"><small>JUAL BELI LOKAL</small><strong>Temukan di Batam.</strong><span>Barang incaran, lebih dekat.</span><span className="cabuci-local-banner-cta-v144">Jelajahi iklan <span aria-hidden="true">›</span></span></span>
@@ -2703,9 +2715,9 @@ export default function CabuciApp() {
                     <path d="M31 99h38m46-9h37" stroke="#053c8a" strokeWidth="4" strokeLinecap="round"/>
                   </svg>
                 </span>
-              </button> : topCampaign.image_hash ?
+              </button> : (topCampaign.image_hash || topCampaign.slider) ?
               <button ref={topVisibilityRef} type="button" className="cabuci-promo" onClick={()=>{trackAd(topCampaign.id,"click",audienceContext);activateFeedPromo(asPromo(topCampaign).target);}} aria-label={`${topCampaign.title} — ${topCampaign.cta}`}>
-                <Photo key={campaignImage(topCampaign)} src={campaignImage(topCampaign)} alt={topCampaign.title} className="cabuci-top-custom-art" />
+                {topCampaign.slider ? <CommercialSliderArt key={topCampaign.slider.version} id={topCampaign.id} config={topCampaign.slider} alt={topCampaign.title} className="cabuci-top-custom-art" fallback={campaignImage(topCampaign)} top/> : <Photo key={campaignImage(topCampaign)} src={campaignImage(topCampaign)} alt={topCampaign.title} className="cabuci-top-custom-art" />}
                 <span className="cabuci-promo-note">PROMO CABUCI</span>
               </button> : <FeedPromoCard promo={asPromo(topCampaign)} onActivate={activateFeedPromo} context={audienceContext} />)):(activeTab === "home" && <section className="cabuci-discovery-v142" aria-label="Temukan lebih cepat">
               <h2>Temukan lebih cepat</h2>

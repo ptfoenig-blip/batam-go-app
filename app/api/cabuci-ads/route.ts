@@ -195,10 +195,37 @@ async function popupDeliveryMedia(req:Request,body:Record<string,unknown>){
  return reply({ok:true,id,version,kind:row.media_kind,mime:row.media_mime,media:`data:${row.media_mime};base64,${bytes.toString('base64')}`,poster,duration_ms:row.media_duration_ms,receipt:popupReceipt(req,body,id,row.placement)});
 }
 
+// STEP15D4B: isolated, staged artwork rotation, with existing admin permission checks.
+const SLIDER_TABLE="cabuci_campaign_slider_v1521d4b";
+function sliderPayload(row:{version:string;enabled:boolean;autoplay:boolean;seconds:number;media:string[]}|null){return row?{version:row.version,enabled:row.enabled,autoplay:row.autoplay,seconds:row.seconds,media:row.media}:{version:null,enabled:false,autoplay:true,seconds:5,media:[]};}
+async function sliderAdmin(req:Request,body:Record<string,unknown>,actor:string,client:ReturnType<typeof db>){
+ if(!sponsorAdminPreview(req))throw new ApiError("Tidak tersedia.",404);
+ const id=text(body.id,80);const campaign=await client.from(TABLE).select("id,archived").eq("id",id).maybeSingle();
+ if(campaign.error||!campaign.data||campaign.data.archived)throw new ApiError("Campaign tidak tersedia.",404);
+ const fields="version,enabled,autoplay,seconds,media";
+ if(body.action==="preview") {const r=await client.from(SLIDER_TABLE).select(fields).eq("campaign_id",id).eq("scope","preview").maybeSingle();if(r.error)throw new ApiError("Penyimpanan carousel belum tersedia.",503);return reply({ok:true,slider:sliderPayload(r.data)});}
+ if(body.action!=="save")throw new ApiError("Aksi carousel tidak valid.");
+ const s=record(body.slider);if(typeof s.enabled!=="boolean"||typeof s.autoplay!=="boolean"||typeof s.seconds!=="number"||!Number.isInteger(s.seconds)||s.seconds<3||s.seconds>15||!Array.isArray(s.media)||s.media.length>4||(s.enabled&&s.media.length<2)||!(s.version===null||typeof s.version==="string"&&/^[a-f0-9-]{36}$/i.test(s.version)))throw new ApiError("Konfigurasi carousel tidak valid.");
+ const slides=s.media.map(v=>{const j=jpeg(v);if(Buffer.from(j.image_data,"base64").length>60000)throw new ApiError("Foto carousel maksimal 60 KB setelah kompresi.");return j;});
+ const hashes=slides.map(x=>x.image_hash);if(new Set(hashes).size!==hashes.length)throw new ApiError("Gunakan foto berbeda.");
+ const values={enabled:s.enabled,autoplay:s.autoplay,seconds:s.seconds,media:slides.map(x=>x.image_data),hashes,version:randomUUID(),updated_by:actor,updated_at:new Date().toISOString()};
+ const r=s.version===null?await client.from(SLIDER_TABLE).insert({...values,campaign_id:id,scope:"preview"}).select(fields).single():await client.from(SLIDER_TABLE).update(values).eq("campaign_id",id).eq("scope","preview").eq("version",s.version).select(fields).maybeSingle();
+ if(r.error)throw new ApiError(r.error.code==="23505"?"Carousel telah berubah. Muat ulang.":"Carousel gagal disimpan.",r.error.code==="23505"?409:503);
+ if(!r.data)throw new ApiError("Carousel telah berubah. Muat ulang.",409);return reply({ok:true,slider:sliderPayload(r.data)});
+}
+async function sliderImage(req:Request,client:ReturnType<typeof db>){
+ if(!sponsorAdminPreview(req))throw new ApiError("Tidak tersedia.",404);
+ const p=new URL(req.url).searchParams,id=text(p.get("slider_image"),80),version=text(p.get("version"),36),i=p.get("slide");
+ if(!/^[a-f0-9-]{36}$/i.test(version)||i===null||! /^[0-3]$/.test(i))throw new ApiError("Media tidak tersedia.",404);
+ const [c,s]=await Promise.all([client.from(TABLE).select("enabled,archived,starts_at,ends_at").eq("id",id).maybeSingle(),client.from(SLIDER_TABLE).select("enabled,media,hashes").eq("campaign_id",id).eq("scope","preview").eq("version",version).maybeSingle()]);
+ if(c.error||s.error||!c.data||!activeCampaign(c.data)||!s.data?.enabled||!Array.isArray(s.data.media)||s.data.media.length<2||!s.data.media[Number(i)])throw new ApiError("Media tidak tersedia.",404);
+ const j=jpeg(s.data.media[Number(i)]);if(j.image_hash!==s.data.hashes[Number(i)]||Buffer.from(j.image_data,"base64").length>60000)throw new ApiError("Media tidak valid.",404);
+ return new Response(new Uint8Array(Buffer.from(j.image_data,"base64")),{headers:{...headers,"Content-Type":"image/jpeg","Content-Disposition":'inline; filename="slide.jpg"',"Cross-Origin-Resource-Policy":"same-origin"}});
+}
 export async function GET(req: Request) {
  try {
   if(new URL(req.url).searchParams.get("popup_config")==="1")return await popupConfig(req);
-  const client = db(); const imageId = new URL(req.url).searchParams.get("image");
+  const client = db(); if(new URL(req.url).searchParams.has("slider_image"))return await sliderImage(req,client); const imageId = new URL(req.url).searchParams.get("image");
   if (imageId !== null) {
    if (!imageId || imageId.length > 80) throw new ApiError("Foto tidak ditemukan.", 404);
    const { data, error } = await client.from(TABLE).select("enabled,archived,starts_at,ends_at,image_data").eq("id", imageId).maybeSingle();
@@ -220,7 +247,14 @@ export async function GET(req: Request) {
   }
   const policyResult = await client.from(POLICY_TABLE).select(SLOT_POLICY_FIELDS).eq("id",1).maybeSingle();
   const policy = policyResult.error || !validSlotPolicy(policyResult.data) ? DEFAULT_SLOT_POLICY : policyResult.data;
-  return reply({ slot_policy: {premium:policy.premium,regular:policy.regular,internal:policy.internal}, campaigns: checkedCampaigns(data ?? []).filter(c=>activeCampaign(c)), ...(process.env.VERCEL_ENV === "preview" ? { revision: "V12.7.1" } : {}) });
+  let campaigns=checkedCampaigns(data ?? []).filter(c=>activeCampaign(c));
+  if(sponsorAdminPreview(req)&&campaigns.length){
+   // No media bytes are included in the public campaign response.
+   try{const r=await client.from(SLIDER_TABLE).select("campaign_id,version,enabled,autoplay,seconds,hashes").eq("scope","preview").eq("enabled",true).in("campaign_id",campaigns.map(c=>c.id)).limit(MAX_CAMPAIGNS);
+    if(!r.error&&r.data){const map=new Map<string,{version:string;autoplay:boolean;seconds:number;hashes:string[]}>();for(const s of r.data){if(typeof s.campaign_id==="string"&&typeof s.version==="string"&&/^[a-f0-9-]{36}$/i.test(s.version)&&typeof s.autoplay==="boolean"&&Number.isInteger(s.seconds)&&Array.isArray(s.hashes))map.set(s.campaign_id,s);}campaigns=campaigns.map(c=>{const s=map.get(c.id);if(!s||!Array.isArray(s.hashes)||s.hashes.length<2||s.hashes.length>4||!Number.isInteger(s.seconds)||s.seconds<3||s.seconds>15)return c;return {...c,slider:{version:s.version,count:s.hashes.length,autoplay:s.autoplay,seconds:s.seconds}};});}
+   }catch{/* Existing campaigns remain available on optional slider failure. */}
+  }
+  return reply({ slot_policy: {premium:policy.premium,regular:policy.regular,internal:policy.internal}, campaigns, ...(process.env.VERCEL_ENV === "preview" ? { revision: "V12.7.1" } : {}) });
  } catch(e) { return fail(e); }
 }
 export async function POST(req: Request) {
@@ -241,6 +275,7 @@ export async function POST(req: Request) {
    return reply({ token: data.session.access_token });
   }
   const actor = await adminId(req,body.action); const client = db();
+  if(body.slider_only===true)return await sliderAdmin(req,body,actor,client);
   // V14.5 admin-only queue configuration. Public delivery and activation remain locked.
   if (typeof body.action==='string' && body.action.startsWith('popup_')) {
    if(!sponsorAdminPreview(req))throw new ApiError('Tidak tersedia.',404);
