@@ -2001,6 +2001,43 @@ function ResumeDraftDialog({id,accountId,onClose,onEdit,onRefresh,onSuccess}:{id
 }
 
 // CABUCI V15.2.1 C3: preview-only package selection; never creates reservations or payments.
+// Private sandbox status: no checkout, public badge, ranking or payment changes.
+function CabuciPilotEntitlementV1521D3A({listingId}:{listingId:string}){
+  const [status,setStatus]=useState<'loading'|'active'|'inactive'|'error'>('loading');
+  const [until,setUntil]=useState('');
+  useEffect(()=>{
+    let alive=true; let expiryTimer:number|undefined; let running=false; let controller:AbortController|undefined;
+    const refresh=async()=>{
+      if(!alive||running)return;running=true;
+      const c=new AbortController();controller=c;
+      const timeout=window.setTimeout(()=>c.abort(),12000);
+      try{
+        const r=await fetch('/api/cabuci-promotion-entitlement?'+new URLSearchParams({listing_id:listingId}),{credentials:'same-origin',cache:'no-store',signal:c.signal});
+        if(!r.ok)throw Error('unavailable'); const d=await r.json();
+        if(!alive)return;
+        if(d?.ok!==true||d.scope!=='preview'||d.listing_id!==listingId||d.authenticated!==true||d.sandbox_entitlement_only!==true||d.promotion_activated!==false||d.public_ranking_enabled!==false)throw Error('unavailable');
+        if(expiryTimer!==undefined)window.clearTimeout(expiryTimer);
+        if(d.entitlement_present===false||d.rank_level===0){setUntil('');setStatus('inactive');return;}
+        const remaining=Date.parse(d.ends_at)-Date.parse(d.as_of);
+        if(d.entitlement_present!==true||d.rank_level!==1||d.badge!=='SUNDUL'||!Number.isFinite(remaining)||remaining<=0||remaining>86400000)throw Error('unavailable');
+        setUntil(d.ends_at);setStatus('active');
+        expiryTimer=window.setTimeout(()=>{if(alive){setStatus('loading');void refresh();}},Math.max(1,remaining));
+      }catch{if(alive){setUntil('');setStatus('error');}}finally{window.clearTimeout(timeout);running=false;}
+    };
+    void refresh();const interval=window.setInterval(()=>void refresh(),30000);
+    const onFocus=()=>void refresh();window.addEventListener('focus',onFocus);
+    return()=>{alive=false;controller?.abort();window.clearInterval(interval);if(expiryTimer!==undefined)window.clearTimeout(expiryTimer);window.removeEventListener('focus',onFocus);};
+  },[listingId]);
+  return <div className="rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-600" role="status">
+    <div className="flex flex-wrap items-center justify-between gap-2"><span className="font-bold text-slate-800">Status promosi</span><span className="text-slate-500">Uji coba</span></div>
+    {status==='active'&&<><div className="mt-2 inline-flex rounded-md bg-amber-100 px-2 py-1 font-bold text-amber-800">↑ SUNDUL</div><p className="mt-2">Berlaku hingga {new Intl.DateTimeFormat('id-ID',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Jakarta'}).format(new Date(until))} WIB</p></>}
+    {status==='loading'&&<p className="mt-2">Memeriksa status…</p>}
+    {status==='inactive'&&<p className="mt-2">Tidak ada promosi aktif.</p>}
+    {status==='error'&&<p className="mt-2">Status belum dapat dimuat.</p>}
+    <p className="mt-2 text-slate-500">Belum memengaruhi urutan iklan publik.</p>
+  </div>;
+}
+
 function CabuciPilotPromotionV1521C3({listingId}:{listingId:string}){
   const [visible,setVisible]=useState(false);
   const [opened,setOpened]=useState(false);
@@ -2037,6 +2074,7 @@ function CabuciPilotPromotionV1521C3({listingId}:{listingId:string}){
   },[visible,opened,listingId,retry]);
   if(!visible)return null;
   return <div className="space-y-2">
+    <CabuciPilotEntitlementV1521D3A listingId={listingId}/>
     <button type="button" className="w-full rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-sm font-bold text-blue-700" aria-expanded={opened} onClick={()=>{setOpened(v=>!v);setSelected('daily');setState('loading');setAmounts({});}}> {opened?'Tutup pilihan promosi':'Promosikan'} </button>
     {opened&&<div className="space-y-3 rounded-xl border border-slate-200 bg-white p-3 text-slate-800">
       <h4 className="text-sm font-extrabold">Pilih paket promosi</h4>
