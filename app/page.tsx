@@ -2035,6 +2035,7 @@ function CabuciPilotEntitlementV1521D3A({listingId}:{listingId:string}){
     {status==='inactive'&&<p className="mt-2">Tidak ada promosi aktif.</p>}
     {status==='error'&&<p className="mt-2">Status belum dapat dimuat.</p>}
     <p className="mt-2 text-slate-500">Belum memengaruhi urutan iklan publik.</p>
+    {(status==='active'||status==='inactive')&&<a href="/promotion-feed-preview" className="mt-2 block rounded-lg border border-blue-200 bg-blue-50 p-2 text-center font-bold text-blue-700">Lihat preview urutan iklan</a>}
   </div>;
 }
 
