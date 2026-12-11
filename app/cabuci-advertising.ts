@@ -3,7 +3,7 @@ export const FORMATS = ["top", "strip", "tile", "feature", "portrait", "compact"
 export const THEMES = ["aqua", "sunset", "violet", "ocean", "rose"] as const;
 export const PLACEMENTS = ["auto", "early", "middle", "late"] as const;
 export const TARGETS = ["semua", "properti", "otomotif", "elektronik", "perkakas", "lainnya", "sell", "radar", "favorites", "spotlight"] as const;
-export type CommercialSliderConfig = {version:string; count:number; autoplay:boolean; seconds:number};
+export type CommercialSliderConfig = {version:string; count:number; autoplay:boolean; seconds:number; demo?:boolean};
 export type Campaign = {
   slider?: CommercialSliderConfig;
   id: string; format: typeof FORMATS[number]; theme: typeof THEMES[number]; placement: typeof PLACEMENTS[number];
@@ -45,7 +45,7 @@ export function activeCampaign(c: Pick<Campaign,"enabled"|"archived"|"starts_at"
 export function campaignImage(c: Campaign) { return c.image_hash ? `/api/cabuci-ads?image=${encodeURIComponent(c.id)}&v=${encodeURIComponent(c.updated_at)}` : ""; }
 export function validCommercialSlider(v:unknown):v is CommercialSliderConfig {
  if(!v||typeof v!=="object")return false;const x=v as CommercialSliderConfig;
- return typeof x.version==="string"&&/^[a-f0-9-]{36}$/i.test(x.version)&&Number.isInteger(x.count)&&x.count>=2&&x.count<=4&&typeof x.autoplay==="boolean"&&Number.isInteger(x.seconds)&&x.seconds>=3&&x.seconds<=15;
+ return typeof x.version==="string"&&/^[a-f0-9-]{36}$/i.test(x.version)&&Number.isInteger(x.count)&&x.count>=2&&x.count<=4&&typeof x.autoplay==="boolean"&&Number.isInteger(x.seconds)&&x.seconds>=3&&x.seconds<=15&&(x.demo===undefined||x.demo===true);
 }
 export function validCampaign(v: unknown): v is Campaign {
   if (!v || typeof v !== "object") return false;

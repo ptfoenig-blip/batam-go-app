@@ -1032,6 +1032,7 @@ const CABUCI_CSS = `
 .cabuci-slider-prev { left:1px; }.cabuci-slider-next { right:1px; }
 .cabuci-slider-dots { position:absolute; left:50%; transform:translateX(-50%); bottom:3px; display:flex; gap:3px; background:#0006; padding:3px; border-radius:10px; }
 .cabuci-slider-dots i { display:block; width:5px; height:5px; border-radius:50%; background:#ffffff70; }.cabuci-slider-dots i.active { background:white; }
+.cabuci-slider-demo-label { position:absolute; right:2px; top:2px; z-index:2; font-size:9px; line-height:13px; padding:0 3px; border-radius:3px; background:#10243be6; color:white; pointer-events:none; }
 .cabuci-slider-unavailable { display:grid; place-items:center; width:100%; height:100%; font-size:11px; }
 
 .cabuci-top-custom-art { display:block; width:100%; height:auto; aspect-ratio:666/150; object-fit:cover; }
