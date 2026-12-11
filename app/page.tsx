@@ -2000,6 +2000,60 @@ function ResumeDraftDialog({id,accountId,onClose,onEdit,onRefresh,onSuccess}:{id
   </Modal>;
 }
 
+// CABUCI V15.2.1 C3: preview-only package selection; never creates reservations or payments.
+function CabuciPilotPromotionV1521C3({listingId}:{listingId:string}){
+  const [visible,setVisible]=useState(false);
+  const [opened,setOpened]=useState(false);
+  const [retry,setRetry]=useState(0);
+  const [selected,setSelected]=useState<'daily'|'weekly'|'monthly'>('daily');
+  const [state,setState]=useState<'loading'|'ready'|'error'|'auth'|'ineligible'>('loading');
+  const [amounts,setAmounts]=useState<Record<string,number>>({});
+  const plans=[{code:'daily',name:'Sundul Harian',duration:'24 jam',amount:5000,accent:'text-amber-700'},{code:'weekly',name:'Prioritas Mingguan',duration:'7 hari',amount:35000,accent:'text-blue-700'},{code:'monthly',name:'Prioritas Bulanan',duration:'1 bulan kalender',amount:125000,accent:'text-amber-700'}] as const;
+  useEffect(()=>{
+    setVisible(window.location.origin==='https://batam-go-app-git-staging-batam-go.vercel.app'&&listingId==='30bead5a-3dcc-42e7-9b5e-1352f257cf27');
+  },[listingId]);
+  useEffect(()=>{
+    if(!visible||!opened)return;
+    const c=new AbortController();let active=true;
+    setState('loading');setAmounts({});
+    const timer=window.setTimeout(()=>c.abort(),15000);
+    void(async()=>{try{
+      const replies=await Promise.all((['daily','weekly','monthly'] as const).map(async code=>{
+        const q=new URLSearchParams({listing_id:listingId,plan:code});
+        const r=await fetch('/api/cabuci-promotion-eligibility?'+q.toString(),{credentials:'same-origin',cache:'no-store',signal:c.signal});
+        if(r.status===401||r.status===403)return {code,auth:false,data:null};
+        if(!r.ok)throw Error('unavailable');
+        return {code,auth:true,data:await r.json()};
+      }));
+      if(!active)return;
+      if(replies.some(r=>!r.auth||r.data?.authenticated===false)){setState('auth');return;}
+      if(replies.some(r=>r.data?.ok===true&&r.data?.authenticated===true&&r.data?.eligible===false)){setState('ineligible');return;}
+      const prices:Record<string,number>={};
+      const expected:Record<string,number>={daily:5000,weekly:35000,monthly:125000};
+      for(const r of replies){const v=r.data;if(v?.ok!==true||v.scope!=='preview'||v.authenticated!==true||v.eligible!==true||v.plan!==r.code||v.price_idr!==expected[r.code]||v.checkout_enabled!==false||v.payment_authorized!==false)throw Error('unavailable');prices[r.code]=v.price_idr;}
+      if(active){setAmounts(prices);setState('ready');}
+    }catch{if(active)setState('error');}finally{window.clearTimeout(timer);}})();
+    return()=>{active=false;window.clearTimeout(timer);c.abort();};
+  },[visible,opened,listingId,retry]);
+  if(!visible)return null;
+  return <div className="space-y-2">
+    <button type="button" className="w-full rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-sm font-bold text-blue-700" aria-expanded={opened} onClick={()=>{setOpened(v=>!v);setSelected('daily');setState('loading');setAmounts({});}}> {opened?'Tutup pilihan promosi':'Promosikan'} </button>
+    {opened&&<div className="space-y-3 rounded-xl border border-slate-200 bg-white p-3 text-slate-800">
+      <h4 className="text-sm font-extrabold">Pilih paket promosi</h4>
+      <p className="text-xs text-slate-500">Promosi untuk meningkatkan visibilitas iklan Anda.</p>
+      {state==='loading'&&<p role="status" className="text-sm text-slate-500">Memeriksa ketersediaan paket…</p>}
+      {state==='auth'&&<p role="alert" className="text-sm">Silakan masuk kembali.</p>}
+      {state==='ineligible'&&<p role="status" className="text-sm">Promosi belum tersedia untuk iklan ini.</p>}
+      {state==='error'&&<><p role="alert" className="text-sm">Paket belum dapat dimuat.</p><button type="button" className="text-sm font-semibold text-blue-700" onClick={()=>setRetry(n=>n+1)}>Coba lagi</button></>}
+      {state==='ready'&&<>
+        <div role="group" aria-label="Paket promosi" className="space-y-2">{plans.map(p=><button type="button" key={p.code} aria-pressed={selected===p.code} onClick={()=>setSelected(p.code)} className={`flex w-full items-center justify-between gap-2 rounded-xl border p-3 text-left ${selected===p.code?'border-blue-600 bg-blue-50':'border-slate-200 bg-white'}`}><span className="min-w-0"><span className={'block text-sm font-bold '+p.accent}>{p.name}</span><span className="block text-xs text-slate-500">{p.duration}</span></span><span className="shrink-0 text-right text-sm font-bold">{fmtRp(amounts[p.code])}{selected===p.code&&<span className="block text-xs font-normal text-blue-700">Dipilih</span>}</span></button>)}</div>
+        <p className="text-xs text-slate-600">Total pilihan: <strong>{fmtRp(amounts[selected])}</strong></p>
+        <button type="button" disabled className="w-full cursor-not-allowed rounded-xl bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-500">Pembayaran belum tersedia</button>
+      </>}
+    </div>}
+  </div>;
+}
+
 function SellerStudioPanel({accountId,onOpen,onSignIn,onChanged}:{accountId:string;onOpen:(id:string)=>void;onSignIn:()=>void;onChanged:()=>void}){
   const [expanded,setExpanded]=useState(false);
   const [status,setStatus]=useState<StudioStatus|"">("");
@@ -2041,7 +2095,7 @@ function SellerStudioPanel({accountId,onOpen,onSignIn,onChanged}:{accountId:stri
       {state==="ready"&&result&&<>
         <div className="flex items-center justify-between gap-2 text-xs text-slate-500"><span>{result.items.length} iklan · Halaman {pages.length}</span><button type="button" className="font-semibold text-blue-700" onClick={()=>{setResult(null);setState("loading");setPages([null]);setAttempt(n=>n+1);}}>Muat ulang</button></div>
         {!result.items.length&&<p className="rounded-xl bg-slate-50 p-4 text-center text-sm text-slate-500">Belum ada iklan pada status ini.</p>}
-        {result.items.map(row=><article key={row.id} className="space-y-2 rounded-xl border border-slate-200 p-3"><div className="flex items-start gap-3"><div className="h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-slate-100">{/* CABUCI_PRIVATE_DRAFT_THUMB_V133 */}{row.status==="draft"&&row.photoCount>0?<Photo key={row.id+":draft:"+row.updatedAt} src={"/api/cabuci-seller-draft?listing_id="+encodeURIComponent(row.id)+"&position=1&size=thumb"} alt={row.title} className="h-full w-full object-cover"/>:row.image?<Photo key={row.image} src={row.image} alt={row.title} className="h-full w-full object-cover"/>:<div className="grid h-full place-items-center text-xs text-slate-500">{row.photoCount} foto</div>}</div><div className="min-w-0 flex-1 space-y-1"><h3 className="break-words text-sm font-bold">{row.title}</h3><p className="text-sm font-extrabold text-blue-700">{row.price===null?"Harga belum diisi":fmtRp(row.price)}</p><p className="break-words text-xs text-slate-500">{[row.district,row.category].filter(Boolean).join(" · ")}</p><p className={`text-xs font-semibold ${row.status==="published"?"text-green-700":"text-slate-600"}`}>{STUDIO_STATUS[row.status]} · {row.photoCount} foto</p></div></div>{row.status==="published"&&<button type="button" className={`${secondary} w-full`} onClick={()=>onOpen(row.id)}>Lihat iklan</button>}{row.status==="draft"&&<button type="button" className={primary} onClick={()=>setResumeId(row.id)}>Lanjutkan draf</button>}{(row.status==="draft"||row.status==="published")&&<div className="grid grid-cols-2 gap-2"><button type="button" className={secondary} onClick={()=>setManage({row,action:"edit"})}>{row.status==="draft"?"Edit draf":"Edit iklan"}</button>{row.status==="published"&&<button type="button" className={secondary} onClick={()=>setManage({row,action:"sold"})}>Tandai terjual</button>}<button type="button" className={secondary} onClick={()=>setManage({row,action:"withdraw"})}>Tarik iklan</button></div>}</article>)}
+        {result.items.map(row=><article key={row.id} className="space-y-2 rounded-xl border border-slate-200 p-3"><div className="flex items-start gap-3"><div className="h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-slate-100">{/* CABUCI_PRIVATE_DRAFT_THUMB_V133 */}{row.status==="draft"&&row.photoCount>0?<Photo key={row.id+":draft:"+row.updatedAt} src={"/api/cabuci-seller-draft?listing_id="+encodeURIComponent(row.id)+"&position=1&size=thumb"} alt={row.title} className="h-full w-full object-cover"/>:row.image?<Photo key={row.image} src={row.image} alt={row.title} className="h-full w-full object-cover"/>:<div className="grid h-full place-items-center text-xs text-slate-500">{row.photoCount} foto</div>}</div><div className="min-w-0 flex-1 space-y-1"><h3 className="break-words text-sm font-bold">{row.title}</h3><p className="text-sm font-extrabold text-blue-700">{row.price===null?"Harga belum diisi":fmtRp(row.price)}</p><p className="break-words text-xs text-slate-500">{[row.district,row.category].filter(Boolean).join(" · ")}</p><p className={`text-xs font-semibold ${row.status==="published"?"text-green-700":"text-slate-600"}`}>{STUDIO_STATUS[row.status]} · {row.photoCount} foto</p></div></div>{row.status==="published"&&<button type="button" className={`${secondary} w-full`} onClick={()=>onOpen(row.id)}>Lihat iklan</button>}{row.status==="published"&&<CabuciPilotPromotionV1521C3 key={accountId+":"+row.id} listingId={row.id}/>}{row.status==="draft"&&<button type="button" className={primary} onClick={()=>setResumeId(row.id)}>Lanjutkan draf</button>}{(row.status==="draft"||row.status==="published")&&<div className="grid grid-cols-2 gap-2"><button type="button" className={secondary} onClick={()=>setManage({row,action:"edit"})}>{row.status==="draft"?"Edit draf":"Edit iklan"}</button>{row.status==="published"&&<button type="button" className={secondary} onClick={()=>setManage({row,action:"sold"})}>Tandai terjual</button>}<button type="button" className={secondary} onClick={()=>setManage({row,action:"withdraw"})}>Tarik iklan</button></div>}</article>)}
         {(pages.length>1||result.next)&&<div className="flex justify-between gap-2"><button type="button" className={secondary} disabled={pages.length===1} onClick={()=>{setResult(null);setState("loading");setPages(p=>p.slice(0,-1));}}>Sebelumnya</button><button type="button" className={secondary} disabled={!result.next} onClick={()=>{const n=result.next;if(!n)return;setResult(null);setState("loading");setPages(p=>[...p,n]);}}>Berikutnya</button></div>}
       </>}
     </>}
