@@ -1,5 +1,6 @@
 'use client';
 import {useEffect,useState} from 'react';
+import SliderLab from './lab';
 type Item={id:string;title:string;category:string;district:string;price_idr:number;published_at:string;preview_rank:number;preview_badge:string|null};
 type Data={items:Item[];observed_at:string;search_order_preserved:boolean};
 const cats=['properti','otomotif','elektronik','perkakas','lainnya'];
@@ -31,5 +32,6 @@ export default function Preview(){
    <div className="grid grid-cols-2 gap-2">{data.items.map((i,n)=><article key={i.id} className="min-w-0 rounded-xl border border-slate-200 p-3"><div className="mb-2 flex flex-wrap items-center justify-between gap-1"><span className="text-xs text-slate-500">#{n+1}</span>{i.preview_rank===1&&<span className="rounded bg-amber-100 px-2 py-1 text-xs font-bold text-amber-800">↑ SUNDUL</span>}</div><h2 className="break-words text-sm font-bold">{i.title}</h2><p className="mt-1 text-sm font-bold text-blue-700">{money.format(i.price_idr)}</p><p className="text-xs text-slate-500">{label(i.district)} · {label(i.category)}</p></article>)}</div>
    {!data.items.length&&<p className="p-3 text-sm">Tidak ada iklan yang sesuai.</p>}
    <p className="text-xs text-slate-500">Snapshot pengujian tanpa foto dan tanpa pagination. Muat ulang untuk melihat status terbaru.</p></>}
+  {data&&<SliderLab/>}
  </section></main>;
 }
