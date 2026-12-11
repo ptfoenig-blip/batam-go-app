@@ -15,7 +15,7 @@ global.fetch=async (url,opts)=>{calls.push({url,method:opts.method});if(url==='h
  async function check(b,status,n){calls=[];const r=await pilotWebhook(request(b));assert.equal(r.status,status);assert.equal(calls.length,n);}
  await check({...sign(),signature_key:'0'.repeat(128)},403,0);
  await check(sign(order,'200','1.00'),400,0);
- await check(sign('CABUCI-SELLER-'+'a'.repeat(32)),200,0);
+ await check(sign('CABUCI-SELLER-'+'a'.repeat(32)),503,1);
  await check(sign('CABUCI-PILOT-'+'a'.repeat(32)),503,1); // original pilot branch still calls its original RPC (mock refuses)
  await check(sign(),200,2);await check(sign(),200,2);assert.equal(receiptCount,2);
  state='pending';await check(sign(order,'201'),200,1);await check(sign(),503,1);
