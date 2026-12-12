@@ -311,7 +311,7 @@ async function multimediaAdmin(req:Request,body:Record<string,unknown>,actor:str
  }
  if(body.version!==(row?.version??null))throw new ApiError('Data berubah. Muat ulang.',409);
  let next=items.slice(),autoplay=row?.autoplay??true,interval_seconds=row?.interval_seconds??policy.default_interval_seconds,fit=row?.fit??'contain';
- const id=row?.id??randomUUID();let uploaded:string|null=null,removed:string|null=null;
+ const id=row?.id??randomUUID();let uploaded:string|null=null;
  const bucket=client.storage.from(MM_BUCKET);
  if(op==='append'){
   if(next.length>=Math.min(8,policy.max_media))throw new ApiError('Jumlah media sudah maksimal.',400);
@@ -347,7 +347,8 @@ async function multimediaAdmin(req:Request,body:Record<string,unknown>,actor:str
   next=(body.order as number[]).map(i=>items[i]);
  }else if(op==='remove'){
   const i=body.index;if(!row||typeof i!=='number'||!Number.isInteger(i)||i<0||i>=items.length)throw new ApiError('Media tidak ditemukan.',404);
-  removed=items[i].path;next.splice(i,1);
+  // STEP15S1D4: remove the manifest reference only; retain the physical object.
+  next.splice(i,1);
  }else if(op==='settings'){
   if(typeof body.autoplay!=='boolean'||typeof body.interval_seconds!=='number'||!Number.isInteger(body.interval_seconds)||body.interval_seconds<3||body.interval_seconds>15)throw new ApiError('Pengaturan tidak valid.',400);
   autoplay=body.autoplay;interval_seconds=body.interval_seconds;fit=choice(body.fit,['contain','cover'] as const);
@@ -357,7 +358,8 @@ async function multimediaAdmin(req:Request,body:Record<string,unknown>,actor:str
  // Do not delete potentially committed uploads on ambiguous transport errors.
  if(saved.error){if(uploaded&&saved.error.code==='23505')await bucket.remove([uploaded]).catch(()=>{});throw new ApiError('Status simpan belum pasti. Muat ulang sebelum mengulangi.',503);}
  if(!saved.data){if(uploaded)await bucket.remove([uploaded]).catch(()=>{});throw new ApiError('Data berubah. Muat ulang.',409);}
- if(removed){const clean=await bucket.remove([removed]).catch(()=>null);if(!clean||clean.error)console.warn('CABUCI multimedia: object cleanup pending');}
+ // Previously committed media remains in storage for the private retention inventory.
+ // Unresolved objects are not approved for physical deletion.
  return result(saved.data);
 }
 
@@ -522,7 +524,9 @@ export async function POST(req: Request) {
     // If transport outcome is uncertain, retain new objects rather than deleting a possibly committed reference.
     if(updated.error)throw new ApiError('Status simpan belum pasti. Refresh sebelum mencoba lagi.',503);
     if(!updated.data){if(staged.length)await bucket.remove(staged).catch(()=>{});throw new ApiError('Campaign berubah. Refresh dahulu.',409);}
-    let cleanup_pending=false;if(old.length){try{const removed=await bucket.remove(old);cleanup_pending=!!removed.error;}catch{cleanup_pending=true;}}
+    // STEP15S1D4: previously committed popup media/posters are retained.
+    // Do not physically delete a former reference in the edit request.
+    const cleanup_pending=old.length>0;
     return reply({ok:true,campaign:updated.data,cleanup_pending,delivery_enabled:false});
    }
    if(body.action==='popup_policy'){
