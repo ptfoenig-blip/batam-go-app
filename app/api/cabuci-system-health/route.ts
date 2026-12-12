@@ -90,7 +90,18 @@ export async function POST(req: Request) {
   if(session.status!==200)return reply({ok:false,error:'Sesi admin tidak tersedia.'},session.status===401?401:session.status===403?403:503);
   if(session.seat!==1||session.role!=='super_admin'||!uuid(session.actor))return reply({ok:false,error:'Akses Super Admin diperlukan.'},403);
   // Read-only endpoint: no input selects a project, function, scope or credential.
-  if(req.body!==null)return reply({ok:false,error:'Permintaan tidak memerlukan data.'},400);
+  // A zero-byte POST can still have a non-null ReadableStream in Next.js.
+  // Reject actual payload bytes, without buffering arbitrary request bodies.
+  if(req.body!==null){
+   const reader=req.body.getReader();
+   try{
+    for(;;){
+     const {done,value}=await reader.read();
+     if(done)break;
+     if(value.byteLength>0)return reply({ok:false,error:'Permintaan tidak memerlukan data.'},400);
+    }
+   }finally{await reader.cancel().catch(()=>{});}
+  }
   const [marketplace,advertising]=await Promise.all([readProject('marketplace'),readProject('advertising')]);
   return reply({ok:marketplace.ok&&advertising.ok,revision:'CABUCI_STEP15S2D',scope:'preview',marketplace,advertising},marketplace.ok&&advertising.ok?200:503);
  }catch{return reply({ok:false,error:'Layanan kesehatan belum tersedia.'},503);}
