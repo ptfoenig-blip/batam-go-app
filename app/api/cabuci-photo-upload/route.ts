@@ -1,3 +1,4 @@
+import { capacityStart, capacitySettle, CapacityUploadError } from '../../lib/cabuci-capacity-upload-s5c';
 // CABUCI V13.1 - Secure Photo Upload API
 // STEP 06C.2B.3J - STAGING ONLY
 
@@ -547,6 +548,9 @@ export async function POST(req: Request) {
     // Private storage upload.
     // Never overwrite an existing object.
 
+    const verifiedExistingBeforeUpload = await sameStoredImage(path, image.data, cfg);
+    if (!verifiedExistingBeforeUpload) {
+    await capacityStart('marketplace', BUCKET, path, image.data.length);
     const uploaded = await call(
       '/storage/v1/object/' + BUCKET + '/' + path,
       cfg.secret,
@@ -574,6 +578,9 @@ export async function POST(req: Request) {
         }, 409);
       }
     }
+
+    }
+    await capacitySettle('marketplace', BUCKET, path, image.data.length, verifiedExistingBeforeUpload);
 
     let finalized: PhotoState;
 
@@ -626,6 +633,7 @@ export async function POST(req: Request) {
     }, 201);
 
   } catch (error) {
+    if (error instanceof CapacityUploadError) return fail(error.message, error.status);
     if (error instanceof ApiError) {
       return fail(error.message, error.status);
     }

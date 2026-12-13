@@ -1,3 +1,4 @@
+import { capacityStart, capacitySettle, CapacityUploadError } from '../../lib/cabuci-capacity-upload-s5c';
 import {empty as tickerEmpty,validate as tickerValidate,eligible as tickerEligible} from '../../lib/cabuci-ticker-v1521';
 import { v151Active, v151DirectBlocked, v151DownstreamActor } from '../../lib/cabuci-admin-session-v151';
 import { createClient } from "@supabase/supabase-js";
@@ -74,7 +75,7 @@ async function adminId(req: Request,operation?:unknown) {
  if (!permitted(data.user.id)) throw new ApiError("Akun tidak memiliki izin Advertising Admin.", 403);
  return data.user.id;
 }
-function fail(e: unknown) { if (e instanceof ApiError) return reply({ error: e.message }, e.status); console.error("CABUCI V12 unexpected operation failure"); return reply({ error: "Operasi advertising gagal. Periksa konfigurasi dan log server." }, 500); }
+function fail(e: unknown) { if (e instanceof CapacityUploadError) return reply({error:e.message},e.status); if (e instanceof ApiError) return reply({ error: e.message }, e.status); console.error("CABUCI V12 unexpected operation failure"); return reply({ error: "Operasi advertising gagal. Periksa konfigurasi dan log server." }, 500); }
 // Validate the returned shape rather than asserting SDK error types as campaigns.
 function checkedCampaigns(value: unknown): Campaign[] {
  if (!Array.isArray(value) || !value.every(validCampaign)) throw new ApiError("Struktur data campaign tidak valid.", 503);
@@ -289,7 +290,9 @@ async function multimediaAdmin(req:Request,body:Record<string,unknown>,actor:str
      const dl=await bucket.download(m.path);if(dl.error||!dl.data)throw new ApiError('Media gagal disalin. Muat ulang.',503);
      const bytes=Buffer.from(await dl.data.arrayBuffer());if(bytes.length!==m.bytes||createHash('sha256').update(bytes).digest('hex')!==m.sha256)throw new ApiError('Integritas media tidak valid.',503);
      const path='preview/'+snapshot+'/'+randomUUID()+'.'+m.path.split('.').pop();
-     written.push(path);const upload=await bucket.upload(path,bytes,{contentType:m.mime,upsert:false});if(upload.error)throw new ApiError('Salinan media gagal dibuat.',503);
+     await capacityStart('commercial',MM_BUCKET,path,bytes.length);
+     const upload=await bucket.upload(path,bytes,{contentType:m.mime,upsert:false});if(upload.error)throw new ApiError('Salinan media gagal dibuat.',503);
+     await capacitySettle('commercial',MM_BUCKET,path,bytes.length);written.push(path);
      manifest.push({...m,path});
     }
    }catch(e){if(written.length)await bucket.remove(written).catch(()=>{});throw e;}
@@ -340,7 +343,9 @@ async function multimediaAdmin(req:Request,body:Record<string,unknown>,actor:str
   const sha256=createHash('sha256').update(bytes).digest('hex');if(next.some(m=>m.sha256===sha256))throw new ApiError('Media yang sama sudah ada.',400);
   const ext={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif','video/mp4':'mp4'}[mime];
   const path=`preview/${id}/${randomUUID()}.${ext}`;
+  await capacityStart('commercial',MM_BUCKET,path,bytes.length);
   const put=await bucket.upload(path,bytes,{contentType:mime,cacheControl:'0',upsert:false});if(put.error)throw new ApiError('Upload media gagal.',503);
+  await capacitySettle('commercial',MM_BUCKET,path,bytes.length);
   uploaded=path;next.push({kind,mime,path,bytes:bytes.length,width,height,duration_ms,sha256});
  }else if(op==='reorder'){
   if(!row||!Array.isArray(body.order)||body.order.length!==items.length||!body.order.every(i=>typeof i==='number'&&Number.isInteger(i)&&i>=0&&i<items.length)||new Set(body.order).size!==items.length)throw new ApiError('Urutan tidak valid.',400);
@@ -516,8 +521,10 @@ export async function POST(req: Request) {
      let media:Awaited<ReturnType<typeof validatePopupMedia>>;
      try{media=await validatePopupMedia(body.media,body.mime,placement);}catch(e){if(e instanceof PopupMediaError)throw new ApiError(e.message,e.status);throw new ApiError('Media gagal diperiksa.',503);}
      const path=`preview/${id}/${randomUUID()}.${media.ext}`,posterPath=media.poster?`preview/${id}/${randomUUID()}.jpg`:null;
-     const put=await bucket.upload(path,media.bytes,{contentType:media.mime,upsert:false});if(put.error)throw new ApiError('Upload media gagal.',503);staged.push(path);
-     if(media.poster&&posterPath){const p=await bucket.upload(posterPath,media.poster,{contentType:'image/jpeg',upsert:false});if(p.error){await bucket.remove(staged).catch(()=>{});throw new ApiError('Upload poster gagal.',503);}staged.push(posterPath);}
+     await capacityStart('commercial','cabuci-popup-preview-v145',path,media.bytes.length);
+     const put=await bucket.upload(path,media.bytes,{contentType:media.mime,upsert:false});if(put.error)throw new ApiError('Upload media gagal.',503);
+     await capacitySettle('commercial','cabuci-popup-preview-v145',path,media.bytes.length);staged.push(path);
+     if(media.poster&&posterPath){await capacityStart('commercial','cabuci-popup-preview-v145',posterPath,media.poster.length);const p=await bucket.upload(posterPath,media.poster,{contentType:'image/jpeg',upsert:false});if(p.error){await bucket.remove(staged).catch(()=>{});throw new ApiError('Upload poster gagal.',503);}await capacitySettle('commercial','cabuci-popup-preview-v145',posterPath,media.poster.length);staged.push(posterPath);}
      patch={...patch,media_kind:media.kind,media_mime:media.mime,media_path:path,media_bytes:media.bytes.length,media_sha256:createHash('sha256').update(media.bytes).digest('hex'),media_duration_ms:media.duration,poster_path:posterPath,poster_bytes:media.poster?.length??null};
     }
     const updated=await client.from(C).update(patch).eq('scope','preview').eq('placement',placement).eq('id',id).eq('updated_at',row.updated_at).eq('archived',false).eq('enabled',false).select(fields).maybeSingle();

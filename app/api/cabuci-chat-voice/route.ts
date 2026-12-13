@@ -1,3 +1,4 @@
+import { capacityStart, capacitySettle, CapacityUploadError } from '../../lib/cabuci-capacity-upload-s5c';
 import {cabuciScheduleChatPush} from '../../lib/cabuci-push-event-v138';
 // CABUCI_CHAT_VOICE_V137: preview-only private audio, canonical server encoding.
 import ffmpegPath from 'ffmpeg-static';
@@ -98,15 +99,18 @@ export async function POST(req:Request){
   if(reserve.state==='attached'&&int(reserve.message_no,Number.MAX_SAFE_INTEGER)){cabuciScheduleChatPush(req,thread,reserve.message_no);return Response.json({ok:true,voice_id:voice,message_no:reserve.message_no},{headers});}
   if(!['reserved','expired'].includes(reserve.state)||reserve.object_path!==path||typeof reserve.expires_at!=='string')return fail(409,'Audio belum dapat diproses.');
   let existing=await stored(secret,path);
+  const verifiedExistingBeforeUpload=existing!==null;
   if(!existing){
    if(reserve.state!=='reserved'||!Number.isFinite(Date.parse(reserve.expires_at))||Date.parse(reserve.expires_at)<=Date.now()+15000)return fail(409,'Waktu upload habis. Rekam ulang.');
+   await capacityStart('marketplace',BUCKET,path,audio.data.length);
    const uploaded=await call('/storage/v1/object/'+BUCKET+'/'+path,secret,{method:'POST',headers:{'Content-Type':'audio/mp4','x-upsert':'false','Cache-Control':'0'},body:Uint8Array.from(audio.data)});
    await uploaded.body?.cancel();existing=await stored(secret,path);
   }
   if(!existing||!existing.equals(audio.data)||hash(existing)!==audio.sha)return fail(409,'Upload belum selesai. Coba lagi.');
+  await capacitySettle('marketplace',BUCKET,path,audio.data.length,verifiedExistingBeforeUpload);
   const done=await rpc('cabuci_chat_voice_finalize_v137',secret,{...ids,p_verified_sha256:hash(existing)});
   if(done?.ok!==true||done.state!=='attached'||done.voice_id!==voice||!int(done.message_no,Number.MAX_SAFE_INTEGER))return fail(503,'Audio belum terkirim. Coba lagi.');
   cabuciScheduleChatPush(req,thread,done.message_no);
   return Response.json({ok:true,voice_id:voice,message_no:done.message_no},{headers});
- }catch(e){if(e instanceof SessionError||e instanceof VoiceError)return fail(e.status,e instanceof VoiceError?e.message:'Silakan masuk kembali atau coba lagi.');return fail(503,'Audio belum dapat diproses. Coba lagi.');}
+ }catch(e){if(e instanceof CapacityUploadError)return fail(e.status,e.message);if(e instanceof SessionError||e instanceof VoiceError)return fail(e.status,e instanceof VoiceError?e.message:'Silakan masuk kembali atau coba lagi.');return fail(503,'Audio belum dapat diproses. Coba lagi.');}
 }

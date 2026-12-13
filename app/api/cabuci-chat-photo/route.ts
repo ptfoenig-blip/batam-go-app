@@ -1,3 +1,4 @@
+import { capacityStart, capacitySettle, CapacityUploadError } from '../../lib/cabuci-capacity-upload-s5c';
 import {cabuciScheduleChatPush} from '../../lib/cabuci-push-event-v138';
 // CABUCI_CHAT_PHOTO_V137: private, preview-only photo gateway.
 import sharp from 'sharp';
@@ -82,16 +83,19 @@ export async function POST(req:Request){
   if(!['reserved','expired'].includes(reserve.state)||reserve.object_path!==path||typeof reserve.expires_at!=='string')return fail(409,'Foto belum dapat diproses.');
   // Check existing bytes first. Never overwrite or delete a possibly finalized object.
   let existing=await stored(secret,path);
+  const verifiedExistingBeforeUpload=existing!==null;
   if(!existing){
    if(reserve.state!=='reserved'||!Number.isFinite(Date.parse(reserve.expires_at))||Date.parse(reserve.expires_at)<=Date.now()+15000)return fail(409,'Waktu upload habis. Pilih foto kembali.');
+   await capacityStart('marketplace',BUCKET,path,image.data.length);
    const uploaded=await call('/storage/v1/object/'+BUCKET+'/'+path,secret,{method:'POST',headers:{'Content-Type':'image/jpeg','x-upsert':'false','Cache-Control':'0'},body:Uint8Array.from(image.data)});
    await uploaded.body?.cancel();
    existing=await stored(secret,path);
   }
   if(!existing||!existing.equals(image.data))return fail(409,'Upload belum selesai. Coba lagi dengan foto yang sama.');
+  await capacitySettle('marketplace',BUCKET,path,image.data.length,verifiedExistingBeforeUpload);
   const done=await rpc('cabuci_chat_photo_finalize_v137',secret,ids);
   if(done?.ok!==true||done.state!=='attached'||done.photo_id!==photo||!int(done.message_no,Number.MAX_SAFE_INTEGER))return fail(503,'Foto belum terkirim. Coba lagi.');
   cabuciScheduleChatPush(req,thread,done.message_no);
   return Response.json({ok:true,photo_id:photo,message_no:done.message_no},{headers});
- }catch(e){if(e instanceof SessionError||e instanceof PhotoError)return fail(e.status,e instanceof PhotoError?e.message:'Silakan masuk kembali atau coba lagi.');return fail(503,'Foto belum dapat diproses. Coba lagi.');}
+ }catch(e){if(e instanceof CapacityUploadError)return fail(e.status,e.message);if(e instanceof SessionError||e instanceof PhotoError)return fail(e.status,e instanceof PhotoError?e.message:'Silakan masuk kembali atau coba lagi.');return fail(503,'Foto belum dapat diproses. Coba lagi.');}
 }
