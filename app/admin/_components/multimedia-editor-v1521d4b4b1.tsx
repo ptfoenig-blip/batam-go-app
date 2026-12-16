@@ -2,6 +2,7 @@
 import {useEffect,useRef,useState} from 'react';
 import type {ReactNode} from 'react';
 import {moduleRequest} from './admin-client';
+import {prepare} from './media-prepare-v16c5';
 import {ART} from './ads-media-guide-v1521d4b3';
 import CommercialSliderEditor from './commercial-slider-editor-v1521d4b';
 type Media={id:string;kind:'image'|'animation'|'video';mime:string;bytes:number;width:number;height:number;duration_ms:number;sha256:string};
@@ -10,24 +11,6 @@ type Draft={version:string|null;media:Media[];autoplay:boolean;interval_seconds:
 type Publication={revision:string|null;current_id:string|null;previous_id:string|null;paused:boolean;updated_at:string|null;draft_version:string|null;count:number;live_id:string|null;live_previous_id:string|null;live_paused:boolean};
 const btn='rounded-lg border px-3 py-2 text-xs font-semibold disabled:opacity-40';
 const kb=(n:number)=>`${(n/1000).toLocaleString('id-ID',{maximumFractionDigits:1})} KB`;
-async function prepare(f:File):Promise<{mime:string;media:string}>{
- if(/\.3gp(p)?$/i.test(f.name)||['video/3gpp','video/3gpp2'].includes(f.type))throw Error('3GP belum dapat dikonversi di CABUCI. Gunakan MP4 H.264 untuk saat ini.');
- if(!['image/jpeg','image/png','image/webp','image/gif','video/mp4'].includes(f.type))throw Error('Gunakan JPG, PNG, WebP, GIF atau MP4 H.264.');
- if(f.size>12*1024*1024)throw Error('Maksimal file sumber 12 MiB.');
- let blob:Blob=f;
- // Preserve GIF/animated WebP as supplied; avoid silently flattening animation.
- if(f.type==='image/jpeg'||f.type==='image/png'){
-  const u=URL.createObjectURL(f);
-  try{const img=new Image();img.src=u;await img.decode();if(!img.width||!img.height||img.width*img.height>50000000)throw Error('Resolusi sumber terlalu besar.');
-   const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');if(!ctx)throw Error('Kompresi tidak tersedia.');let done=false;
-   for(const max of [1280,1000,800,640,480]){const r=Math.min(1,max/Math.max(img.width,img.height));canvas.width=Math.max(1,Math.round(img.width*r));canvas.height=Math.max(1,Math.round(img.height*r));ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);for(const q of [.85,.72,.6,.48]){const b=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/jpeg',q));if(b&&b.size<=60000){blob=b;done=true;break;}}if(done)break;}
-   if(!done)throw Error('Foto tidak dapat dikompresi ke 60 KB.');
-  }finally{URL.revokeObjectURL(u);}
- }else if(f.type==='video/mp4'){if(f.size>500000)throw Error('MP4 maksimal 500 KB. Kompres sebelum upload.');}
- else if(f.size>250000)throw Error('GIF/WebP maksimal 250 KB. Foto WebP statis maksimal 60 KB.');
- const media=await new Promise<string>((resolve,reject)=>{const r=new FileReader();r.onload=()=>{const s=String(r.result);resolve(s.slice(s.indexOf(',')+1));};r.onerror=()=>reject(Error('File gagal dibaca.'));r.readAsDataURL(blob);});
- return {mime:blob.type,media};
-}
 export default function MultimediaEditor({id,format,artwork='',campaignBusy,active=true,onArtwork,onRemoveArtwork,popupPlacement,renderPopupLegacy}:{id:string;format:string;artwork?:string;campaignBusy:boolean;active?:boolean;onArtwork?:(file:File)=>Promise<void>;onRemoveArtwork?:()=>void;popupPlacement?:'opening'|'floating';renderPopupLegacy?:(selected:string)=>ReactNode}){
  const spec=popupPlacement==='opening'?{w:864,h:1080}:popupPlacement==='floating'?{w:512,h:512}:ART[format]??ART.tile;
  const [draft,setDraft]=useState<Draft|null>(null),[policy,setPolicy]=useState<Policy|null>(null),[busy,setBusy]=useState(false),[err,setErr]=useState(''),[notice,setNotice]=useState(''),[index,setIndex]=useState(0),[src,setSrc]=useState(''),[srcKey,setSrcKey]=useState(''),[mediaError,setMediaError]=useState(''),[playing,setPlaying]=useState(false),[visible,setVisible]=useState(false),[reduced,setReduced]=useState(false);
