@@ -1,5 +1,6 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
+import {PopupVisualFrame} from './cabuci-preview-shared-v16c4b';
 import type {AdContext,Campaign as LegacyCampaign} from './cabuci-advertising';
 import LiveMultimedia,{getMm} from './cabuci-multimedia-live-v1521u2b2';
 import type {MmLiveConfig} from './cabuci-multimedia-live-v1521u2b2';
@@ -87,12 +88,7 @@ export function PopupCreative({display,onClose,onClick,onBroken,opening}:{displa
   return()=>{clearInterval(timer);io.disconnect();document.removeEventListener('visibilitychange',reset);};
  },[media.receipt]);
  const artwork=media.mm&&media.mmId&&media.mmPlacement&&media.mmContext?<LiveMultimedia key={media.mm.snapshot} id={media.mmId} placement={media.mmPlacement} config={media.mm} context={media.mmContext} alt={ad.title}/>:media.kind==='video'&&!posterOnly?<video data-cabuci-ad-video src={media.media} poster={media.poster??undefined} autoPlay muted playsInline preload="auto" onPlay={e=>{document.querySelectorAll<HTMLVideoElement>("video[data-cabuci-ad-video]").forEach(v=>{if(v!==e.currentTarget&&!v.paused)v.pause();});}} onError={()=>{if(media.poster)setPosterOnly(true);else onBroken();}} style={{width:'100%',height:'100%',objectFit:'contain',display:'block',pointerEvents:'none'}}/>:<img src={posterOnly&&media.poster?media.poster:media.media} alt={ad.title} onError={()=>{if(media.poster&&!posterOnly)setPosterOnly(true);else onBroken();}} style={{width:'100%',height:'100%',objectFit:'contain',display:'block'}}/>;
- return <div style={{position:'relative',background:'#fff',borderRadius:opening?15:12,boxShadow:opening?'0 10px 36px #0005':'0 3px 12px #0f23433d'}}>
-  <button type="button" aria-label={opening?'Tutup iklan pembuka':'Tutup iklan mengambang'} onClick={onClose} style={{position:'absolute',right:-8,top:-10,width:44,height:44,borderRadius:'50%',background:'white',color:'#334155',border:'1px solid #dbe4ee',fontSize:27,lineHeight:1,zIndex:2,boxShadow:'0 2px 8px #0003'}}>×</button>
-  <div style={{fontSize:opening?10:9,color:'#64748b',padding:opening?'5px 10px':'3px 6px'}}>Iklan</div>
-  <button ref={artworkRef} type="button" data-popup-artwork aria-label={ad.title} onClick={onClick} style={{display:'block',width:'100%',aspectRatio:opening?'4/5':'1/1',overflow:'hidden',background:'#f8fafc',borderRadius:opening?0:'0 0 12px 12px'}}>{artwork}</button>
-  {opening&&<button type="button" onClick={onClick} style={{display:'block',width:'100%',padding:'12px',borderRadius:'0 0 15px 15px',background:'#0864d8',color:'#fff',fontWeight:700}}>{ad.cta} ›</button>}
- </div>;
+ return <PopupVisualFrame title={ad.title} cta={ad.cta} opening={opening} artworkRef={artworkRef} onClose={onClose} onClick={onClick}>{artwork}</PopupVisualFrame>;
 }
 export default function CabuciPopupDelivery({eligible,context,onTarget}:{eligible:boolean;context:AdContext;onTarget:(target:Target)=>void}){
  const [shows,setShows]=useState<Displays>(empty),[visible,setVisible]=useState(false);
