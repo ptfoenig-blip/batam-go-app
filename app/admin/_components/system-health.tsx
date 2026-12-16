@@ -1,5 +1,7 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
+import UnifiedController from './unified-controller-v16e';
+import type {ControllerNavigation} from './unified-controller-v16e';
 
 type Capacity={database_bytes:number;known_media_bytes:number;media_object_count:number;unknown_size_count:number;database_mib:number;media_mib:number;database_budget_pct:number;known_media_budget_pct:number};
 type Policy={optimization_pct:number;high_pct:number;critical_pct:number;cleanup_enabled:boolean};
@@ -44,7 +46,7 @@ function Project({title,h}:{title:string;h:Health|null}){
  {i&&o&&<div className="border rounded-lg p-3 space-y-1"><h3 className="font-bold">Retensi multimedia Advertising</h3><p>Referensi terlindungi: {i.referenced_keep} · Belum teridentifikasi: {i.unresolved_keep}</p><p>Dalam observasi: {o.registered_objects} · Perlu review: {o.due_for_review} · Disetujui hapus: {o.deletion_approved_count}</p><p>Review pertama: {date(o.earliest_review_at)}</p><p className="text-xs text-slate-600">Observasi tidak sama dengan persetujuan penghapusan.</p></div>}
  </section>;
 }
-export default function SystemHealthPanel(){
+export default function SystemHealthPanel(nav:ControllerNavigation){
  const [data,setData]=useState<Data|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
  const current=useRef<AbortController|null>(null);
  async function load(){
@@ -68,7 +70,7 @@ export default function SystemHealthPanel(){
  useEffect(()=>{void load();return()=>{const ctrl=current.current;current.current=null;ctrl?.abort();};},[]);
  const both=data?.marketplace&&data?.advertising?[data.marketplace,data.advertising]:null;
  const jobs=both?.flatMap(h=>h.scheduled_jobs)??[];
- return <div className="cabuci-module space-y-3"><header className={box+' flex flex-wrap items-center justify-between gap-2'}><div><h2 className="font-bold">System Health</h2><p className="text-xs text-slate-600">Kapasitas, integritas penyimpanan dan jadwal otomatis · Staging</p></div><button type="button" className="cabuci-action" disabled={busy} onClick={()=>void load()}>{busy?'Memeriksa…':'Muat ulang'}</button></header>
+ return <div className="cabuci-module space-y-3"><UnifiedController {...nav} health={data} healthBusy={busy} refreshHealth={()=>void load()}/><header id="cabuci-health-detail" className={box+' flex flex-wrap items-center justify-between gap-2'}><div><h2 className="font-bold">System Health</h2><p className="text-xs text-slate-600">Kapasitas, integritas penyimpanan dan jadwal otomatis · Staging</p></div><button type="button" className="cabuci-action" disabled={busy} onClick={()=>void load()}>{busy?'Memeriksa…':'Muat ulang'}</button></header>
  {busy&&<p role="status" className="text-slate-600">Mengambil status aktual…</p>}{message&&<p role="alert" className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-amber-900">{message}</p>}
  {both&&<div className="grid grid-cols-2 lg:grid-cols-4 gap-2"><Metric label="Total database" value={bytes(both.reduce((n,h)=>n+h.capacity.database_bytes,0))}/><Metric label="Total media diketahui" value={bytes(both.reduce((n,h)=>n+h.capacity.known_media_bytes,0))}/><Metric label="Jadwal aktif" value={`${jobs.filter(j=>j.active).length}/${jobs.length}`} note={`${jobs.filter(j=>j.active&&!j.last_success_at).length} belum pernah sukses`}/><Metric label="Kegagalan 7 hari" value={jobs.reduce((n,j)=>n+j.failures_7d,0)}/></div>}
  {data&&<div className="grid xl:grid-cols-2 gap-3"><Project title="Marketplace" h={data.marketplace}/><Project title="Advertising" h={data.advertising}/></div>}
