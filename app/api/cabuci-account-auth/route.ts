@@ -1,5 +1,5 @@
-// CABUCI V13.1 - OTP-only account authentication, staging / existing users only.
-// No KYC, phone, public signup, profile writes, or access to legacy sessions.
+// CABUCI STEP20 • Preview only. Registration is opt-in per deployment.
+// Supabase enforces OTP expiration and resend limits across instances.
 import { createPersistentSession, resolvePersistentSession, revokePersistentSession, sessionCookie, SessionError } from '../../lib/cabuci-account-session-v132';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 export const runtime = 'nodejs';
@@ -7,7 +7,8 @@ export const dynamic = 'force-dynamic';
 const TARGET = 'https://fctgkpsdixykwctepgnv.supabase.co';
 const ORIGIN = 'https://batam-go-app-git-staging-batam-go.vercel.app';
 const COOKIE = '__Host-cabuci_account';
-const REVISION = 'V13.2_ACCOUNT_AUTH';
+const REVISION = 'V20_ACCOUNT_AUTH';
+const registrationEnabled = () => process.env.CABUCI_PREVIEW_EMAIL_SIGNUP === 'true';
 const enabled = (req: Request) => process.env.VERCEL_ENV === 'preview' && process.env.VERCEL_GIT_COMMIT_REF === 'staging' && new URL(req.url).origin === ORIGIN;
 const isJwt = (v: unknown): v is string => typeof v === 'string' && v.length < 3700 && /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(v);
 const isId = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
@@ -63,7 +64,7 @@ async function revoke(token: string, cfg: Config) {
 export async function GET(req: Request) {
   if (!enabled(req)) return fail('Tidak tersedia.',404);
   if (!config()) return fail('Layanan belum tersedia.',503);
-  return reply({ok:true,revision:REVISION,scope:'preview',registration_enabled:false,authentication:'email_otp',session:'http_only_cookie',persistent_session:true,automatic_refresh:true,idle_days:30,maximum_days:90});
+  return reply({ok:true,revision:REVISION,scope:'preview',registration_enabled:registrationEnabled(),authentication:'email_otp',session:'http_only_cookie',persistent_session:true,automatic_refresh:true,idle_days:30,maximum_days:90});
 }
 export async function POST(req: Request) {
   if (!enabled(req)) return fail('Tidak tersedia.',404);
@@ -96,11 +97,11 @@ export async function POST(req: Request) {
     }
     const email=emailFrom(b.email);if(!email)return fail('Masukkan alamat email yang valid.',400);
     if (action==='request_otp') {
-      const r=await call('/auth/v1/otp',cfg.pub,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,create_user:false})});
+      const r=await call('/auth/v1/otp',cfg.pub,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,create_user:registrationEnabled()})});
       if(r.status===429)return fail('Tunggu sebelum meminta kode lagi.',429);
-      if(r.status>=500)return fail('Pengiriman kode belum tersedia.',503);
+      if(!r.ok && ![400,422].includes(r.status))return fail('Pengiriman kode belum tersedia.',503);
       // Same response for unknown addresses and accepted requests: do not enumerate accounts.
-      return reply({ok:true,message:'Jika akun tersedia, kode akan dikirim ke email Anda.'});
+      return reply({ok:true,message:'Periksa email Anda. Jika kode belum masuk, periksa folder spam atau coba lagi nanti.'});
     }
     if(typeof b.otp!=='string'||!/^\d{6}$/.test(b.otp))return fail('Masukkan 6 digit kode.',400);
     const r=await call('/auth/v1/verify',cfg.pub,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,token:b.otp,type:'email'})});
