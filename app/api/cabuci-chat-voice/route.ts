@@ -1,3 +1,4 @@
+import { confirmCabuciUpload } from '../../lib/cabuci-upload-confirm-j10m';
 import { capacityStart, capacitySettle, CapacityUploadError } from '../../lib/cabuci-capacity-upload-s5c';
 import {cabuciScheduleChatPush} from '../../lib/cabuci-push-event-v138';
 // CABUCI_CHAT_VOICE_V137: preview-only private audio, canonical server encoding.
@@ -102,9 +103,16 @@ export async function POST(req:Request){
   const verifiedExistingBeforeUpload=existing!==null;
   if(!existing){
    if(reserve.state!=='reserved'||!Number.isFinite(Date.parse(reserve.expires_at))||Date.parse(reserve.expires_at)<=Date.now()+15000)return fail(409,'Waktu upload habis. Rekam ulang.');
+   if(req.signal.aborted)return fail(409,'Upload dibatalkan.');
    await capacityStart('marketplace',BUCKET,path,audio.data.length);
-   const uploaded=await call('/storage/v1/object/'+BUCKET+'/'+path,secret,{method:'POST',headers:{'Content-Type':'audio/mp4','x-upsert':'false','Cache-Control':'0'},body:Uint8Array.from(audio.data)});
-   await uploaded.body?.cancel();existing=await stored(secret,path);
+   const confirmed=await confirmCabuciUpload(
+    ()=>call('/storage/v1/object/'+BUCKET+'/'+path,secret,{method:'POST',headers:{'Content-Type':'audio/mp4','x-upsert':'false','Cache-Control':'0'},body:Uint8Array.from(audio.data)}),
+    async ()=>{
+     existing=await stored(secret,path);
+     return existing!==null && existing.equals(audio.data);
+    }
+   );
+   if(!confirmed)return fail(409,'Upload belum terkonfirmasi. Coba lagi dengan file yang sama.');
   }
   if(!existing||!existing.equals(audio.data)||hash(existing)!==audio.sha)return fail(409,'Upload belum selesai. Coba lagi.');
   await capacitySettle('marketplace',BUCKET,path,audio.data.length,verifiedExistingBeforeUpload);

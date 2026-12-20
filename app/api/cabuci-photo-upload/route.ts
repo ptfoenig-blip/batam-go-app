@@ -1,3 +1,4 @@
+import { confirmCabuciUpload } from '../../lib/cabuci-upload-confirm-j10m';
 import { capacityStart, capacitySettle, CapacityUploadError } from '../../lib/cabuci-capacity-upload-s5c';
 // CABUCI V13.1 - Secure Photo Upload API
 // STEP 06C.2B.3J - STAGING ONLY
@@ -285,6 +286,27 @@ async function processImage(input: Buffer, mime: string) {
   }
 }
 
+async function boundedStoredImage(res: Response, limit: number): Promise<Buffer | null> {
+  if (!res.body) return null;
+  const reader = res.body.getReader();
+  const data = Buffer.alloc(limit);
+  let offset = 0;
+  try {
+    while (true) {
+      const next = await reader.read();
+      if (next.done) return offset === limit ? data : null;
+      if (next.value.length > limit - offset) {
+        await reader.cancel();
+        return null;
+      }
+      data.set(next.value, offset);
+      offset += next.value.length;
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 async function sameStoredImage(
   path: string,
   expected: Buffer,
@@ -295,7 +317,7 @@ async function sameStoredImage(
     cfg.secret
   );
 
-  if (!res.ok) return false;
+  if (!res.ok) { await res.body?.cancel(); return false; }
 
   const type = res.headers.get('content-type') || '';
 
@@ -304,7 +326,8 @@ async function sameStoredImage(
     return false;
   }
 
-  const actual = Buffer.from(await res.arrayBuffer());
+  const actual = await boundedStoredImage(res, expected.length);
+  if (!actual) return false;
 
   return actual.length === expected.length
     && actual.equals(expected);
@@ -550,35 +573,22 @@ export async function POST(req: Request) {
 
     const verifiedExistingBeforeUpload = await sameStoredImage(path, image.data, cfg);
     if (!verifiedExistingBeforeUpload) {
-    await capacityStart('marketplace', BUCKET, path, image.data.length);
-    const uploaded = await call(
-      '/storage/v1/object/' + BUCKET + '/' + path,
-      cfg.secret,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'image/jpeg',
-          'x-upsert': 'false',
-          'Cache-Control': '3600'
-        },
-        body: new Uint8Array(image.data)
-      }
-    );
-
-    if (!uploaded.ok) {
-      // A retry may encounter an object already uploaded.
-      // Never finalize different image bytes as this upload.
-
-      if (!await sameStoredImage(path, image.data, cfg)) {
+      if (req.signal.aborted) return fail('Upload dibatalkan.', 409);
+      await capacityStart('marketplace', BUCKET, path, image.data.length);
+      const confirmed = await confirmCabuciUpload(
+        () => call('/storage/v1/object/' + BUCKET + '/' + path, cfg.secret, {
+          method: 'POST',
+          headers: { 'Content-Type': 'image/jpeg', 'x-upsert': 'false', 'Cache-Control': '3600' },
+          body: new Uint8Array(image.data)
+        }),
+        () => sameStoredImage(path, image.data, cfg)
+      );
+      if (!confirmed) {
         return reply({
-          ok: false,
-          photo_id: photo,
-          state: 'pending',
+          ok: false, photo_id: photo, state: 'pending',
           message: 'Upload belum selesai. Silakan coba kembali.'
         }, 409);
       }
-    }
-
     }
     await capacitySettle('marketplace', BUCKET, path, image.data.length, verifiedExistingBeforeUpload);
 
