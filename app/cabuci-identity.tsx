@@ -30,12 +30,117 @@ function crop(el:HTMLImageElement,canvas:HTMLCanvasElement,z:number,x:number,y:n
  ctx.fillStyle="#fff";ctx.fillRect(0,0,512,512);
  ctx.drawImage(el,(el.naturalWidth-side)*x/100,(el.naturalHeight-side)*y/100,side,side,0,0,512,512);
 }
+function ProfileCamera({onPhoto,onClose}:{onPhoto:(file:File)=>void;onClose:()=>void}){
+ const video=useRef<HTMLVideoElement>(null);
+ const stream=useRef<MediaStream|null>(null);
+ const [facing,setFacing]=useState<"user"|"environment">("user");
+ const [ready,setReady]=useState(false);
+ const [error,setError]=useState("");
+ const [retry,setRetry]=useState(0);
+ const [capturing,setCapturing]=useState(false);
+ const active=useRef(false);
+
+ useEffect(()=>{
+   let cancelled=false;
+   active.current=true;
+   setReady(false);
+   setError("");
+   async function start(){
+     try{
+       if(!navigator.mediaDevices?.getUserMedia)
+         throw Error("Kamera tidak didukung pada perangkat ini.");
+       const media=await navigator.mediaDevices.getUserMedia({
+         audio:false,
+         video:{
+           facingMode:{ideal:facing},
+           width:{ideal:1280},
+           height:{ideal:1280}
+         }
+       });
+       if(cancelled){
+         media.getTracks().forEach(t=>t.stop());
+         return;
+       }
+       stream.current=media;
+       if(video.current){
+         video.current.srcObject=media;
+         await video.current.play();
+         if(!cancelled)setReady(true);
+       }
+     }catch(e){
+       if(cancelled)return;
+       stream.current?.getTracks().forEach(t=>t.stop());
+       stream.current=null;
+       const name=e instanceof Error?e.name:"";
+       setError(name==="NotAllowedError"
+         ?"Izinkan akses kamera pada pengaturan perangkat."
+         :name==="NotFoundError"
+         ?"Kamera tidak ditemukan."
+         :name==="NotReadableError"
+         ?"Kamera sedang digunakan atau tidak dapat diakses."
+         :"Kamera belum dapat dibuka. Coba lagi.");
+     }
+   }
+   void start();
+   return ()=>{
+     cancelled=true;
+     active.current=false;
+     stream.current?.getTracks().forEach(t=>t.stop());
+     stream.current=null;
+   };
+ },[facing,retry]);
+
+ async function take(){
+   const v=video.current;
+   if(!v||!ready||capturing||!v.videoWidth||!v.videoHeight)return;
+   setCapturing(true);
+   try{
+     const c=document.createElement("canvas");
+     const scale=Math.min(1,1280/Math.max(v.videoWidth,v.videoHeight));
+     c.width=Math.max(1,Math.round(v.videoWidth*scale));
+     c.height=Math.max(1,Math.round(v.videoHeight*scale));
+     const ctx=c.getContext("2d");
+     if(!ctx)throw Error("Foto tidak dapat diproses.");
+     ctx.drawImage(v,0,0,c.width,c.height);
+     const blob=await new Promise<Blob|null>(resolve=>c.toBlob(resolve,"image/jpeg",.94));
+     if(!blob)throw Error("Foto tidak dapat diproses.");
+     if(active.current){
+       onPhoto(new File([blob],"profile-camera.jpg",{type:"image/jpeg"}));
+     }
+   }catch(e){
+     if(active.current)setError("Foto belum dapat diambil. Coba lagi.");
+   }finally{
+     if(active.current)setCapturing(false);
+   }
+ }
+
+ return <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-3">
+   <div className="flex items-center justify-between">
+     <strong className="text-sm">Ambil foto profil</strong>
+     <button type="button" className={soft} onClick={onClose}>Tutup</button>
+   </div>
+   <video ref={video} autoPlay muted playsInline
+     aria-label="Pratinjau kamera"
+     className="aspect-square w-full rounded-xl bg-slate-900 object-contain"/>
+   {!ready&&!error&&<p role="status" className="text-sm">Membuka kamera...</p>}
+   {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}
+   <div className="flex flex-wrap justify-center gap-2">
+     <button type="button" className={soft} disabled={capturing}
+       onClick={()=>setFacing(f=>f==="user"?"environment":"user")}>Ganti kamera</button>
+     <button type="button" className={blue} disabled={!ready||capturing}
+       onClick={()=>void take()}>Ambil foto</button>
+     {error&&<button type="button" className={soft}
+       onClick={()=>setRetry(n=>n+1)}>Coba lagi</button>}
+   </div>
+ </div>;
+}
 function PhotoEditor({account,card,change,reload}:{account:string;card:Card;change:(id:string|null)=>void;reload:()=>void}){
  const [src,setSrc]=useState(""),[zoom,Z]=useState(1),[x,X]=useState(50),[y,Y]=useState(50);
  const [busy,setBusy]=useState(false),[ready,setReady]=useState(false),[message,msg]=useState("");
  const [confirm,setConfirm]=useState(false);
  const canvas=useRef<HTMLCanvasElement>(null),image=useRef<HTMLImageElement|null>(null);
  const lock=useRef(false);
+ const [cameraOpen,setCameraOpen]=useState(false);
  useEffect(()=>{
    if(!src)return;
    const el=new window.Image();image.current=el;
@@ -69,17 +174,22 @@ function PhotoEditor({account,card,change,reload}:{account:string;card:Card;chan
    }catch(e){msg(e instanceof Error?e.message:"Muat ulang profil untuk memeriksa foto.");}
    finally{lock.current=false;setBusy(false);}
  }
- function picker(camera:boolean){
-   return <label className={soft+" relative cursor-pointer focus-within:ring-2"}>{camera?"Kamera":card.avatar?"Ganti foto":"Pilih foto"}
-     <input type="file" className="absolute inset-0 h-full w-full cursor-pointer opacity-0" accept="image/jpeg,image/png,image/webp" capture={camera?"user":undefined} disabled={busy}
+ function picker(){
+   return <label className={soft+" relative cursor-pointer focus-within:ring-2"}>{card.avatar?"Ganti foto":"Pilih foto"}
+     <input type="file" className="absolute inset-0 h-full w-full cursor-pointer opacity-0" accept="image/jpeg,image/png,image/webp" disabled={busy}
        onChange={e=>{choose(e.target.files?.[0]);e.target.value="";}}/>
    </label>;
  }
  return <div className="space-y-3">
-   <div className="flex flex-wrap gap-2">{picker(false)}{picker(true)}
-     {card.avatar&&!src&&!confirm&&<button className="px-2 text-sm font-semibold text-red-700" type="button" disabled={busy} onClick={()=>setConfirm(true)}>Hapus foto</button>}
+   <div className="flex flex-wrap gap-2">{!cameraOpen&&picker()}
+      {!cameraOpen&&<button type="button" className={soft} disabled={busy}
+        onClick={()=>{setSrc("");setConfirm(false);msg("");setCameraOpen(true);}}>Kamera</button>}
+     {card.avatar&&!src&&!confirm&&!cameraOpen&&<button className="px-2 text-sm font-semibold text-red-700" type="button" disabled={busy} onClick={()=>setConfirm(true)}>Hapus foto</button>}
    </div>
-   {src&&<div className="space-y-2 rounded-2xl bg-slate-50 p-3">
+   {cameraOpen&&<ProfileCamera
+      onClose={()=>setCameraOpen(false)}
+      onPhoto={file=>{setCameraOpen(false);choose(file);}}/>}
+    {src&&<div className="space-y-2 rounded-2xl bg-slate-50 p-3">
      <canvas ref={canvas} aria-label="Pratinjau foto profil" width="512" height="512" className="mx-auto aspect-square w-48 max-w-full rounded-full bg-white"/>
      {([["Zoom",1,3,.01,zoom,Z],["Geser horizontal",0,100,1,x,X],["Geser vertikal",0,100,1,y,Y]] as const).map(([label,min,max,step,value,set])=>
        <label className="block text-xs font-semibold" key={label}>{label}<input type="range" min={min} max={max} step={step} value={value} disabled={busy} className="block w-full accent-blue-600" onChange={e=>set(Number(e.target.value))}/></label>)}
