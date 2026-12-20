@@ -1794,9 +1794,11 @@ function CabuciPilotPromotionV1521C3({listingId}:{listingId:string}){
   </div>;
 }
 
-function SellerStudioPanel({accountId,onOpen,onSignIn,onChanged}:{accountId:string;onOpen:(id:string)=>void;onSignIn:()=>void;onChanged:()=>void}){
-  const [expanded,setExpanded]=useState(false);
-  const [status,setStatus]=useState<StudioStatus|"">("");
+function SellerStudioPanel({accountId,onOpen,onSignIn,onChanged,onCompose,resumable=false}:{
+  onCompose?:(show:true|"empty")=>void;resumable?:boolean;accountId:string;onOpen:(id:string)=>void;onSignIn:()=>void;onChanged:()=>void}){
+  const draftsOnly=!!onCompose;
+  const [expanded,setExpanded]=useState(draftsOnly);
+  const [status,setStatus]=useState<StudioStatus|"">(draftsOnly?"draft":"");
   const [pages,setPages]=useState<(StudioCursor|null)[]>([null]);
   const [attempt,setAttempt]=useState(0);
   const [result,setResult]=useState<ReturnType<typeof decodeStudio>|null>(null);
@@ -1822,20 +1824,31 @@ function SellerStudioPanel({accountId,onOpen,onSignIn,onChanged}:{accountId:stri
     return()=>{active=false;window.clearTimeout(timer);c.abort();};
   },[expanded,accountId,status,cursor,attempt]);
   function reset(){setResult(null);setState("loading");setPages([null]);}
+  useEffect(()=>{
+    if(onCompose&&state==="ready"&&result&&!result.items.length&&pages.length===1&&!manageNotice)onCompose("empty");
+  },[onCompose,state,result,pages.length,manageNotice]);
   function toggle(){reset();setStatus("");setManageNotice("");setExpanded(v=>!v);}
   function refreshManagement(message=""){setResumeId(null);setManage(null);setManageNotice(message);reset();setAttempt(n=>n+1);onChanged();}
   return <section className="space-y-3 rounded-2xl border border-slate-200 p-3">
-    <button type="button" className="flex w-full items-center justify-between gap-2 text-left" aria-expanded={expanded} onClick={toggle}><span className="font-extrabold text-slate-800">Iklan Saya</span><span className="text-xs font-semibold text-blue-700">{expanded?"Tutup":"Lihat iklan →"}</span></button>
+    {draftsOnly?<div className="space-y-3">
+      <h2 className="text-lg font-extrabold text-slate-900">Draf saya</h2>
+      {state!=="auth"&&<button type="button" className={secondary+" w-full"} onClick={()=>onCompose?.(true)}>
+        {resumable?"Lanjutkan isian baru":"+ Buat iklan baru"}
+      </button>}
+    </div>:<button type="button" className="flex w-full items-center justify-between gap-2 text-left" aria-expanded={expanded} onClick={toggle}><span className="font-extrabold text-slate-800">Iklan Saya</span><span className="text-xs font-semibold text-blue-700">{expanded?"Tutup":"Lihat iklan →"}</span></button>}
     {expanded&&<>
       {manageNotice&&<p role="status" className="rounded-xl bg-green-50 p-3 text-sm text-green-800">{manageNotice}</p>}
-      <div className="flex flex-wrap gap-2" aria-label="Filter status iklan">{(["","published","draft","sold","withdrawn","held"] as const).map(s=><button key={s||"all"} type="button" aria-pressed={status===s} className={`rounded-full px-3 py-1.5 text-xs font-semibold ${status===s?"bg-blue-600 text-white":"bg-slate-100 text-slate-700"}`} onClick={()=>{if(s===status)return;reset();setStatus(s);}}>{s?STUDIO_STATUS[s]:"Semua"}</button>)}</div>
-      {state==="loading"&&<p role="status" className="py-4 text-center text-sm text-slate-500">Memuat iklan Anda…</p>}
-      {state==="auth"&&<><p role="status" className="text-sm text-slate-600">Silakan masuk kembali untuk melihat iklan Anda.</p><button type="button" className={primary} onClick={()=>{toggle();onSignIn();}}>Masuk kembali</button></>}
-      {state==="error"&&<><p role="alert" className="text-sm text-slate-600">Iklan belum dapat dimuat.</p><button type="button" className={secondary} onClick={()=>{setResult(null);setState("loading");setAttempt(n=>n+1);}}>Coba lagi</button></>}
+      {!draftsOnly&&<div className="flex flex-wrap gap-2" aria-label="Filter status iklan">{(["","published","draft","sold","withdrawn","held"] as const).map(s=><button key={s||"all"} type="button" aria-pressed={status===s} className={`rounded-full px-3 py-1.5 text-xs font-semibold ${status===s?"bg-blue-600 text-white":"bg-slate-100 text-slate-700"}`} onClick={()=>{if(s===status)return;reset();setStatus(s);}}>{s?STUDIO_STATUS[s]:"Semua"}</button>)}</div>}
+      {state==="loading"&&<p role="status" className="py-4 text-center text-sm text-slate-500">{draftsOnly?"Memuat draf…":"Memuat iklan Anda…"}</p>}
+      {state==="auth"&&<><p role="status" className="text-sm text-slate-600">Silakan masuk kembali untuk melihat iklan Anda.</p><button type="button" className={primary} onClick={()=>{if(!draftsOnly)toggle();onSignIn();}}>Masuk kembali</button></>}
+      {state==="error"&&<><p role="alert" className="text-sm text-slate-600">{draftsOnly?"Draf belum dapat dimuat.":"Iklan belum dapat dimuat."}</p><button type="button" className={secondary} onClick={()=>{setResult(null);setState("loading");setAttempt(n=>n+1);}}>Coba lagi</button></>}
       {state==="ready"&&result&&<>
-        <div className="flex items-center justify-between gap-2 text-xs text-slate-500"><span>{result.items.length} iklan · Halaman {pages.length}</span><button type="button" className="font-semibold text-blue-700" onClick={()=>{setResult(null);setState("loading");setPages([null]);setAttempt(n=>n+1);}}>Muat ulang</button></div>
-        {!result.items.length&&<p className="rounded-xl bg-slate-50 p-4 text-center text-sm text-slate-500">Belum ada iklan pada status ini.</p>}
-        {result.items.map(row=><article key={row.id} className="space-y-2 rounded-xl border border-slate-200 p-3"><div className="flex items-start gap-3"><div className="h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-slate-100">{/* CABUCI_PRIVATE_DRAFT_THUMB_V133 */}{row.status==="draft"&&row.photoCount>0?<Photo key={row.id+":draft:"+row.updatedAt} src={"/api/cabuci-seller-draft?listing_id="+encodeURIComponent(row.id)+"&position=1&size=thumb"} alt={row.title} className="h-full w-full object-cover"/>:row.image?<Photo key={row.image} src={row.image} alt={row.title} className="h-full w-full object-cover"/>:<div className="grid h-full place-items-center text-xs text-slate-500">{row.photoCount} foto</div>}</div><div className="min-w-0 flex-1 space-y-1"><h3 className="break-words text-sm font-bold">{row.title}</h3><p className="text-sm font-extrabold text-blue-700">{row.price===null?"Harga belum diisi":fmtRp(row.price)}</p><p className="break-words text-xs text-slate-500">{[row.district,row.category].filter(Boolean).join(" · ")}</p><p className={`text-xs font-semibold ${row.status==="published"?"text-green-700":"text-slate-600"}`}>{STUDIO_STATUS[row.status]} · {row.photoCount} foto</p></div></div>{row.status==="published"&&<button type="button" className={`${secondary} w-full`} onClick={()=>onOpen(row.id)}>Lihat iklan</button>}{row.status==="published"&&<CabuciPilotPromotionV1521C3 key={accountId+":"+row.id} listingId={row.id}/>}{row.status==="draft"&&<button type="button" className={primary} onClick={()=>setResumeId(row.id)}>Lanjutkan draf</button>}{(row.status==="draft"||row.status==="published")&&<div className="grid grid-cols-2 gap-2"><button type="button" className={secondary} onClick={()=>setManage({row,action:"edit"})}>{row.status==="draft"?"Edit draf":"Edit iklan"}</button>{row.status==="published"&&<button type="button" className={secondary} onClick={()=>setManage({row,action:"sold"})}>Tandai terjual</button>}<button type="button" className={secondary} onClick={()=>setManage({row,action:"withdraw"})}>Tarik iklan</button></div>}</article>)}
+        <div className="flex items-center justify-between gap-2 text-xs text-slate-500"><span>{result.items.length} {draftsOnly?"draf":"iklan"} · Halaman {pages.length}</span><button type="button" className="font-semibold text-blue-700" onClick={()=>{setResult(null);setState("loading");setPages([null]);setAttempt(n=>n+1);}}>Muat ulang</button></div>
+        {!result.items.length&&<p className="rounded-xl bg-slate-50 p-4 text-center text-sm text-slate-500">{draftsOnly?"Belum ada draf tersimpan.":"Belum ada iklan pada status ini."}</p>}
+        {result.items.map(row=><article key={row.id} className="space-y-2 rounded-xl border border-slate-200 p-3"><div className="flex items-start gap-3"><div className="h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-slate-100">{/* CABUCI_PRIVATE_DRAFT_THUMB_V133 */}{row.status==="draft"&&row.photoCount>0?<Photo key={row.id+":draft:"+row.updatedAt} src={"/api/cabuci-seller-draft?listing_id="+encodeURIComponent(row.id)+"&position=1&size=thumb"} alt={row.title} className="h-full w-full object-cover"/>:row.image?<Photo key={row.image} src={row.image} alt={row.title} className="h-full w-full object-cover"/>:<div className="grid h-full place-items-center text-xs text-slate-500">{row.photoCount} foto</div>}</div><div className="min-w-0 flex-1 space-y-1"><h3 className="break-words text-sm font-bold">{row.title}</h3><p className="text-sm font-extrabold text-blue-700">{row.price===null?"Harga belum diisi":fmtRp(row.price)}</p><p className="break-words text-xs text-slate-500">{[row.district,row.category].filter(Boolean).join(" · ")}</p><p className={`text-xs font-semibold ${row.status==="published"?"text-green-700":"text-slate-600"}`}>{STUDIO_STATUS[row.status]} · {row.photoCount} foto</p></div></div>{row.status==="published"&&<button type="button" className={`${secondary} w-full`} onClick={()=>onOpen(row.id)}>Lihat iklan</button>}{row.status==="published"&&<CabuciPilotPromotionV1521C3 key={accountId+":"+row.id} listingId={row.id}/>}{draftsOnly?<div className="grid grid-cols-2 gap-2">
+          <button type="button" className={primary} onClick={()=>setManage({row,action:"edit"})}>Edit draf</button>
+          <button type="button" className={secondary} onClick={()=>setResumeId(row.id)}>Lanjutkan draf</button>
+        </div>:<>{row.status==="draft"&&<button type="button" className={primary} onClick={()=>setResumeId(row.id)}>Lanjutkan draf</button>}{(row.status==="draft"||row.status==="published")&&<div className="grid grid-cols-2 gap-2"><button type="button" className={secondary} onClick={()=>setManage({row,action:"edit"})}>{row.status==="draft"?"Edit draf":"Edit iklan"}</button>{row.status==="published"&&<button type="button" className={secondary} onClick={()=>setManage({row,action:"sold"})}>Tandai terjual</button>}<button type="button" className={secondary} onClick={()=>setManage({row,action:"withdraw"})}>Tarik iklan</button></div>}</>}</article>)}
         {(pages.length>1||result.next)&&<div className="flex justify-between gap-2"><button type="button" className={secondary} disabled={pages.length===1} onClick={()=>{setResult(null);setState("loading");setPages(p=>p.slice(0,-1));}}>Sebelumnya</button><button type="button" className={secondary} disabled={!result.next} onClick={()=>{const n=result.next;if(!n)return;setResult(null);setState("loading");setPages(p=>[...p,n]);}}>Berikutnya</button></div>}
       </>}
     </>}
@@ -1930,7 +1943,11 @@ export default function CabuciApp() {
   const [sellUploaded, setSellUploaded] = useState(0);
   const [draftOwner,setDraftOwner]=useState<string|null>(null);
   const draftOwnerRef=useRef<string|null>(null);
+  const [showNewListing,setShowNewListing]=useState<boolean|"empty">(false);
+  const [sellVisit,setSellVisit]=useState(0);
+  const hasNewInput=!!(newTitle||newPrice||newDesc||newDistrict||newCategory!=="properti"||previews.length);
   function clearSellDraft(){
+    setShowNewListing(false);
     draftRead.current?.abort();draftRead.current=null;
     setEditRow(null);setEditLoading(false);setDraftNeedsSync(false);
     sellAbortRef.current?.abort();
@@ -2013,6 +2030,12 @@ export default function CabuciApp() {
     if(intent==="chat-entry"){setGate("chat-check");}
     else if(intent==="sell-entry"||intent==="sell"){
       const sameDraft=draftOwnerRef.current===a.id;
+      if(intent==="sell-entry"){
+        // A completed upload can be reopened from the server. Keep unfinished uploads intact.
+        if(sameDraft&&sellSaved&&!sellPublishing&&!sellPublishRef.current&&!editRow&&!editLoading)clearSellDraft();
+        setShowNewListing(false);
+        setSellVisit(v=>v+1);
+      }
       claimSellDraft(a.id);setGate(intent==="sell"&&sameDraft?"sell":null);setActiveTab("sell");
       window.scrollTo({top:0,behavior:"auto"});
     }
@@ -2440,7 +2463,14 @@ export default function CabuciApp() {
             {!marketplace.error && marketplace.cursor && <button type="button" className={`${secondary} w-full`} disabled={marketplace.loading} onClick={() => void marketplace.more()}>{marketplace.loading ? "Memuat…" : "Muat lebih banyak"}</button>}
           </>}
           {activeTab === "radar" && <CabuciRadarWanted tab={smartSection} setTab={setSmartSection} accountId={accountLoading||logoutBusy?null:account?.id??null} onLogin={()=>beginAuthentication("account")} onOpen={id=>{if(!marketplaceUuid(id))return;const url=new URL(window.location.href);url.searchParams.set("listing",id);window.history.pushState(null,"",url.href);setLiveDetailId(id);}}>{accountLoading||logoutBusy?<section className={panel}><p role="status" className="text-sm text-slate-500">Memuat akun…</p></section>:account?<CabuciRadar key={account.id} accountId={account.id} onOpen={id=>{if(!marketplaceUuid(id))return;const url=new URL(window.location.href);url.searchParams.set("listing",id);window.history.pushState(null,"",url.href);setLiveDetailId(id);}}/>:<GuestRadarCard onLogin={()=>beginAuthentication("account")}/>}</CabuciRadarWanted>}
-          {activeTab === "sell" && sellAuthorized && <form onSubmit={publishAd} className={panel}>
+          {activeTab==="sell"&&sellAuthorized&&account&&!sellLocked&&!showNewListing&&
+            <SellerStudioPanel key={account.id+":"+sellVisit} accountId={account.id}
+              onCompose={setShowNewListing} resumable={hasNewInput}
+              onChanged={()=>marketplace.retry()} onSignIn={()=>beginAuthentication("sell-entry")}
+              onOpen={id=>setLiveDetailId(id)}/>}
+          {activeTab === "sell" && sellAuthorized && (showNewListing||sellLocked) && <form onSubmit={publishAd} className={panel}>
+            {!sellLocked&&showNewListing!=="empty"&&<button type="button" className="py-2 text-sm font-bold text-blue-700"
+              disabled={busy!==null} onClick={()=>setShowNewListing(false)}>← Draf saya</button>}
             <div className="rounded-2xl bg-gradient-to-r from-teal-400 via-sky-500 to-violet-500 p-4 text-white">
               <h2 className="text-xl font-extrabold">Barangmu, peluangmu!</h2>
               <p className="mt-1 text-sm">Jual barang dengan mudah bersama CABUCI.</p>
