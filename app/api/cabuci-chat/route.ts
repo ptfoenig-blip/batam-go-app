@@ -23,6 +23,34 @@ function config(){
 function call(path:string,key:string,init:RequestInit={}){
   return fetch(TARGET+path,{...init,headers:{apikey:key,...init.headers},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(12000)});
 }
+async function nameRpc(secret:string,actor:string,mode:"self"|"save"|"peers",threads:string[],name:string|null=null){
+  const r=await fetch(TARGET+'/rest/v1/rpc/cabuci_identity_j11r2_rpc',{
+    method:'POST',headers:{apikey:secret,'Content-Type':'application/json'},
+    body:JSON.stringify({p_actor:actor,p_mode:mode,p_threads:threads,p_name:name}),
+    cache:'no-store',redirect:'error',signal:AbortSignal.timeout(mode==="peers"?2200:8000)
+  });
+  if(!r.ok)throw Error("Name unavailable");
+  return await r.json() as Record<string,unknown>;
+}
+function displayName(value:unknown){
+  if(typeof value!=='string')return null;
+  const s=value.normalize('NFKC').trim().replace(/ +/g,' ');
+  if(!/^[\p{L}][\p{L}\p{M} '’\-]{1,31}$/u.test(s)||!screenChatText(s).ok)return null;
+  const key=s.toLowerCase().replace(/[^a-z]/g,'');
+  if(/cabuci|admin|moderator|customerservice|official|support|helpdesk/.test(key))return null;
+  return s;
+}
+async function peerNames(secret:string,actor:string,ids:string[]){
+  const names=new Map<string,{name:string,avatar:string|null}>();
+  if(ids.length)try{
+    const data=await nameRpc(secret,actor,"peers",ids);
+    for(const id of ids){
+      const entry=data[id.toLowerCase()] as {name?:string;avatar?:string}|null;const value=entry?.name;
+      if(typeof value==='string'&&(/^Anggota [0-9A-F]{7}$/.test(value)||displayName(value)===value))names.set(id,{name:value,avatar:uuid(entry?.avatar)?entry.avatar:null});
+    }
+  }catch{ /* Keep messaging available when names cannot be loaded. */ }
+  return names;
+}
 export async function GET(req:Request){
   const url=new URL(req.url);
   if(process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='staging'||url.origin!==ORIGIN)return fail(404,'Tidak tersedia.');
@@ -62,8 +90,9 @@ export async function GET(req:Request){
       if (!(t.title===null||typeof t.title==='string'&&t.title.length<=320)||!(t.price_idr===null||Number.isSafeInteger(t.price_idr)&&t.price_idr>0)||!(t.last_message===null||typeof t.last_message==='string'&&t.last_message.length<=200))return fail(502,'Layanan belum tersedia.');
       threads.push({thread_id:t.thread_id,listing_id:t.listing_id,my_role:t.my_role,updated_at:t.updated_at,blocked:t.blocked,unread_count:t.unread_count,title:t.title,price_idr:t.price_idr,last_message:t.blocked?null:t.last_message});
     }
+    const names=await peerNames(cfg.secret,u.id,threads.filter(t=>!t.blocked).map(t=>t.thread_id));
     const last=threads[threads.length-1];
-    return reply({ok:true,revision:REVISION,scope:'preview',threads,has_more:d.has_more,next_cursor:d.has_more&&last?{before_at:last.updated_at,before_id:last.thread_id}:null});
+    return reply({ok:true,revision:REVISION,scope:'preview',threads:threads.map(t=>({...t,peer_name:t.blocked?null:names.get(t.thread_id)?.name??null,peer_avatar:t.blocked?null:names.get(t.thread_id)?.avatar??null})),has_more:d.has_more,next_cursor:d.has_more&&last?{before_at:last.updated_at,before_id:last.thread_id}:null});
   }catch(error){if(error instanceof SessionError)return fail(error.status,error.status===401?'Silakan masuk kembali.':error.status===403?'Akun tidak dapat digunakan.':'Layanan akun belum tersedia.');return fail(503,'Layanan belum tersedia. Silakan coba kembali.');}
 }
 
@@ -134,6 +163,19 @@ export async function POST(req:Request){
     const u=await auth.json();
     if(!uuid(u?.id)||typeof u.email!=='string'||!u.email_confirmed_at||u.is_anonymous===true)return fail(403,'Akun tidak dapat digunakan.');
     const b=await readBody(req);if(!b)return fail(400,'Permintaan tidak valid.');
+    if(b.action==="my_name"||b.action==="save_name"){
+      const write=b.action==="save_name";
+      if(b.account!==u.id||Object.keys(b).some(k=>!["account","action",...(write?["name"]:[])].includes(k)))return fail(403,"Sesi akun berubah.");
+      const name=write?displayName(b.name):null;
+      if(write&&!name)return fail(400,"Nama tidak dapat digunakan.");
+      const data=await nameRpc(cfg.secret,u.id,write?"save":"self",[],name);
+      if(typeof data.alias!=="string"||!/^Anggota [0-9A-F]{7}$/.test(data.alias)||(write&&data.name!==name))return fail(502,"Nama belum tersedia.");
+      return reply({ok:true,alias:data.alias,name:displayName(data.name),avatar:uuid(data.avatar)?data.avatar:null,joined:data.joined});
+    }
+    if(b.action==="open"||b.action==="send"){
+      const identity=await nameRpc(cfg.secret,u.id,"self",[]);
+      if(!identity.name)return fail(409,"Lengkapi nama tampilan di Profil.");
+    }
     const sessionHash=session.sessionHash;
     if(b.action==='sponsor_issue'||b.action==='sponsor_event')return await sponsorAction(b,u.id,sessionHash,cfg.secret);
     if(b.action==='open'){
@@ -176,7 +218,7 @@ export async function POST(req:Request){
       if(!only(['action','thread_id','ack_id','through_no'])||!uuid(b.ack_id)||!nonnegativeInt(b.through_no))return fail(400,'Permintaan tidak valid.');
       name='cabuci_chat_mark_read_v131';args={...common,p_ack_id:b.ack_id,p_through_no:b.through_no};
     }else if(b.action==='block_state'){
-      if(!only(['action','thread_id']))return fail(400,'Permintaan tidak valid.');
+      if(!only(['action','thread_id','include_name'])||(b.include_name!==undefined&&typeof b.include_name!=='boolean'))return fail(400,'Permintaan tidak valid.');
       name='cabuci_chat_block_state_v131';args={p_actor_id:u.id,p_thread_id:b.thread_id};
     }else if(b.action==='set_block'){
       if(!only(['action','thread_id','blocked'])||typeof b.blocked!=='boolean')return fail(400,'Permintaan tidak valid.');
@@ -208,7 +250,8 @@ export async function POST(req:Request){
     }
     if(b.action==='block_state'||b.action==='set_block'){
       if(typeof d.blocked_by_me!=='boolean'||typeof d.blocked!=='boolean'||(d.blocked_by_me&&!d.blocked)||(b.action==='set_block'&&d.blocked_by_me!==b.blocked))return fail(502,'Layanan belum tersedia.');
-      return reply({ok:true,thread_id:d.thread_id,blocked_by_me:d.blocked_by_me,blocked:d.blocked});
+      const names=b.include_name===true&&!d.blocked?await peerNames(cfg.secret,u.id,[b.thread_id]):null;
+      return reply({ok:true,thread_id:d.thread_id,...(names?{peer_name:names.get(b.thread_id)?.name??null,peer_avatar:names.get(b.thread_id)?.avatar??null}:{}),blocked_by_me:d.blocked_by_me,blocked:d.blocked});
     }
     if(b.action==='read'){
       if(!Array.isArray(d.messages)||d.messages.length>Number(args.p_limit)||typeof d.has_more!=='boolean'||(d.has_more?!positiveInt(d.next_before_no):d.next_before_no!==null))return fail(502,'Layanan belum tersedia.');

@@ -14,6 +14,13 @@ const nextConfig: NextConfig = {
       "./node_modules/@img/sharp-linux-x64/node_modules/**/*",
       "./node_modules/sharp/node_modules/**/*",
     ],
+    "/api/cabuci-profile": [
+      "./node_modules/sharp/**/*",
+      "./node_modules/@img/sharp-linux-x64/**/*",
+      "./node_modules/@img/sharp-libvips-linux-x64/**/*",
+      "./node_modules/@img/sharp-linux-x64/node_modules/**/*",
+      "./node_modules/sharp/node_modules/**/*",
+    ],
     "/api/cabuci-chat-photo": [
       "./node_modules/sharp/**/*",
       "./node_modules/@img/sharp-linux-x64/**/*",

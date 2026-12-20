@@ -254,6 +254,12 @@ export async function POST(req: Request) {
     }
 
     const listingId = b.listing_id.toLowerCase();
+    const identity=await call("/rest/v1/rpc/cabuci_identity_j11r2_rpc",cfg.secret,{
+      method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({p_actor:user.id,p_mode:"self"})
+    });
+    if(!identity.ok)return fail("Profil belum dapat diperiksa.",503);
+    if(!(await identity.json())?.name)return fail("Lengkapi nama tampilan di Profil.",409);
 
     // Actor identity comes exclusively from OTP session.
     // Database RPC validates ownership, listing status,
