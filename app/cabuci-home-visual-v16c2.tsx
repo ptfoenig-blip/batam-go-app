@@ -1,4 +1,5 @@
 "use client";
+import {EmojiField} from "./cabuci-emoji";
 // STEP16C2 — shared visual components. All business actions are injected by callers.
 import {useEffect,useRef,useState} from "react";
 import type {ReactNode,Ref} from "react";
@@ -396,7 +397,7 @@ export function HomeHeader({selectedDistrict,districts,searchQuery,onDistrict,on
           </div>
           <div className="cabuci-search-row">
           <div className="cabuci-search">
-            <input aria-label="Cari iklan" type="search" maxLength={120} value={searchQuery} onChange={(e) => { onSearch(e.target.value); }} placeholder="Cari di Sini..." />
+            <EmojiField label="Cari iklan"><input aria-label="Cari iklan" type="search" maxLength={120} value={searchQuery} onChange={(e) => { onSearch(e.target.value); }} placeholder="Cari di Sini..." /></EmojiField>
             <button type="button" aria-label={searchQuery ? "Hapus pencarian" : "Cari"} onClick={() => { onSearchAction(); }}><UIIcon name={searchQuery ? "close" : "search"} /></button>
           </div>
           {notification}

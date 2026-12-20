@@ -1,4 +1,5 @@
 'use client';
+import {EmojiField} from "../cabuci-emoji";
 import {useEffect,useState} from 'react';
 import SliderLab from './lab';
 type Item={id:string;title:string;category:string;district:string;price_idr:number;published_at:string;preview_rank:number;preview_badge:string|null};
@@ -24,7 +25,7 @@ export default function Preview(){
   <form className="space-y-2 rounded-xl border border-slate-200 p-3" onSubmit={e=>{e.preventDefault();const p=new URLSearchParams();if(category)p.set('category',category);if(district)p.set('district',district);if(search.trim())p.set('search',search.trim());setQuery(p.toString());setRevision(v=>v+1);}}>
    <label className="block text-xs font-semibold">Kategori<select className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-sm" value={category} onChange={e=>setCategory(e.target.value)}><option value="">Semua kategori</option>{cats.map(x=><option key={x} value={x}>{label(x)}</option>)}</select></label>
    <label className="block text-xs font-semibold">Lokasi<select className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-sm" value={district} onChange={e=>setDistrict(e.target.value)}><option value="">Semua Batam</option>{districts.map(x=><option key={x} value={x}>{label(x)}</option>)}</select></label>
-   <label className="block text-xs font-semibold">Cari iklan<input className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-sm" value={search} maxLength={120} onChange={e=>setSearch(e.target.value)} placeholder="Kata kunci"/></label>
+   <label className="block text-xs font-semibold">Cari iklan<EmojiField label="Cari iklan"><input className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-sm" value={search} maxLength={120} onChange={e=>setSearch(e.target.value)} placeholder="Kata kunci"/></EmojiField></label>
    <button type="submit" className="w-full rounded-lg bg-blue-700 p-2 text-sm font-bold text-white">Terapkan / Muat ulang</button>
   </form>
   {message&&<p role="status" className="rounded-lg border p-3 text-sm">{message}</p>}

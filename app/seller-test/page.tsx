@@ -1,4 +1,5 @@
 "use client";
+import {EmojiField} from "../cabuci-emoji";
 
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -118,7 +119,7 @@ export default function SellerLoginTestPage() {
         {seller?.profile_status === "unregistered" && (
           <form onSubmit={registerProfile} className="space-y-2 border border-slate-200 rounded p-3">
             <h2 className="font-semibold">Buat profil</h2>
-            <label className="block">Nama tampilan<input required minLength={2} maxLength={100} value={displayName} onChange={e=>setDisplayName(e.target.value)} disabled={busy} className="mt-1 block w-full rounded border border-slate-300 p-2" placeholder="CABUCI TEST SELLER" /></label>
+            <label className="block">Nama tampilan<EmojiField label="Nama tampilan"><input required minLength={2} maxLength={100} value={displayName} onChange={e=>setDisplayName(e.target.value)} disabled={busy} className="mt-1 block w-full rounded border border-slate-300 p-2" placeholder="CABUCI TEST SELLER" /></EmojiField></label>
             <button type="submit" disabled={busy} className="w-full rounded bg-sky-700 px-3 py-2 font-semibold text-white disabled:opacity-50">Buat profil penjual</button>
           </form>
         )}

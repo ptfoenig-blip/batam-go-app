@@ -1,4 +1,5 @@
 "use client";
+import {EmojiField,cabuciEmoji} from "./cabuci-emoji";
 import {CATS,UIIcon,Photo,HomeHeader,HomeCategories,HomeLocalBanner,HomeDiscovery,HomeListingCard,HomePromoCard,HomeNavigation,HomeStyles,GuestRadarCard,ProfileBrand,GuestProfileIntro,CatalogDetailBody} from "./cabuci-home-visual-v16c2";
 import type {TabType} from "./cabuci-home-visual-v16c2";
 import {RichChatSafety,RICH_CHAT_WALLPAPER,ChatMessageBubble} from "./cabuci-preview-shared-v16c4b";
@@ -13,7 +14,7 @@ import type {MmLiveConfig} from "./cabuci-multimedia-live-v1521u2b2";
 
 import {FeedCreative} from "./lib/cabuci-feed-creative-v1521b2";
 import {DEFAULT_LAYOUT,validLayout} from "./lib/cabuci-layout-v1521b2";
-import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ChangeEvent, FormEvent, ReactNode } from "react";
 import { CabuciRadar } from "./cabuci-radar-v139";
 import { CabuciRadarWanted } from "./cabuci-wanted-v140";
@@ -1051,7 +1052,6 @@ function ChatConversation({thread,accountId,onBack,onExpired,initialAck,listing,
   const [voiceDraft,setVoiceDraft]=useState<{blob:Blob;id:string;client:string}|null>(null);
   const [richOffer,setRichOffer]=useState(false);
   const [richOfferValue,setRichOfferValue]=useState('');
-  const [richEmoji,setRichEmoji]=useState(false);
   const [closed,setClosed]=useState(false);
   useEffect(()=>{const el=composer.current;if(el){el.style.height='auto';el.style.overflowY='hidden';const h=el.scrollHeight+2;el.style.height=Math.min(Math.max(h,44),120)+'px';el.style.overflowY=h>120?'auto':'hidden';}},[draft,ready,busy]);
   useEffect(()=>{
@@ -1303,12 +1303,12 @@ function ChatConversation({thread,accountId,onBack,onExpired,initialAck,listing,
   }
   const richCanCompose=!!ack&&ready&&!closed&&!!block&&!block.blocked&&!moderation&&!privacyWarning;
   const richQuestions=richChatQuestions(thread.my_role,shownListing?.category);
-  function richInsert(text:string){if(!richCanCompose)return;setDraft(prev=>prev.trim()?prev: text.slice(0,2000));setRichOffer(false);setRichEmoji(false);composer.current?.focus();}
+  function richInsert(text:string){if(!richCanCompose)return;setDraft(prev=>prev.trim()?prev: text.slice(0,2000));setRichOffer(false);composer.current?.focus();}
   if(typeof document==='undefined')return null;
   return createPortal(<div className="fixed inset-0 z-[60] flex justify-center overflow-hidden overscroll-none bg-slate-100" style={viewportBox?{top:viewportBox.top,left:viewportBox.left,width:viewportBox.width,height:viewportBox.height,right:'auto',bottom:'auto'}:{height:'100dvh'}}>
     <section ref={chatScreen} role="dialog" aria-modal="true" aria-label="Percakapan" className="flex h-full min-h-0 w-full max-w-md flex-col overflow-hidden bg-white shadow-sm" style={{paddingTop:'env(safe-area-inset-top)',paddingBottom:'env(safe-area-inset-bottom)'}}>
     <div className="flex shrink-0 items-center gap-2 border-b border-cyan-100 bg-gradient-to-r from-cyan-50 via-white to-indigo-50 px-3 py-2"><button type="button" aria-label="Kembali ke Pesan" className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-xl text-slate-800 hover:bg-slate-100" onClick={onBack}>←</button><div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-blue-50 text-blue-600"><span className="grid h-5 w-5 place-items-center"><UIIcon name="chat"/></span></div><div className="min-w-0 flex-1"><h2 className="truncate font-extrabold text-slate-900">{label}</h2><p className="text-xs text-slate-500">Pengguna CABUCI</p></div>{ack&&!closed&&<button type="button" aria-label="Muat ulang pesan" className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-600 hover:bg-slate-100 disabled:opacity-40" onClick={refresh} disabled={busy}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M20 11a8 8 0 1 0-2.3 6M20 4v7h-7"/></svg></button>}{ack&&!closed&&<button type="button" aria-label="Opsi percakapan" className="grid h-11 w-9 shrink-0 place-items-center rounded-full text-xl text-slate-700 hover:bg-slate-100 disabled:opacity-40" disabled={busy} onClick={()=>{setError('');setModerationError('');setModeration('menu');}}>⋮</button>}</div>
-    {ack&&!closed&&shownListing&&<div className="flex shrink-0 items-center gap-3 border-b border-slate-100 px-3 py-2"><Photo key={shownListing.id} src={'/api/cabuci-marketplace-photo?listing_id='+encodeURIComponent(shownListing.id)+'&position=1&size=thumb'} alt="Foto barang" className="h-14 w-14 shrink-0 rounded-lg object-cover"/><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{shownListing.title}</p><p className="text-sm font-bold text-blue-700">{fmtRp(shownListing.price)}</p><p className="truncate text-xs text-slate-500">{shownListing.district} · {shownListing.category}</p></div>{thread.my_role==='buyer'&&richCanCompose&&<button type="button" className="shrink-0 rounded-xl border border-blue-200 px-3 py-2 text-xs font-bold text-blue-700 disabled:opacity-40" disabled={!!draft.trim()} onClick={()=>{setRichOffer(v=>!v);setRichEmoji(false);}}>Nego harga</button>}</div>}
+    {ack&&!closed&&shownListing&&<div className="flex shrink-0 items-center gap-3 border-b border-slate-100 px-3 py-2"><Photo key={shownListing.id} src={'/api/cabuci-marketplace-photo?listing_id='+encodeURIComponent(shownListing.id)+'&position=1&size=thumb'} alt="Foto barang" className="h-14 w-14 shrink-0 rounded-lg object-cover"/><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{shownListing.title}</p><p className="text-sm font-bold text-blue-700">{fmtRp(shownListing.price)}</p><p className="truncate text-xs text-slate-500">{shownListing.district} · {shownListing.category}</p></div>{thread.my_role==='buyer'&&richCanCompose&&<button type="button" className="shrink-0 rounded-xl border border-blue-200 px-3 py-2 text-xs font-bold text-blue-700 disabled:opacity-40" disabled={!!draft.trim()} onClick={()=>{setRichOffer(v=>!v);}}>Nego harga</button>}</div>}
     {error&&<p role="alert" className="mx-3 my-1 shrink-0 rounded-xl bg-slate-50 p-2 text-sm text-slate-600">{error}</p>}
     {closed?<button type="button" className={primary} onClick={onBack}>Kembali ke Pesan</button>:!ack?<div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-cyan-50/50 p-3" style={{backgroundImage:RICH_CHAT_WALLPAPER}}><RichChatSafety/>{needsConsent?<><ChatPrivacyText/><button type="button" className={primary} disabled={busy} onClick={()=>void accept(true)}>{busy?'Memproses…':'Setuju & lanjutkan'}</button></>:<div className="rounded-xl bg-white p-3 text-center text-sm text-slate-600">{busy||!error?'Membuka percakapan…':<button type="button" className={secondary} onClick={()=>void accept(false)}>Coba lagi</button>}</div>}</div>:<>
       <div ref={scroller} className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain bg-[#edf5f7] p-3" style={{backgroundImage:RICH_CHAT_WALLPAPER}} aria-label="Isi percakapan">
@@ -1319,13 +1319,13 @@ function ChatConversation({thread,accountId,onBack,onExpired,initialAck,listing,
         {richCanCompose&&messages.length<=2&&!draft.trim()&&!richOffer&&<div className="rounded-2xl border border-cyan-100 bg-white/95 p-3 shadow-sm"><h3 className="mb-2 text-sm font-extrabold text-slate-800">{thread.my_role==='buyer'?'Anda mungkin ingin bertanya':'Balasan cepat'}</h3><div className="space-y-1.5">{richQuestions.map(text=><button key={text} type="button" className="flex w-full items-center justify-between gap-2 rounded-lg border border-cyan-100 px-3 py-2 text-left text-xs font-semibold text-cyan-800" onClick={()=>richInsert(text)}>{text}<span aria-hidden="true">›</span></button>)}</div></div>}
         <div ref={bottom}/>
       </div>
-      {!block?<p className="text-center text-sm text-slate-500">Status chat belum dapat diperiksa. Muat ulang.</p>:block.blocked?<div className="space-y-2 text-center"><p className="text-sm text-slate-500">{block.blocked_by_me?'Anda memblokir pengguna ini.':'Pengiriman pesan tidak tersedia.'}</p>{block.blocked_by_me&&<button type="button" className={secondary} disabled={busy} onClick={()=>{setModerationError('');setModeration('unblock');}}>Buka blokir</button>}</div>:<div className="shrink-0 space-y-2 border-t border-slate-100 bg-white px-3 py-2">{richCanCompose&&!draft.trim()&&<div className="flex gap-1.5 overflow-x-auto whitespace-nowrap pb-1" aria-label="Aksi cepat">{thread.my_role==='buyer'&&<button type="button" className="shrink-0 rounded-full border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700" onClick={()=>{setRichOffer(v=>!v);setRichEmoji(false);}}>Nego harga</button>}{(thread.my_role==='buyer'?['Minta foto','Tanya lokasi']:['Masih tersedia','Harga nego']).map((label,i)=><button key={label} type="button" className="shrink-0 rounded-full border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700" onClick={()=>richInsert(thread.my_role==='buyer'?(i===0?'Bisa kirim foto detail barang?':'Di mana lokasi umum barangnya?'):(i===0?'Barang masih tersedia.':'Harga masih bisa dibicarakan.'))}>{label}</button>)}</div>}
+      {!block?<p className="text-center text-sm text-slate-500">Status chat belum dapat diperiksa. Muat ulang.</p>:block.blocked?<div className="space-y-2 text-center"><p className="text-sm text-slate-500">{block.blocked_by_me?'Anda memblokir pengguna ini.':'Pengiriman pesan tidak tersedia.'}</p>{block.blocked_by_me&&<button type="button" className={secondary} disabled={busy} onClick={()=>{setModerationError('');setModeration('unblock');}}>Buka blokir</button>}</div>:<div className="shrink-0 space-y-2 border-t border-slate-100 bg-white px-3 py-2">{richCanCompose&&!draft.trim()&&<div className="flex gap-1.5 overflow-x-auto whitespace-nowrap pb-1" aria-label="Aksi cepat">{thread.my_role==='buyer'&&<button type="button" className="shrink-0 rounded-full border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700" onClick={()=>{setRichOffer(v=>!v);}}>Nego harga</button>}{(thread.my_role==='buyer'?['Minta foto','Tanya lokasi']:['Masih tersedia','Harga nego']).map((label,i)=><button key={label} type="button" className="shrink-0 rounded-full border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700" onClick={()=>richInsert(thread.my_role==='buyer'?(i===0?'Bisa kirim foto detail barang?':'Di mana lokasi umum barangnya?'):(i===0?'Barang masih tersedia.':'Harga masih bisa dibicarakan.'))}>{label}</button>)}</div>}
       {richCanCompose&&richOffer&&!draft.trim()&&thread.my_role==='buyer'&&<div className="space-y-2 rounded-xl border border-blue-200 bg-blue-50 p-3"><div className="flex items-center justify-between"><h3 className="text-sm font-bold text-blue-900">Ajukan penawaran</h3><button type="button" aria-label="Tutup penawaran" className="h-8 w-8 rounded-full bg-white text-slate-700" onClick={()=>setRichOffer(false)}>×</button></div><label className="block text-xs text-slate-600" htmlFor="cabuci-chat-offer">Nominal rupiah</label><input id="cabuci-chat-offer" inputMode="numeric" maxLength={15} className={`${field} !text-base`} placeholder="Contoh: 150000" value={richOfferValue} onChange={e=>setRichOfferValue(e.target.value.replace(/[^0-9]/g,''))}/><button type="button" className={primary} disabled={!/^\d{1,15}$/.test(richOfferValue)||Number(richOfferValue)<1||!Number.isSafeInteger(Number(richOfferValue))} onClick={()=>richInsert('Saya ingin menawar '+fmtRp(Number(richOfferValue))+'. Apakah bisa?')}>Siapkan pesan penawaran</button><p className="text-xs text-slate-600">Negosiasi saja, bukan pembayaran.</p></div>}
-      {richCanCompose&&richEmoji&&<div className="flex flex-wrap gap-2 rounded-xl border border-slate-200 p-2" aria-label="Emoji cepat">{['😊','👍','🙏','🤝','✅','🙂','👋','🙌'].map(e=><button type="button" key={e} className="grid h-10 w-10 place-items-center rounded-lg bg-slate-50 text-xl" aria-label={'Tambahkan emoji '+e} onClick={()=>{setDraft(v=>v.length+e.length<=2000?v+e:v);setRichEmoji(false);composer.current?.focus();}}>{e}</button>)}</div>}{richCanCompose&&peerTypingUntil>Date.now()&&<p role="status" className="px-1 text-xs font-medium text-cyan-700">{thread.my_role==='buyer'?'Penjual':'Pembeli'} sedang mengetik…</p>}
+      {richCanCompose&&peerTypingUntil>Date.now()&&<p role="status" className="px-1 text-xs font-medium text-cyan-700">{thread.my_role==='buyer'?'Penjual':'Pembeli'} sedang mengetik…</p>}
       {richCanCompose&&replyTarget&&<div className="flex items-center gap-2 rounded-xl border-l-4 border-blue-500 bg-blue-50 px-3 py-2"><div className="min-w-0 flex-1"><p className="text-xs font-bold text-blue-700">Membalas pesan</p><p className="truncate text-xs text-slate-700">{replyTarget.body}</p></div><button type="button" disabled={busy} aria-label="Batalkan balasan" className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-slate-600" onClick={()=>setReplyTarget(null)}>×</button></div>}
       {richCanCompose&&photoDraft&&<div className="space-y-2 rounded-xl border border-blue-200 bg-blue-50 p-3"><p className="truncate text-sm font-semibold text-blue-900">{photoDraft.file.name}</p><p className="text-xs text-slate-600">Foto akan dikompresi. Jangan kirim dokumen identitas atau data pribadi.</p><div className="flex gap-2"><button type="button" disabled={busy} className="flex-1 rounded-lg bg-blue-600 px-3 py-2 text-sm font-bold text-white disabled:opacity-50" onClick={sendPhoto}>{busy?'Memproses…':'Kirim foto'}</button><button type="button" disabled={busy} className="rounded-lg bg-white px-3 py-2 text-sm font-semibold text-slate-600" onClick={()=>setPhotoDraft(null)}>Batal</button></div></div>}
       {richCanCompose&&voiceDraft&&<div className="space-y-2 rounded-xl border border-blue-200 bg-blue-50 p-3"><p className="text-sm font-semibold text-blue-900">Pesan suara siap dikirim</p><p className="text-xs text-slate-600">Jangan menyebutkan data pribadi atau finansial.</p><div className="flex gap-2"><button type="button" disabled={busy} className="flex-1 rounded-lg bg-blue-600 px-3 py-2 text-sm font-bold text-white disabled:opacity-50" onClick={sendVoice}>{busy?'Memproses…':'Kirim suara'}</button><button type="button" disabled={busy} className="rounded-lg bg-white px-3 py-2 text-sm font-semibold text-slate-600" onClick={()=>setVoiceDraft(null)}>Batal</button></div></div>}
-      <form onSubmit={send} className="flex items-end gap-2">{richCanCompose&&!photoDraft&&!voiceDraft&&<CabuciVoiceRecorder key={thread.thread_id} disabled={busy} onRecorded={blob=>{setError('');setVoiceDraft({blob,id:crypto.randomUUID(),client:crypto.randomUUID()});}} onError={setError}/>}<input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" aria-label="Pilih foto" onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(!f||!richCanCompose||busy)return;if(!['image/jpeg','image/png','image/webp'].includes(f.type)||f.size<1||f.size>4000000){setError('Gunakan JPEG, PNG, atau WebP maksimal 4 MB.');return;}setError('');setPhotoDraft({file:f,id:crypto.randomUUID(),client:crypto.randomUUID()});}}/><button type="button" disabled={!richCanCompose||busy||!!photoDraft||!!voiceDraft} aria-label="Lampirkan foto" className="grid h-11 w-9 shrink-0 place-items-center rounded-full text-cyan-700 disabled:opacity-40" onClick={()=>photoInput.current?.click()}><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m3 17 5-5 4 4 4-6 5 7"/></svg></button><button type="button" aria-label="Emoji cepat" aria-expanded={richEmoji} className="grid h-11 w-9 shrink-0 place-items-center rounded-full text-xl text-cyan-700 disabled:opacity-40" disabled={!richCanCompose} onClick={()=>{setRichEmoji(v=>!v);setRichOffer(false);}}>☺</button><textarea ref={composer} aria-label="Tulis pesan" placeholder="Tulis pesan…" rows={1} maxLength={2000} inputMode="text" autoCapitalize="sentences" autoCorrect="on" spellCheck enterKeyHint="enter" className={`${field} min-w-0 resize-none !text-base min-h-[44px] max-h-[120px] overflow-y-hidden`} value={draft} disabled={!ready} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.nativeEvent.isComposing){e.preventDefault();if(!busy&&ready&&draft.trim())e.currentTarget.form?.requestSubmit();}}}/><button type="submit" aria-label="Kirim pesan" onMouseDown={e=>{if(document.activeElement===composer.current)e.preventDefault();}} className="grid min-h-[44px] min-w-[44px] shrink-0 place-items-center rounded-xl bg-blue-600 px-3 text-white disabled:opacity-50" disabled={busy||!ready||!draft.trim()}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m22 2-7 20-4-9-9-4 20-7ZM22 2 11 13"/></svg></button></form></div>}
+      <form onSubmit={send} className="flex items-end gap-2">{richCanCompose&&!photoDraft&&!voiceDraft&&<CabuciVoiceRecorder key={thread.thread_id} disabled={busy} onRecorded={blob=>{setError('');setVoiceDraft({blob,id:crypto.randomUUID(),client:crypto.randomUUID()});}} onError={setError}/>}<input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" aria-label="Pilih foto" onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(!f||!richCanCompose||busy)return;if(!['image/jpeg','image/png','image/webp'].includes(f.type)||f.size<1||f.size>4000000){setError('Gunakan JPEG, PNG, atau WebP maksimal 4 MB.');return;}setError('');setPhotoDraft({file:f,id:crypto.randomUUID(),client:crypto.randomUUID()});}}/><button type="button" disabled={!richCanCompose||busy||!!photoDraft||!!voiceDraft} aria-label="Lampirkan foto" className="grid h-11 w-9 shrink-0 place-items-center rounded-full text-cyan-700 disabled:opacity-40" onClick={()=>photoInput.current?.click()}><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m3 17 5-5 4 4 4-6 5 7"/></svg></button><EmojiField label="Pesan" locked={!richCanCompose} onOpen={()=>setRichOffer(false)}><textarea ref={composer} aria-label="Tulis pesan" placeholder="Tulis pesan…" rows={1} maxLength={2000} inputMode="text" autoCapitalize="sentences" autoCorrect="on" spellCheck enterKeyHint="enter" className={`${field} min-w-0 resize-none !text-base min-h-[44px] max-h-[120px] overflow-y-hidden`} value={draft} disabled={!ready} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.nativeEvent.isComposing){e.preventDefault();if(!busy&&ready&&draft.trim())e.currentTarget.form?.requestSubmit();}}}/></EmojiField><button type="submit" aria-label="Kirim pesan" onMouseDown={e=>{if(document.activeElement===composer.current)e.preventDefault();}} className="grid min-h-[44px] min-w-[44px] shrink-0 place-items-center rounded-xl bg-blue-600 px-3 text-white disabled:opacity-50" disabled={busy||!ready||!draft.trim()}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m22 2-7 20-4-9-9-4 20-7ZM22 2 11 13"/></svg></button></form></div>}
     </>}
 
     {moderation&&<Modal title={moderation==='menu'?'Opsi percakapan':moderation==='report'?(reportNo===null?'Laporkan pengguna':'Laporkan pesan'):moderation==='block'?'Blokir pengguna?':moderation==='unblock'?'Buka blokir?':'Laporan diterima'} onClose={closeModeration} success={moderation==='reported'}>
@@ -1419,7 +1419,7 @@ function ChatInbox({accountId,onExplore,onExpired,onSponsorTarget}:{accountId:st
   if(selectedThread)return <ChatConversation key={selectedThread.thread_id} thread={selectedThread} accountId={accountId} onSponsorTarget={onSponsorTarget} onExpired={onExpired} onBack={()=>{setSelectedThread(null);refresh();}}/>;
   return <section className={panel} aria-label="Pesan">
     <div className="flex items-center justify-between gap-2"><h2 className="text-xl font-extrabold">Pesan</h2><button type="button" className={secondary} disabled={loading} onClick={refresh}>Muat ulang</button></div>
-    <div className="space-y-2"><input aria-label="Cari percakapan yang dimuat" placeholder="Cari barang atau pesan…" maxLength={120} value={inboxSearch} onChange={e=>setInboxSearch(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm"/><div className="flex flex-wrap gap-1.5">{(['all','unread','buyer','seller'] as const).map(v=><button key={v} type="button" aria-pressed={inboxFilter===v} onClick={()=>setInboxFilter(v)} className={'rounded-full px-3 py-2 text-xs font-semibold '+(inboxFilter===v?'bg-blue-600 text-white':'bg-slate-100 text-slate-700')}>{v==='all'?'Semua':v==='unread'?'Belum dibaca':v==='buyer'?'Membeli':'Menjual'}</button>)}</div>{next&&(inboxSearch.trim()||inboxFilter!=='all')&&<p className="text-xs text-slate-500">Filter pada pesan yang sudah dimuat. Muat lainnya untuk memperluas hasil.</p>}</div>
+    <div className="space-y-2"><EmojiField label="Cari percakapan"><input aria-label="Cari percakapan yang dimuat" placeholder="Cari barang atau pesan…" maxLength={120} value={inboxSearch} onChange={e=>setInboxSearch(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm"/></EmojiField><div className="flex flex-wrap gap-1.5">{(['all','unread','buyer','seller'] as const).map(v=><button key={v} type="button" aria-pressed={inboxFilter===v} onClick={()=>setInboxFilter(v)} className={'rounded-full px-3 py-2 text-xs font-semibold '+(inboxFilter===v?'bg-blue-600 text-white':'bg-slate-100 text-slate-700')}>{v==='all'?'Semua':v==='unread'?'Belum dibaca':v==='buyer'?'Membeli':'Menjual'}</button>)}</div>{next&&(inboxSearch.trim()||inboxFilter!=='all')&&<p className="text-xs text-slate-500">Filter pada pesan yang sudah dimuat. Muat lainnya untuk memperluas hasil.</p>}</div>
     {loading&&!ready&&<p role="status" className="py-8 text-center text-sm text-slate-500">Memuat pesan…</p>}
     {error&&<div role="alert" className="space-y-3 py-4 text-center"><p className="text-sm text-slate-600">{error}</p><button type="button" className={primary} onClick={refresh}>Coba lagi</button></div>}
     {ready&&!error&&rows.length===0&&<div className="space-y-4 px-2 py-8 text-center">
@@ -1531,6 +1531,73 @@ function decodeStudio(data:unknown, status:StudioStatus|"") {
   return {items,next};
 }
 type StudioAction = "edit"|"sold"|"withdraw";
+
+
+function ListingText({value,onChange,multiline=false,disabled=false,editing=false}:{
+  value:string;onChange:(value:string)=>void;multiline?:boolean;disabled?:boolean;editing?:boolean
+}){
+  const label=multiline?"Deskripsi":"Judul";
+  const limit=multiline?2000:160;
+  const id=useId();
+  const root=useRef<HTMLDivElement>(null);
+  const input=useRef<HTMLInputElement|HTMLTextAreaElement|null>(null);
+  const [open,setOpen]=useState(false);
+  const [warning,setWarning]=useState(false);
+  useEffect(()=>{
+    if(!open)return;
+    const outside=(e:Event)=>{if(!root.current?.contains(e.target as Node))setOpen(false);};
+    const escape=(e:KeyboardEvent)=>{
+      if(e.key==="Escape"){
+        e.stopPropagation();e.preventDefault();setOpen(false);input.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown",outside);
+    document.addEventListener("focusin",outside);
+    window.addEventListener("keydown",escape,true);
+    return()=>{
+      document.removeEventListener("pointerdown",outside);
+      document.removeEventListener("focusin",outside);
+      window.removeEventListener("keydown",escape,true);
+    };
+  },[open]);
+  function insert(icon:string){
+    const el=input.current;
+    if(!el||disabled||el.matches(":disabled"))return;
+    const start=el.selectionStart??value.length,end=el.selectionEnd??start;
+    const next=value.slice(0,start)+icon+value.slice(end);
+    if(next.length>limit){setWarning(true);return;}
+    setWarning(false);onChange(next);setOpen(false);
+    requestAnimationFrame(()=>{
+      if(!el.isConnected)return;
+      el.focus({preventScroll:true});
+      el.setSelectionRange(start+icon.length,start+icon.length);
+    });
+  }
+  const attrs={id,required:true,disabled,maxLength:limit,className:field,value,
+    style:{paddingRight:46},ref:(el:HTMLInputElement|HTMLTextAreaElement|null)=>{input.current=el;},
+    onChange:(e:ChangeEvent<HTMLInputElement|HTMLTextAreaElement>)=>{setWarning(false);onChange(e.target.value);}};
+  return <div ref={root} className={editing?"text-sm font-semibold":"text-xs"}>
+    <label htmlFor={id} className="block">{label}</label>
+    <div className="relative">
+      {multiline?<textarea {...attrs} rows={4}/>:<input {...attrs} minLength={3}/>}
+      {!disabled&&<button type="button" aria-label={"Emoji untuk "+label} aria-expanded={open} aria-controls={open?id+"-icons":undefined}
+        onClick={()=>{setOpen(!open);setWarning(false);}}
+        className="absolute right-1 top-0 flex h-10 w-10 items-center justify-center rounded-xl text-sky-700 hover:bg-sky-50 focus-visible:outline-blue-500">
+        <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+          <circle cx="12" cy="12" r="9.5"/><path d="M8.5 9.5h.1m6.8 0h.1M8 14q4 5 8 0"/>
+        </svg>
+      </button>}
+    </div>
+    {open&&!disabled&&<div role="group" aria-label={"Pilih emoji "+label} id={id+"-icons"} className="mt-1 rounded-xl border border-sky-100 bg-sky-50 p-1">
+      <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(36px,1fr))"}}>
+        {cabuciEmoji.map(icon=><button type="button" key={icon} onClick={()=>insert(icon)}
+          className="h-10 rounded-lg text-xl hover:bg-white focus-visible:outline-blue-500">{icon}</button>)}
+      </div>
+      {warning&&<p role="alert" className="p-2 text-xs text-red-700">Batas {limit} karakter. Persingkat teks untuk menambah emoji.</p>}
+    </div>}
+  </div>;
+}
+
 function StudioManageDialog({row,action,accountId,onClose,onRefresh,onSuccess}:{row:StudioRow;action:StudioAction;accountId:string;onClose:()=>void;onRefresh:()=>void;onSuccess:(message:string)=>void}){
   const [title,setTitle]=useState(row.title),[description,setDescription]=useState(row.description),[price,setPrice]=useState(row.price===null?"":String(row.price)),[category,setCategory]=useState(row.categoryId),[district,setDistrict]=useState(row.districtId);
   const [confirmed,setConfirmed]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(""),[reload,setReload]=useState(false);
@@ -1553,12 +1620,12 @@ function StudioManageDialog({row,action,accountId,onClose,onRefresh,onSuccess}:{
       onSuccess(edit?"Perubahan iklan tersimpan.":sold?"Iklan ditandai terjual.":"Iklan berhasil ditarik.");
     }catch{setError("Perubahan belum dapat dipastikan. Muat ulang iklan.");setReload(true);}finally{window.clearTimeout(timer);lock.current=false;setBusy(false);}
   }
-  return <Modal title={edit?"Edit iklan":label} onClose={()=>{if(!lock.current)onClose();}}><form className="space-y-3" onSubmit={submit}>
-    {edit?<><label className="block text-sm font-semibold">Judul<input className={field} value={title} onChange={e=>setTitle(e.target.value)} minLength={3} maxLength={160} required disabled={busy||reload}/></label>
+  return <Modal title={edit?(row.status==="draft"?"Edit draf":"Edit iklan"):label} onClose={()=>{if(!lock.current)onClose();}}><form className="space-y-3" onSubmit={submit}>
+    {edit?<><ListingText value={title} onChange={setTitle} editing disabled={busy||reload} />
     <label className="block text-sm font-semibold">Harga (Rp)<input className={field} value={price} inputMode="numeric" onChange={e=>setPrice(e.target.value.replace(/\D/g,"").slice(0,15))} required disabled={busy||reload}/></label>
     <label className="block text-sm font-semibold">Kategori<select className={field} value={category} onChange={e=>setCategory(e.target.value)} required disabled={busy||reload}><option value="">Pilih kategori</option>{CATS.filter(c=>c.id!=="semua").map(c=><option key={c.id} value={c.id}>{c.label}</option>)}</select></label>
     <label className="block text-sm font-semibold">Lokasi<select className={field} value={district} onChange={e=>setDistrict(e.target.value)} required disabled={busy||reload}><option value="">Pilih lokasi</option>{SELLER_DISTRICT_TARGETS.map(d=><option key={d} value={d}>{DISTRICT_LABELS[d]}</option>)}</select></label>
-    <label className="block text-sm font-semibold">Deskripsi<textarea className={field} rows={4} maxLength={2000} value={description} onChange={e=>setDescription(e.target.value)} required disabled={busy||reload}/></label><p className="text-xs text-slate-500">Foto yang sudah tersimpan tidak berubah.</p></>:<><p className="break-words font-bold">{row.title}</p><p className="text-sm text-slate-600">{sold?"Barang akan ditandai terjual dan tidak lagi tampil di marketplace.":"Iklan tidak lagi tampil di marketplace. Data dan foto tetap tersimpan."} Pengaktifan kembali belum tersedia.</p></>}
+    <ListingText multiline value={description} onChange={setDescription} editing disabled={busy||reload} /><p className="text-xs text-slate-500">Foto yang sudah tersimpan tidak berubah.</p></>:<><p className="break-words font-bold">{row.title}</p><p className="text-sm text-slate-600">{sold?"Barang akan ditandai terjual dan tidak lagi tampil di marketplace.":"Iklan tidak lagi tampil di marketplace. Data dan foto tetap tersimpan."} Pengaktifan kembali belum tersedia.</p></>}
     <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)} disabled={busy||reload}/>Saya mengonfirmasi {edit?"perubahan ini":sold?"barang sudah terjual":"penarikan iklan ini"}.</label>
     {error&&<p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
     {reload?<button type="button" className={primary} disabled={busy} onClick={onRefresh}>Muat ulang iklan</button>:<button type="submit" className={primary} disabled={busy||!valid||!confirmed}>{busy?"Memproses…":label}</button>}
@@ -1864,6 +1931,8 @@ export default function CabuciApp() {
   const [draftOwner,setDraftOwner]=useState<string|null>(null);
   const draftOwnerRef=useRef<string|null>(null);
   function clearSellDraft(){
+    draftRead.current?.abort();draftRead.current=null;
+    setEditRow(null);setEditLoading(false);setDraftNeedsSync(false);
     sellAbortRef.current?.abort();
     sellAbortRef.current = null;
     sellPublishRef.current = false;
@@ -2115,7 +2184,44 @@ export default function CabuciApp() {
       if(draftOwnerRef.current===owner)setPreviews(current => [...current, ...images].slice(0, 5));
     });
   }
-  async function publishSavedListing() {     if (sellPublishRef.current || sellPublishing || sellPublished) return;      if (busy !== null || sellSavingRef.current) {       setSellPublishMessage("Penyimpanan masih berlangsung.");       return;     }      if (!sellSaved || !sellConfirmed) {       setSellPublishMessage("Periksa dan konfirmasi informasi iklan terlebih dahulu.");       return;     }      const job = sellJobRef.current;      if (!job || !account || !sellAuthorized ||         job.owner !== account.id ||         draftOwnerRef.current !== job.owner) {       setSellPublishMessage("Sesi draf tidak tersedia. Silakan masuk kembali.");       return;     }      if (previews.length < 1 || previews.length > 5 ||         sellUploaded !== previews.length ||         job.photoIds.length !== previews.length) {       setSellPublishMessage("Pastikan seluruh foto telah berhasil disimpan.");       return;     }      const controller = new AbortController();      sellPublishRef.current = true;     sellAbortRef.current = controller;     setSellPublishing(true);     setSellPublishMessage("Menerbitkan iklan...");      const stillCurrent = () =>       !controller.signal.aborted &&       sellJobRef.current === job &&       draftOwnerRef.current === job.owner;      const timer = setTimeout(() => controller.abort(), 30000);      try {       const response = await fetch("/api/cabuci-listing-publish", {         method: "POST",         credentials: "same-origin",         cache: "no-store",         signal: controller.signal,         headers: {"Content-Type": "application/json"},         body: JSON.stringify({           action: "publish",           listing_id: job.listingId,           confirm: true         })       });        const data = await response.json().catch(() => null);        if (!stillCurrent()) return;        if (response.status === 401) {         setSellPublishMessage("Sesi masuk telah berakhir. Silakan masuk kembali.");         return;       }        if (!response.ok || data?.ok !== true ||           data?.listing_id !== job.listingId ||           data?.status !== "published") {         setSellPublishMessage(           typeof data?.error === "string"             ? data.error             : "Penerbitan belum terkonfirmasi. Silakan coba lagi."         );         return;       }        setSellPublished(true);if(data.changed===true)cabuciNotify('publish','publish:'+job.owner+':'+job.listingId);       setSellPublishMessage("Iklan berhasil diterbitkan!");      } catch {       if (sellJobRef.current === job &&           draftOwnerRef.current === job.owner) {         setSellPublishMessage(           "Status penerbitan belum terkonfirmasi. Silakan coba lagi."         );       }     } finally {       clearTimeout(timer);        if (sellAbortRef.current === controller) {         sellAbortRef.current = null;         sellPublishRef.current = false;          if (sellJobRef.current === job &&             draftOwnerRef.current === job.owner) {           setSellPublishing(false);         }       }     }   }    function publishAd(e: FormEvent<HTMLFormElement>) {
+  const [editRow,setEditRow]=useState<StudioRow|null>(null);
+  const [editLoading,setEditLoading]=useState(false);
+  const [draftNeedsSync,setDraftNeedsSync]=useState(false);
+  const draftRead=useRef<AbortController|null>(null);
+  useEffect(()=>()=>{draftRead.current?.abort();},[]);
+  async function syncSavedDraft(mode:"edit"|"saved"|"refresh"){
+    const job=sellJobRef.current;
+    if(!job||draftRead.current||sellPublishRef.current||!sellAuthorized||job.owner!==account?.id||
+       job.owner!==draftOwnerRef.current||!sellSaved||sellPublished)return;
+    const c=new AbortController();
+    draftRead.current=c;
+    const current=()=>draftRead.current===c&&sellJobRef.current===job&&draftOwnerRef.current===job.owner;
+    const timer=window.setTimeout(()=>c.abort(),30000);
+    setSellConfirmed(false);setEditRow(null);setEditLoading(true);setDraftNeedsSync(true);
+    setSellPublishMessage("");
+    try{
+      await resumeSession(job.owner,c.signal);
+      const draft=await readResumeDraft(job.listingId,c.signal);
+      if(!current())return;
+      if(!draft.ready||draft.photos.length!==job.photoIds.length){
+        setSellPublishMessage("Foto draf berubah atau belum lengkap. Periksa kembali di Iklan Saya.");
+        return;
+      }
+      const row=draft.row;
+      setNewTitle(row.title);setNewDesc(row.description);setNewPrice(String(row.price));
+      setNewCategory(row.categoryId as Exclude<Category,"semua">);setNewDistrict(row.districtId);
+      setDraftNeedsSync(false);
+      if(mode==="edit")setEditRow(row);
+      else setSellPublishMessage(mode==="saved"?"Perubahan draf tersimpan.":"Draf dimuat ulang.");
+    }catch{
+      if(current())setSellPublishMessage("Draf belum dapat diperbarui. Muat ulang draf sebelum menerbitkan.");
+    }finally{
+      window.clearTimeout(timer);
+      if(current()){draftRead.current=null;setEditLoading(false);}
+    }
+  }
+
+  async function publishSavedListing() { if(editRow||draftRead.current||draftNeedsSync)return;     if (sellPublishRef.current || sellPublishing || sellPublished) return;      if (busy !== null || sellSavingRef.current) {       setSellPublishMessage("Penyimpanan masih berlangsung.");       return;     }      if (!sellSaved || !sellConfirmed) {       setSellPublishMessage("Periksa dan konfirmasi informasi iklan terlebih dahulu.");       return;     }      const job = sellJobRef.current;      if (!job || !account || !sellAuthorized ||         job.owner !== account.id ||         draftOwnerRef.current !== job.owner) {       setSellPublishMessage("Sesi draf tidak tersedia. Silakan masuk kembali.");       return;     }      if (previews.length < 1 || previews.length > 5 ||         sellUploaded !== previews.length ||         job.photoIds.length !== previews.length) {       setSellPublishMessage("Pastikan seluruh foto telah berhasil disimpan.");       return;     }      const controller = new AbortController();      sellPublishRef.current = true;     sellAbortRef.current = controller;     setSellPublishing(true);     setSellPublishMessage("Menerbitkan iklan...");      const stillCurrent = () =>       !controller.signal.aborted &&       sellJobRef.current === job &&       draftOwnerRef.current === job.owner;      const timer = setTimeout(() => controller.abort(), 30000);      try {       const response = await fetch("/api/cabuci-listing-publish", {         method: "POST",         credentials: "same-origin",         cache: "no-store",         signal: controller.signal,         headers: {"Content-Type": "application/json"},         body: JSON.stringify({           action: "publish",           listing_id: job.listingId,           confirm: true         })       });        const data = await response.json().catch(() => null);        if (!stillCurrent()) return;        if (response.status === 401) {         setSellPublishMessage("Sesi masuk telah berakhir. Silakan masuk kembali.");         return;       }        if (!response.ok || data?.ok !== true ||           data?.listing_id !== job.listingId ||           data?.status !== "published") {         setSellPublishMessage(           typeof data?.error === "string"             ? data.error             : "Penerbitan belum terkonfirmasi. Silakan coba lagi."         );         return;       }        setSellPublished(true);if(data.changed===true)cabuciNotify('publish','publish:'+job.owner+':'+job.listingId);       setSellPublishMessage("Iklan berhasil diterbitkan!");      } catch {       if (sellJobRef.current === job &&           draftOwnerRef.current === job.owner) {         setSellPublishMessage(           "Status penerbitan belum terkonfirmasi. Silakan coba lagi."         );       }     } finally {       clearTimeout(timer);        if (sellAbortRef.current === controller) {         sellAbortRef.current = null;         sellPublishRef.current = false;          if (sellJobRef.current === job &&             draftOwnerRef.current === job.owner) {           setSellPublishing(false);         }       }     }   }    function publishAd(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
 
     if (busy || sellSavingRef.current || sellSaved) return;
@@ -2341,11 +2447,11 @@ export default function CabuciApp() {
             </div>
             <p className="text-xs text-slate-500">Gunakan informasi yang benar dan foto asli barang. Jangan sertakan informasi pribadi.</p>
             <fieldset disabled={busy !== null || sellLocked} className="space-y-3">
-              <label className="block text-xs">Judul<input required minLength={3} maxLength={160} className={field} value={newTitle} onChange={(e) => { setNewTitle(e.target.value); }} /></label>
+              <ListingText value={newTitle} onChange={setNewTitle} disabled={busy!==null||sellLocked} />
               <label className="block text-xs">Harga (Rp)<input required inputMode="numeric" pattern="[0-9]+" maxLength={15} className={field} value={newPrice} onChange={(e) => setNewPrice(e.target.value.replace(/\D/g, ""))} /></label>
               <label className="block text-xs">Kategori<select className={field} value={newCategory} onChange={(e) => { setNewCategory(e.target.value as Exclude<Category, "semua">); }}>{CATS.filter((c) => c.id !== "semua").map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select></label>
               <label className="block text-xs">Lokasi<select required className={field} value={newDistrict} onChange={(e) => setNewDistrict(e.target.value)}><option value="">Pilih kecamatan</option>{SELLER_DISTRICT_TARGETS.map(d => <option key={d} value={d}>{DISTRICT_LABELS[d]}</option>)}</select></label>
-              <label className="block text-xs">Deskripsi<textarea required maxLength={2000} rows={4} className={field} value={newDesc} onChange={(e) => { setNewDesc(e.target.value); }} /></label>
+              <ListingText multiline value={newDesc} onChange={setNewDesc} disabled={busy!==null||sellLocked} />
               <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-3">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-bold">Foto barang</h3>
@@ -2572,11 +2678,19 @@ export default function CabuciApp() {
 
                 {!sellPublished && (
                   <>
+                    <button type="button" className={secondary+" flex w-full items-center justify-center gap-2 text-sky-800"}
+                      disabled={busy!==null||sellPublishing||editLoading||!!editRow}
+                      onClick={()=>void syncSavedDraft(draftNeedsSync?"refresh":"edit")}>
+                      <svg width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" fill="none" strokeLinejoin="round">
+                        <path d="M4 16 16 4a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/>
+                      </svg>
+                      {editLoading?"Memuat draf…":draftNeedsSync?"Muat ulang draf":"Edit draf"}
+                    </button>
                     <label className="flex cursor-pointer items-start gap-3 rounded-xl bg-slate-50 p-3 text-sm">
                       <input
                         type="checkbox"
                         checked={sellConfirmed}
-                        disabled={sellPublishing}
+                        disabled={sellPublishing||editLoading||draftNeedsSync||!!editRow}
                         onChange={e =>
                           setSellConfirmed(e.target.checked)
                         }
@@ -2591,7 +2705,7 @@ export default function CabuciApp() {
                     <button
                       type="button"
                       disabled={
-                        !sellConfirmed ||
+                        !sellConfirmed || editLoading || draftNeedsSync || !!editRow ||
                         sellPublishing ||
                         busy !== null
                       }
@@ -2621,6 +2735,11 @@ export default function CabuciApp() {
             )}
 
           </form>}
+          {activeTab==="sell"&&sellAuthorized&&account&&editRow&&sellSaved&&!sellPublished&&
+            <StudioManageDialog key={editRow.id+editRow.updatedAt} row={editRow} action="edit" accountId={account.id}
+              onClose={()=>{setEditRow(null);void syncSavedDraft("refresh");}}
+              onRefresh={()=>void syncSavedDraft("refresh")}
+              onSuccess={()=>void syncSavedDraft("saved")}/>}
           {activeTab === "chat" && (accountLoading ? <section className={panel}><p role="status" className="py-8 text-center text-sm text-slate-500">Memuat pesan…</p></section> : account ? openedListingChat&&openedListingChat.accountId===account.id ? <ChatConversation key={account.id+':'+openedListingChat.thread.thread_id} thread={openedListingChat.thread} accountId={account.id} initialAck={openedListingChat.ack} listing={openedListingChat.listing} onSponsorTarget={category=>activateFeedPromo({tab:"home",category})} onBack={()=>setOpenedListingChat(null)} onExpired={()=>{setOpenedListingChat(null);setAccount(null);setAccountLoading(false);setAccountUnavailable(false);setActiveTab("home");setGate("chat-login");}}/> : <ChatInbox key={account.id} accountId={account.id} onSponsorTarget={category=>activateFeedPromo({tab:"home",category})} onExplore={()=>changeTab("home")} onExpired={()=>{setAccount(null);setAccountLoading(false);setAccountUnavailable(false);setActiveTab("home");setGate("chat-login");}}/> : null)}
           {activeTab === "account" && <section className={panel}><ProfileBrand/><h2 className="font-extrabold">{account?"Akun saya":"Mode Tamu"}</h2>{accountLoading?<p role="status" className="text-sm text-slate-500">Memuat akun…</p>:account?<><div className="rounded-xl border border-slate-200 p-3"><p className="text-xs text-slate-500">Email akun</p><p className="text-sm font-semibold break-all">{account.email}</p></div>{!logoutBusy&&!authIntent&&<SellerStudioPanel key={account.id} accountId={account.id} onChanged={()=>marketplace.retry()} onSignIn={()=>beginAuthentication("account")} onOpen={id=>{const url=new URL(window.location.href);url.searchParams.set("listing",id);window.history.pushState(null,"",url.href);setLiveDetailId(id);}}/>}<button type="button" className={primary} disabled={logoutBusy} onClick={()=>void logoutAccount()}>{logoutBusy?"Memproses…":"Keluar"}</button></>:<GuestProfileIntro unavailable={accountUnavailable} onLogin={()=>beginAuthentication("account")}/>}<label className="block text-xs">Lokasi pencarian<select className={field} value={selectedDistrict} onChange={e=>setSelectedDistrict(e.target.value)}>{DISTRICTS.map(d=><option key={d} value={d}>{d}</option>)}</select></label><button type="button" className={secondary} onClick={()=>{setSelectedCategory("semua");setSearchQuery("");changeTab("home");}}>Lihat iklan di lokasi ini</button><CabuciSoundSettings/>{account&&!accountLoading&&!logoutBusy&&<CabuciPushSettings key={account.id} accountId={account.id}/>}<button type="button" className={secondary} disabled={accountLoading||logoutBusy} onClick={()=>{if(!account){beginAuthentication("account");return;}setShowCommercialInquiry(v=>!v);}}> {showCommercialInquiry&&account?"Tutup iklan bisnis":"Pasang Iklan Bisnis"}</button>{account&&!accountLoading&&!logoutBusy&&showCommercialInquiry&&!authIntent&&<CommercialInquiry key={account.id} accountId={account.id}/>}<button type="button" className={secondary} onClick={()=>setShowLegal(true)}>Pusat bantuan & ketentuan</button></section>}
         </main>

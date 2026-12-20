@@ -1,4 +1,5 @@
 'use client';
+import {EmojiField} from "./cabuci-emoji";
 import {useEffect,useRef,useState} from 'react';
 import type {FormEvent} from 'react';
 const categories={semua:'Semua kategori',properti:'Properti',otomotif:'Otomotif',elektronik:'Elektronik',perkakas:'Perkakas',lainnya:'Lainnya'};
@@ -43,7 +44,7 @@ export function CabuciRadar({accountId,onOpen}:{accountId:string;onOpen:(id:stri
  return <div className="space-y-3">
   <section className="rounded-2xl bg-gradient-to-r from-teal-500 via-sky-500 to-violet-500 p-4 text-white"><h2 className="text-xl font-extrabold">CABUCI Radar</h2><p className="mt-1 text-sm">Simpan barang incaranmu dan cek iklan yang cocok.</p></section>
   <form onSubmit={save} className={panel}><div className="flex justify-between"><h3 className="font-bold">Barang incaran</h3>{ready&&<span className="text-xs text-slate-500">{rules.length}/20</span>}</div>
-   <label className="block text-xs font-semibold">Kata kunci<input className={field} value={keyword} onChange={e=>setKeyword(e.target.value)} required minLength={2} maxLength={120} placeholder="Contoh: iPhone 13"/></label>
+   <label className="block text-xs font-semibold">Kata kunci<EmojiField label="Kata kunci"><input className={field} value={keyword} onChange={e=>setKeyword(e.target.value)} required minLength={2} maxLength={120} placeholder="Contoh: iPhone 13"/></EmojiField></label>
    <label className="block text-xs font-semibold">Kategori<select className={field} value={category} onChange={e=>setCategory(e.target.value as keyof typeof categories)}>{Object.entries(categories).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
    <label className="block text-xs font-semibold">Lokasi<select className={field} value={district} onChange={e=>setDistrict(e.target.value as keyof typeof districts)}>{Object.entries(districts).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
    <label className="block text-xs font-semibold">Budget maksimum (opsional)<input className={field} value={price} onChange={e=>setPrice(e.target.value.replace(/[^0-9]/g,'').slice(0,15))} inputMode="numeric" placeholder="Rp"/></label>
