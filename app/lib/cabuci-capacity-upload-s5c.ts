@@ -24,7 +24,7 @@ function reservationId(project: Project, bucket: string, path: string): string {
 }
 async function invoke(project: Project, op: 'reserve'|'start'|'settle', bucket: string, path: string, bytes: number): Promise<Result> {
   const cfg = configs[project];
-  if (process.env.VERCEL_ENV !== 'preview' || process.env.VERCEL_GIT_COMMIT_REF !== 'staging' || process.env[cfg.urlEnv]?.trim().replace(/\/$/,'') !== cfg.url || !Number.isSafeInteger(bytes) || bytes < 1 || bytes > 2097152) throw unavailable();
+  if (process.env.VERCEL_ENV !== 'preview' || process.env.VERCEL_GIT_COMMIT_REF !== 'mobile' || process.env[cfg.urlEnv]?.trim().replace(/\/$/,'') !== cfg.url || !Number.isSafeInteger(bytes) || bytes < 1 || bytes > 2097152) throw unavailable();
   const key = process.env[cfg.keyEnv]?.trim();
   if (!key) throw unavailable();
   const headers: Record<string,string> = { apikey:key, 'Content-Type':'application/json' };

@@ -4,7 +4,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const TARGET = "https://fctgkpsdixykwctepgnv.supabase.co";
-const ORIGIN = "https://batam-go-app-git-staging-batam-go.vercel.app";
+const ORIGIN = "https://batam-go-app-git-mobile-batam-go.vercel.app";
 const BUCKET = "cabuci-listing-photos";
 const MAX_BYTES = 2000000;
 
@@ -55,7 +55,7 @@ async function lookup(
 export async function GET(req: NextRequest) {
   if (
     process.env.VERCEL_ENV !== "preview" ||
-    process.env.VERCEL_GIT_COMMIT_REF !== "staging" ||
+    process.env.VERCEL_GIT_COMMIT_REF !== "mobile" ||
     req.nextUrl.origin !== ORIGIN
   ) return fail("Tidak tersedia.", 404);
 

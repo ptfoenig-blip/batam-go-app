@@ -2,7 +2,7 @@
 import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes, randomUUID } from 'node:crypto';
 
 const TARGET = 'https://fctgkpsdixykwctepgnv.supabase.co';
-const ORIGIN = 'https://batam-go-app-git-staging-batam-go.vercel.app';
+const ORIGIN = 'https://batam-go-app-git-mobile-batam-go.vercel.app';
 export const SESSION_COOKIE = '__Host-cabuci_session_v132';
 const AGE = 90 * 86400;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -21,7 +21,7 @@ const id = (x: unknown): string => typeof x === 'string' && UUID.test(x) && x !=
 const gen = (x: unknown): number => typeof x === 'number' && Number.isSafeInteger(x) && x > 0 ? x : bad();
 const hash = (s: string) => createHash('sha256').update(s).digest('hex');
 function cfg(req: Request): Config {
-  if (process.env.VERCEL_ENV !== 'preview' || process.env.VERCEL_GIT_COMMIT_REF !== 'staging' || new URL(req.url).origin !== ORIGIN) bad(404);
+  if (process.env.VERCEL_ENV !== 'preview' || process.env.VERCEL_GIT_COMMIT_REF !== 'mobile' || new URL(req.url).origin !== ORIGIN) bad(404);
   const base = process.env.CABUCI_SELLER_SUPABASE_URL?.trim().replace(/\/$/, '');
   const pub = process.env.CABUCI_SELLER_SUPABASE_PUBLISHABLE_KEY?.trim();
   const secret = process.env.CABUCI_SELLER_SUPABASE_SECRET_KEY?.trim();

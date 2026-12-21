@@ -2,7 +2,7 @@
 import {resolvePersistentSession,SessionError} from '../../lib/cabuci-account-session-v132';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
-const ORIGIN='https://batam-go-app-git-staging-batam-go.vercel.app';
+const ORIGIN='https://batam-go-app-git-mobile-batam-go.vercel.app';
 const DB='https://fctgkpsdixykwctepgnv.supabase.co';
 const cats=['properti','otomotif','elektronik','perkakas','lainnya'];
 const districts=['all','batam-kota','batu-aji','batu-ampar','belakang-padang','bengkong','bulang','galang','lubuk-baja','nongsa','sagulung','sei-beduk','sekupang'];
@@ -11,7 +11,7 @@ const reply=(data:object,status=200)=>Response.json(data,{status,headers:{'Cache
 const fail=(status:number,error:string)=>reply({ok:false,error},status);
 const validDate=(x:unknown):x is string=>typeof x==='string'&&x.length<=40&&/^\d{4}-\d\d-\d\dT/.test(x)&&Number.isFinite(Date.parse(x));
 export async function POST(req:Request){
- if(process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='staging'||new URL(req.url).origin!==ORIGIN)return fail(404,'Tidak tersedia.');
+ if(process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='mobile'||new URL(req.url).origin!==ORIGIN)return fail(404,'Tidak tersedia.');
  if(req.headers.get('origin')!==ORIGIN||req.headers.get('sec-fetch-site')==='cross-site'||!req.headers.get('content-type')?.startsWith('application/json'))return fail(403,'Permintaan tidak diizinkan.');
  try{
   if(Number(req.headers.get('content-length')||0)>2048)return fail(413,'Permintaan terlalu besar.');

@@ -2,7 +2,7 @@
 import {useEffect,useRef,useState} from 'react';
 import type {MessagePayload,Messaging} from 'firebase/messaging';
 import {firebaseConfig,vapidKey} from './cabuci-fcm-config-v138';
-const ORIGIN='https://batam-go-app-git-staging-batam-go.vercel.app';
+const ORIGIN='https://batam-go-app-git-mobile-batam-go.vercel.app';
 async function request(accountId:string,action:string,extra:object={},signal?:AbortSignal){
  const r=await fetch('/api/cabuci-push-web',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,account_id:accountId,...extra}),signal});
  const d=await r.json().catch(()=>null);if(!r.ok||d?.ok!==true)throw Error(typeof d?.error==='string'?d.error:'Notifikasi belum tersedia.');return d;

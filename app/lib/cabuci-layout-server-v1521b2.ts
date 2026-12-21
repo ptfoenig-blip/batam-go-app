@@ -1,7 +1,7 @@
 import {validLayout} from './cabuci-layout-v1521b2';
 const BASE='https://ovtkimgnklricbyyrvln.supabase.co';
-export const LAYOUT_ORIGIN='https://batam-go-app-git-staging-batam-go.vercel.app';
-export function layoutPreview(req:Request){return process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='staging'&&new URL(req.url).origin===LAYOUT_ORIGIN;}
+export const LAYOUT_ORIGIN='https://batam-go-app-git-mobile-batam-go.vercel.app';
+export function layoutPreview(req:Request){return process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='mobile'&&new URL(req.url).origin===LAYOUT_ORIGIN;}
 export async function layoutRpc(op:string,actor:string|null=null,version:number|null=null,config:unknown=null,target:number|null=null){
  const base=process.env.CABUCI_ADS_SUPABASE_URL?.trim().replace(/\/$/,'');const key=process.env.CABUCI_ADS_SUPABASE_SERVICE_ROLE_KEY?.trim();
  if(base!==BASE||!key)return {ok:false,error:'Konfigurasi desain belum tersedia.'};

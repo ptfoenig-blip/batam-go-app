@@ -1,12 +1,12 @@
 import {createHash,timingSafeEqual} from 'node:crypto';
-export const ORIGIN='https://batam-go-app-git-staging-batam-go.vercel.app';
+export const ORIGIN='https://batam-go-app-git-mobile-batam-go.vercel.app';
 const DB='https://fctgkpsdixykwctepgnv.supabase.co', BASE='https://api.sandbox.midtrans.com', MERCHANT='M416068788';
 type Obj=Record<string,unknown>;
 type Order={id:string;amount_idr:number;transaction_id:string|null;state:string;plan_code:string;rank_level:number;ends_at:string|null};
 export const isOrderId=(v:unknown):v is string=>typeof v==='string'&&/^CABUCI-PILOT-[0-9a-f]{32}$/.test(v);
 const validTransaction=(v:unknown):v is string=>typeof v==='string'&&/^[A-Za-z0-9-]{8,100}$/.test(v);
 const validSecret=(v:string)=>v.length>14&&v.length<=512&&!/[^\x21-\x7e]|:/.test(v);
-export function boundary(req:Request){return process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='staging'&&new URL(req.url).origin===ORIGIN&&process.env.CABUCI_SELLER_SUPABASE_URL?.trim().replace(/\/$/,'')===DB;}
+export function boundary(req:Request){return process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='mobile'&&new URL(req.url).origin===ORIGIN&&process.env.CABUCI_SELLER_SUPABASE_URL?.trim().replace(/\/$/,'')===DB;}
 function config(){const key=(process.env.CABUCI_MIDTRANS_SANDBOX_SERVER_KEY||'').trim(),secret=(process.env.CABUCI_MIDTRANS_SANDBOX_SIGNATURE_SECRET||'').trim();if(process.env.CABUCI_MIDTRANS_SANDBOX_MERCHANT_ID!==MERCHANT||!key.startsWith('SB-Mid-server-')||!validSecret(key)||!validSecret(secret)||key===secret)return null;return {key,secret};}
 export function signed(d:Obj,secret:string){if(!isOrderId(d.order_id)||typeof d.status_code!=='string'||!/^\d{3}$/.test(d.status_code)||typeof d.gross_amount!=='string'||!/^\d{1,9}(?:\.00)?$/.test(d.gross_amount)||typeof d.signature_key!=='string'||! /^[a-f0-9]{128}$/i.test(d.signature_key))return false;const expected=createHash('sha512').update(d.order_id+d.status_code+d.gross_amount+secret).digest();return timingSafeEqual(expected,Buffer.from(d.signature_key,'hex'));}
 export function validateStatus(d:Obj,o:Order,charge=false){

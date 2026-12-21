@@ -94,7 +94,7 @@ function jpeg(v: unknown) {
 // CABUCI_SPONSOR_ADMIN_V135 — configuration only, no public delivery.
 const SPONSOR_PLACEMENT_V135='cabuci_chat_sponsor_placements_v135';
 function sponsorAdminPreview(req:Request){
- return process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='staging'&&new URL(req.url).origin==='https://batam-go-app-git-staging-batam-go.vercel.app'&&process.env.CABUCI_ADS_SUPABASE_URL?.trim().replace(/\/$/,'')==='https://ovtkimgnklricbyyrvln.supabase.co';
+ return process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='mobile'&&new URL(req.url).origin==='https://batam-go-app-git-mobile-batam-go.vercel.app'&&process.env.CABUCI_ADS_SUPABASE_URL?.trim().replace(/\/$/,'')==='https://ovtkimgnklricbyyrvln.supabase.co';
 }
 function analyticsScope() { return process.env.VERCEL_ENV === "production" ? "production" : process.env.VERCEL_ENV === "preview" ? "preview" : "development"; }
 function reportDate(v: unknown) {
@@ -444,7 +444,7 @@ export async function GET(req: Request) {
    const permission_target = code === "42501" ? (/schema/.test(msg) ? "SCHEMA" : /column/.test(msg) ? "COLUMN" : /table|relation/.test(msg) ? "TABLE" : /row.level security/.test(msg) ? "RLS" : "UNSPECIFIED") : undefined;
    const diagnostic = { revision: "V12.7.1", code, upstream_status: httpStatus, category, key_kind: keyKind(env("CABUCI_ADS_SUPABASE_SERVICE_ROLE_KEY")), permission_target };
    console.error("CABUCI V12 campaign read failed", diagnostic);
-   return reply({ error: "Database advertising belum dapat diakses.", ...(process.env.VERCEL_ENV === "preview" ? { diagnostic } : {}) }, 503);
+   return reply({ error: "Database advertising belum dapat diakses." }, 503);
   }
   const policyResult = await client.from(POLICY_TABLE).select(SLOT_POLICY_FIELDS).eq("id",1).maybeSingle();
   const policy = policyResult.error || !validSlotPolicy(policyResult.data) ? DEFAULT_SLOT_POLICY : policyResult.data;
@@ -458,222 +458,17 @@ export async function GET(req: Request) {
   const live=sponsorAdminPreview(req)?await liveMmMap(client,"commercial_feed",campaigns.map(c=>c.id)).catch(()=>null):null;
   const delivered=campaigns.map(c=>{const mm=live?.get(c.id);return mm?{...c,mm}:c;});
   return reply({ slot_policy: {premium:policy.premium,regular:policy.regular,internal:policy.internal}, campaigns:delivered, ...(process.env.VERCEL_ENV === "preview" ? { revision: "V12.7.1" } : {}) });
- } catch(e) { return fail(e); }
+ } catch(e) { return reply({error:"Layanan belum tersedia."},503); }
 }
 export async function POST(req: Request) {
  try {
-  const bodyLimit=sponsorAdminPreview(req)?1050000:360000;
+  const bodyLimit=4096;
   if (Number(req.headers.get("content-length") || 0) > bodyLimit) throw new ApiError("Ukuran request terlalu besar.", 413);
   const raw = await req.text(); if (raw.length > bodyLimit) throw new ApiError("Ukuran request terlalu besar.", 413);
   let body: Record<string, unknown>; try { body = record(JSON.parse(raw)); } catch { throw new ApiError("JSON tidak valid."); }
-  if(raw.length>360000&&!(sponsorAdminPreview(req)&&(body.action==='popup_media_upload'||(body.action==='save'&&body.multimedia_only===true&&body.op==='append'&&body.mime==='video/mp4'&&raw.length<=680000))))throw new ApiError("Ukuran request terlalu besar.",413);
   if(body.action==='popup_event'){if(raw.length>4096)throw new ApiError('Request terlalu besar.',413);return await popupRecordEvent(req,body);}
   if(body.action==='popup_delivery_media'){if(raw.length>4096)throw new ApiError('Request terlalu besar.',413);return await popupDeliveryMedia(req,body);}
   if (body.action === "analytics_event") { if(raw.length>4096) throw new ApiError("Batch terlalu besar.",413); return await recordAnalytics(req,body); }
-  if(v151DirectBlocked(req))throw new ApiError("Gunakan Admin Dashboard.",403);
-  if (body.action === "login") {
-   const email = text(body.email, 254); text(body.password, 1024);
-   const { data, error } = await authClient().auth.signInWithPassword({ email, password: String(body.password) });
-   if (error || !data.user || !data.session || !permitted(data.user.id)) throw new ApiError("Login atau izin admin tidak valid.", 401);
-   return reply({ token: data.session.access_token });
-  }
-  const actor = await adminId(req,body.action); const client = db();
-  // Popup grants cannot be reused to invoke unrelated feed/ticker/slider handlers.
-  if(typeof body.action==='string'&&body.action.startsWith('popup_')&&(body.ticker!==undefined||body.slider_only===true))throw new ApiError('Aksi tidak valid.',400);
-  if(body.multimedia_only===true){if(body.ticker!==undefined||body.slider_only===true)throw new ApiError('Aksi tidak valid.',400);return await multimediaAdmin(req,body,actor,client);}
-  if(body.ticker!==undefined)return await tickerAdmin(req,body,actor,client);
-  if(body.slider_only===true)return await sliderAdmin(req,body,actor,client);
-  // V14.5 admin-only queue configuration. Public delivery and activation remain locked.
-  if (typeof body.action==='string' && body.action.startsWith('popup_')) {
-   if(!sponsorAdminPreview(req))throw new ApiError('Tidak tersedia.',404);
-   const P='cabuci_popup_policy_v145', C='cabuci_popup_campaigns_v145';
-   const fields='id,placement,queue_position,title,cta,target,priority,enabled,archived,starts_at,ends_at,audience_district,audience_category,frequency_cap,media_kind,updated_at';
-   const policyFields='placement,enabled,rotation,session_idle_seconds,allow_first_launch,interval_mode,min_interval_seconds,initial_browse_seconds,visible_seconds,max_per_session,max_per_day,updated_at';
-   const integer=(v:unknown,min:number,max:number)=>{if(typeof v!=='number'||!Number.isInteger(v)||v<min||v>max)throw new ApiError('Angka pengaturan tidak valid.');return v;};
-   const uuid=(v:unknown)=>{if(typeof v!=='string'||! /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v))throw new ApiError('ID tidak valid.');return v;};
-   if(body.action==='popup_list'){
-    const [p,c]=await Promise.all([client.from(P).select(policyFields).eq('scope','preview').order('placement'),client.from(C).select(fields).eq('scope','preview').order('placement').order('queue_position').limit(201)]);
-    if(p.error||c.error||p.data?.length!==2||!c.data||c.data.length>200)throw new ApiError('Daftar popup belum tersedia.',503);
-    return reply({ok:true,scope:'preview',delivery_enabled:p.data.some(x=>x.enabled),policies:p.data,campaigns:c.data});
-   }
-   if(body.action==='popup_analytics_report')return await popupAnalyticsReport(client,body);
-   const placement=choice(body.placement,['opening','floating'] as const);
-   if(body.action==='popup_media_upload'||body.action==='popup_media_preview'||body.action==='popup_media_remove'){
-    const bucket=client.storage.from('cabuci-popup-preview-v145'),id=uuid(body.id);
-    const found=await client.from(C).select('id,placement,archived,enabled,updated_at,media_kind,media_mime,media_path,media_bytes,media_sha256,media_duration_ms,poster_path,poster_bytes').eq('scope','preview').eq('placement',placement).eq('id',id).maybeSingle();
-    if(found.error)throw new ApiError('Media belum tersedia.',503);if(!found.data)throw new ApiError('Campaign tidak ditemukan.',404);
-    const row=found.data;
-    const validPath=(p:unknown)=>typeof p==='string'&&p.startsWith('preview/'+id+'/')&&/^preview\/[a-f0-9-]{36}\/[a-f0-9-]{36}\.(jpg|png|webp|gif|mp4)$/.test(p);
-    if(body.action==='popup_media_preview'){
-     if(!row.media_kind||!validPath(row.media_path))throw new ApiError('Belum ada media.',404);
-     const r=await bucket.download(row.media_path!);if(r.error||!r.data)throw new ApiError('Media gagal dimuat.',503);
-     const data=Buffer.from(await r.data.arrayBuffer());if(data.length!==row.media_bytes||data.length>750000||createHash('sha256').update(data).digest('hex')!==row.media_sha256)throw new ApiError('Media tidak valid.',503);
-     let poster:string|null=null;
-     if(row.poster_path){if(!validPath(row.poster_path))throw new ApiError('Poster tidak valid.',503);const p=await bucket.download(row.poster_path);if(p.error||!p.data)throw new ApiError('Poster gagal dimuat.',503);const b=Buffer.from(await p.data.arrayBuffer());if(b.length!==row.poster_bytes||b.length>40000||b[0]!==255||b[1]!==216)throw new ApiError('Poster tidak valid.',503);poster='data:image/jpeg;base64,'+b.toString('base64');}
-     return reply({ok:true,id,kind:row.media_kind,mime:row.media_mime,media:`data:${row.media_mime};base64,${data.toString('base64')}`,poster,duration_ms:row.media_duration_ms,bytes:data.length});
-    }
-    if(row.archived||row.enabled||row.updated_at!==text(body.version,80))throw new ApiError('Campaign berubah atau tidak dapat diedit. Refresh dahulu.',409);
-    const old=[row.media_path,row.poster_path].filter((p):p is string=>typeof p==='string'&&validPath(p));
-    let patch:Record<string,unknown>={media_kind:null,media_mime:null,media_path:null,media_bytes:null,media_sha256:null,media_duration_ms:null,poster_path:null,poster_bytes:null,enabled:false,updated_by:actor};
-    const staged:string[]=[];
-    if(body.action==='popup_media_upload'){
-     const {validatePopupMedia,PopupMediaError}=await import('../../lib/cabuci-popup-media-v145');
-     let media:Awaited<ReturnType<typeof validatePopupMedia>>;
-     try{media=await validatePopupMedia(body.media,body.mime,placement);}catch(e){if(e instanceof PopupMediaError)throw new ApiError(e.message,e.status);throw new ApiError('Media gagal diperiksa.',503);}
-     const path=`preview/${id}/${randomUUID()}.${media.ext}`,posterPath=media.poster?`preview/${id}/${randomUUID()}.jpg`:null;
-     await capacityStart('commercial','cabuci-popup-preview-v145',path,media.bytes.length);
-     const put=await bucket.upload(path,media.bytes,{contentType:media.mime,upsert:false});if(put.error)throw new ApiError('Upload media gagal.',503);
-     await capacitySettle('commercial','cabuci-popup-preview-v145',path,media.bytes.length);staged.push(path);
-     if(media.poster&&posterPath){await capacityStart('commercial','cabuci-popup-preview-v145',posterPath,media.poster.length);const p=await bucket.upload(posterPath,media.poster,{contentType:'image/jpeg',upsert:false});if(p.error){await bucket.remove(staged).catch(()=>{});throw new ApiError('Upload poster gagal.',503);}await capacitySettle('commercial','cabuci-popup-preview-v145',posterPath,media.poster.length);staged.push(posterPath);}
-     patch={...patch,media_kind:media.kind,media_mime:media.mime,media_path:path,media_bytes:media.bytes.length,media_sha256:createHash('sha256').update(media.bytes).digest('hex'),media_duration_ms:media.duration,poster_path:posterPath,poster_bytes:media.poster?.length??null};
-    }
-    const updated=await client.from(C).update(patch).eq('scope','preview').eq('placement',placement).eq('id',id).eq('updated_at',row.updated_at).eq('archived',false).eq('enabled',false).select(fields).maybeSingle();
-    // If transport outcome is uncertain, retain new objects rather than deleting a possibly committed reference.
-    if(updated.error)throw new ApiError('Status simpan belum pasti. Refresh sebelum mencoba lagi.',503);
-    if(!updated.data){if(staged.length)await bucket.remove(staged).catch(()=>{});throw new ApiError('Campaign berubah. Refresh dahulu.',409);}
-    // STEP15S1D4: previously committed popup media/posters are retained.
-    // Do not physically delete a former reference in the edit request.
-    const cleanup_pending=old.length>0;
-    return reply({ok:true,campaign:updated.data,cleanup_pending,delivery_enabled:false});
-   }
-   if(body.action==='popup_policy'){
-    const v=record(body.policy),mode=placement==='opening'?'session':choice(v.interval_mode,['session','active_browsing'] as const);
-    const interval=integer(v.min_interval_seconds,0,86400),maxSession=placement==='opening'||mode==='session'?1:integer(v.max_per_session,1,3),maxDay=integer(v.max_per_day,maxSession,12);
-    if(placement==='opening'?![0,7200,14400,28800,86400].includes(interval):mode==='active_browsing'&&(interval<180||interval>1800))throw new ApiError('Interval tidak valid.');
-    if(typeof v.allow_first_launch!=='boolean'||typeof v.enabled!=='boolean')throw new ApiError('Pengaturan pembukaan tidak valid.');
-    const patch={enabled:v.enabled,rotation:choice(v.rotation,['sequence','weighted','shuffle'] as const),session_idle_seconds:integer(v.session_idle_seconds,900,3600),allow_first_launch:v.allow_first_launch,interval_mode:mode,min_interval_seconds:interval,initial_browse_seconds:placement==='opening'?0:integer(v.initial_browse_seconds,0,1800),visible_seconds:integer(v.visible_seconds,5,30),max_per_session:maxSession,max_per_day:maxDay,updated_by:actor};
-    const r=await client.from(P).update(patch).eq('scope','preview').eq('placement',placement).eq('updated_at',text(body.version,80)).select(policyFields).maybeSingle();
-    if(r.error)throw new ApiError('Pengaturan gagal disimpan.',503);if(!r.data)throw new ApiError('Data berubah. Refresh dahulu.',409);return reply({ok:true,policy:r.data});
-   }
-   if(body.action==='popup_toggle'){
-    if(typeof body.enabled!=='boolean')throw new ApiError('Status tidak valid.');
-    const id=uuid(body.id),version=text(body.version,80);
-    const found=await client.from(C).select('id,archived,media_kind,media_path').eq('scope','preview').eq('placement',placement).eq('id',id).eq('updated_at',version).maybeSingle();
-    if(found.error||!found.data||found.data.archived)throw new ApiError('Campaign berubah. Refresh dahulu.',409);
-    if(body.enabled&&(!found.data.media_kind||!found.data.media_path))throw new ApiError('Upload media dahulu.');
-    const r=await client.from(C).update({enabled:body.enabled,updated_by:actor}).eq('scope','preview').eq('placement',placement).eq('id',id).eq('updated_at',version).eq('archived',false).select(fields).maybeSingle();
-    if(r.error||!r.data)throw new ApiError('Status campaign gagal disimpan. Refresh dahulu.',409);
-    return reply({ok:true,campaign:r.data});
-   }
-   if(body.action==='popup_reorder'){
-    if(!Array.isArray(body.expected)||!Array.isArray(body.order)||body.expected.length>100||body.order.length>100)throw new ApiError('Antrean tidak valid.');
-    const r=await client.rpc('cabuci_popup_reorder_v145',{p_placement:placement,p_expected:body.expected.map(uuid),p_order:body.order.map(uuid),p_actor:actor});
-    if(r.error)throw new ApiError('Antrean berubah atau tidak valid. Refresh dahulu.',409);return reply({ok:true});
-   }
-   if(body.action==='popup_save'){
-    const v=record(body.campaign),starts_at=date(v.starts_at),ends_at=date(v.ends_at);
-    if(starts_at&&ends_at&&starts_at>=ends_at)throw new ApiError('Jadwal tidak valid.');
-    const patch={title:text(v.title,65),cta:text(v.cta,28),target:choice(v.target,TARGETS),priority:integer(v.priority,0,100),starts_at,ends_at,audience_district:choice(v.audience_district,DISTRICT_TARGETS),audience_category:choice(v.audience_category,CATEGORY_TARGETS),frequency_cap:integer(v.frequency_cap,0,20),enabled:false,updated_by:actor};
-    if(!body.id){
-     const q=await client.from(C).select('queue_position').eq('scope','preview').eq('placement',placement).order('queue_position',{ascending:false}).limit(101);
-     if(q.error||!q.data)throw new ApiError('Antrean belum tersedia.',503);if(q.data.length>=100)throw new ApiError('Antrean penuh.',409);
-     const r=await client.from(C).insert({...patch,scope:'preview',placement,queue_position:(q.data[0]?.queue_position??0)+1}).select(fields).single();
-     if(r.error)throw new ApiError('Gagal membuat draft. Refresh sebelum mencoba lagi.',409);return reply({ok:true,campaign:r.data});
-    }
-    const r=await client.from(C).update(patch).eq('scope','preview').eq('placement',placement).eq('id',uuid(body.id)).eq('archived',false).eq('updated_at',text(body.version,80)).select(fields).maybeSingle();
-    if(r.error)throw new ApiError('Gagal menyimpan draft.',503);if(!r.data)throw new ApiError('Data berubah. Refresh dahulu.',409);return reply({ok:true,campaign:r.data});
-   }
-   if(body.action==='popup_archive'){
-    if(typeof body.archived!=='boolean')throw new ApiError('Status tidak valid.');
-    const r=await client.from(C).update({archived:body.archived,enabled:false,updated_by:actor}).eq('scope','preview').eq('placement',placement).eq('id',uuid(body.id)).eq('updated_at',text(body.version,80)).select(fields).maybeSingle();
-    if(r.error)throw new ApiError('Gagal menyimpan status.',503);if(!r.data)throw new ApiError('Data berubah. Refresh dahulu.',409);return reply({ok:true});
-   }
-   throw new ApiError('Operasi popup tidak dikenal.');
-  }
-  if (body.action === 'chat_sponsor_set') {
-   if(!sponsorAdminPreview(req))throw new ApiError('Penempatan sponsor tidak tersedia.',404);
-   if(Object.keys(body).some(k=>!['action','id','enabled','version'].includes(k))||typeof body.enabled!=='boolean'||(body.version!==null&&(typeof body.version!=='string'||body.version.length>80||!Number.isFinite(Date.parse(body.version)))))throw new ApiError('Pengaturan sponsor tidak valid.');
-   const id=text(body.id,80), enabled=body.enabled;
-   if(enabled){
-    const {data:c,error:ce}=await client.from(TABLE).select(TARGETING_FIELDS).eq('id',id).maybeSingle();
-    if(ce)throw new ApiError('Campaign belum dapat diperiksa.',503);
-    if(!c||!validCampaign(c)||!activeCampaign(c)||c.priority<1||!c.audience_category||c.audience_category==='all'||!['semua','properti','otomotif','elektronik','perkakas','lainnya'].includes(c.target))throw new ApiError('Pilih campaign aktif dengan kategori spesifik dan prioritas berbayar.',409);
-    const {data:l,error:le}=await client.from('cabuci_business_links').select('contract_id').eq('scope','preview').eq('campaign_id',id).maybeSingle();
-    if(le)throw new ApiError('Kontrak belum dapat diperiksa.',503);
-    if(!l)throw new ApiError('Hubungkan campaign dengan kontrak preview terlebih dahulu.',409);
-    const {data:k,error:ke}=await client.from('cabuci_business_contracts').select('advertiser_id,status,amount,priority,starts_on,ends_on').eq('scope','preview').eq('id',l.contract_id).maybeSingle();
-    if(ke)throw new ApiError('Kontrak belum dapat diperiksa.',503);
-    const today=new Date(Date.now()+7*3600000).toISOString().slice(0,10);
-    if(!k||k.status!=='active'||!(Number(k.amount)>0)||k.priority!==c.priority||k.starts_on>today||k.ends_on<today)throw new ApiError('Kontrak preview harus aktif, bernilai positif, sesuai prioritas dan periode berlaku.',409);
-    const {data:adv,error:ae}=await client.from('cabuci_business_advertisers').select('archived').eq('scope','preview').eq('id',k.advertiser_id).maybeSingle();
-    if(ae)throw new ApiError('Advertiser belum dapat diperiksa.',503);
-    if(!adv||adv.archived)throw new ApiError('Advertiser tidak aktif.',409);
-   }
-   const updated_at=new Date().toISOString();
-   const table=client.from(SPONSOR_PLACEMENT_V135);
-   const result=body.version===null
-    ?await table.insert({scope:'preview',campaign_id:id,enabled,updated_at}).select('campaign_id,enabled,updated_at').single()
-    :await table.update({enabled,updated_at}).eq('scope','preview').eq('campaign_id',id).eq('updated_at',body.version).select('campaign_id,enabled,updated_at').maybeSingle();
-   if(result.error)throw new ApiError(result.error.code==='23505'?'Pengaturan sudah berubah. Muat ulang daftar.':'Pengaturan sponsor gagal disimpan.',result.error.code==='23505'?409:503);
-   if(!result.data)throw new ApiError('Pengaturan sudah berubah. Muat ulang daftar.',409);
-   return reply({ok:true,scope:'preview',delivery_enabled:false,placement:result.data});
-  }
-  if (body.action === "analytics_report") {
-   const start=reportDate(body.start),end=reportDate(body.end);
-   const today=new Date(Date.now()+7*3600000).toISOString().slice(0,10),earliest=new Date(Date.parse(today+"T00:00:00Z")-89*86400000).toISOString().slice(0,10);
-   if(start>end||end>today||start<earliest) throw new ApiError("Pilih periode dalam 90 hari terakhir (WIB).");
-   const {data,error}=await client.rpc("cabuci_ad_analytics",{p_scope:analyticsScope(),p_start:start,p_end:end});
-   if(error||!data) throw new ApiError("Laporan analytics belum tersedia. Periksa SQL V12.5.",503);
-   const segments=await client.rpc("cabuci_ad_segments_v127",{p_scope:analyticsScope(),p_start:start,p_end:end});
-   return reply({analytics:{...data,segments:segments.error?null:segments.data}});
-  }
-  if (body.action === "list") {
-   const [rows, audit] = await Promise.all([client.from(TABLE).select(TARGETING_FIELDS).order("archived").order("updated_at", { ascending: false }).limit(MAX_CAMPAIGNS + 1), client.from("cabuci_ad_audit").select("id,campaign_id,action,actor,created_at").order("id", { ascending: false }).limit(30)]);
-   if (rows.error || audit.error) throw new ApiError("Database advertising belum siap.", 503);
-   if ((rows.data?.length ?? 0) > MAX_CAMPAIGNS) throw new ApiError("Jumlah campaign melebihi batas V12.", 409);
-   const policy = await client.from(POLICY_TABLE).select(SLOT_POLICY_FIELDS).eq("id",1).maybeSingle();
-   let chat_sponsor_placements:null|{campaign_id:string;enabled:boolean;updated_at:string}[]=null;
-   if(sponsorAdminPreview(req)){
-    const r=await client.from(SPONSOR_PLACEMENT_V135).select('campaign_id,enabled,updated_at').eq('scope','preview').limit(MAX_CAMPAIGNS+1);
-    if(!r.error&&r.data&&r.data.length<=MAX_CAMPAIGNS)chat_sponsor_placements=r.data;
-   }
-   return reply({ campaigns: rows.data ?? [], audit: audit.data ?? [], slot_policy: !policy.error && validSlotPolicy(policy.data) ? policy.data : null, chat_sponsor_placements });
-  }
-  if (body.action === "save_policy") {
-   const policy = body.slot_policy;
-   if (!validSlotPolicy(policy)) throw new ApiError("Total slot harus 5, masing-masing kelompok minimal 1 dan maksimal 3.");
-   const version = text(body.version,80);
-   const result = await client.from(POLICY_TABLE).update({premium:policy.premium,regular:policy.regular,internal:policy.internal,updated_at:new Date().toISOString(),updated_by:actor}).eq("id",1).eq("updated_at",version).select(SLOT_POLICY_FIELDS).maybeSingle();
-   if(result.error) throw new ApiError("Pengaturan slot gagal disimpan. Periksa SQL V12.4.",503);
-   if(!result.data) throw new ApiError("Pengaturan slot berubah atau belum tersedia. Refresh daftar.",409);
-   return reply({slot_policy:result.data});
-  }
-  if (body.action === "preview") {
-   const id = text(body.id,80);
-   const {data,error} = await client.from(TABLE).select("image_data").eq("id",id).maybeSingle();
-   if (error || !data) throw new ApiError("Campaign tidak ditemukan.",404);
-   return reply({ image: data.image_data ? `data:image/jpeg;base64,${data.image_data}` : "" });
-  }
-  if (body.action !== "save" && body.action !== "archive" && body.action !== "restore") throw new ApiError("Aksi tidak dikenal.");
-  const id = body.id ? text(body.id,80) : null;
-  let values: Record<string, unknown> = { updated_by: actor };
-  if (body.action === "save") {
-   const c = record(body.campaign); const starts_at = date(c.starts_at), ends_at = date(c.ends_at);
-   if (starts_at && ends_at && ends_at <= starts_at) throw new ApiError("Akhir tayang harus setelah awal.");
-   if (typeof c.priority !== "number" || !Number.isInteger(c.priority) || c.priority < 0 || c.priority > 100 || typeof c.enabled !== "boolean") throw new ApiError("Prioritas/status tidak valid.");
-   values = { ...values, format: choice(c.format,FORMATS), theme: choice(c.theme,THEMES), placement: choice(c.placement,PLACEMENTS), target: choice(c.target,TARGETS), title: text(c.title,65), description: text(c.description,140,false), cta: text(c.cta,28), priority:c.priority, enabled:c.enabled, starts_at, ends_at };
-   // Older admin clients may omit these fields; preserve stored settings on update.
-   if(c.audience_district!==undefined) values.audience_district=choice(c.audience_district,DISTRICT_TARGETS);
-   if(c.audience_category!==undefined) values.audience_category=choice(c.audience_category,CATEGORY_TARGETS);
-   if(c.frequency_cap!==undefined){if(typeof c.frequency_cap!=="number"||!Number.isInteger(c.frequency_cap)||c.frequency_cap<0||c.frequency_cap>20)throw new ApiError("Batas tayang harus 0–20.");values.frequency_cap=c.frequency_cap;}
-   if (body.image === "remove") Object.assign(values,{image_data:null,image_hash:null});
-   else if (body.image !== "keep") Object.assign(values,jpeg(body.image));
-   if (!id) {
-    const { count,error } = await client.from(TABLE).select("id",{count:"exact",head:true});
-    if(error) throw new ApiError("Tidak dapat memeriksa kapasitas.",503);
-    if((count ?? 0)>=MAX_CAMPAIGNS) throw new ApiError("Batas 100 campaign tercapai.",409);
-    const result=await client.from(TABLE).insert({ ...values,id:randomUUID(),archived:false }).select(TARGETING_FIELDS).single();
-    if(result.error) throw new ApiError(result.error.code==="23505"?"Foto sudah digunakan pada campaign lain.":"Campaign gagal disimpan.",result.error.code==="23505"?409:500);
-    return reply({ campaign:result.data });
-   }
-  } else { if (!id) throw new ApiError("ID diperlukan."); values={...values,archived:body.action==="archive",enabled:false}; }
-  if(!id) throw new ApiError("ID diperlukan.");
-  const version=text(body.version,80);
-  let update=client.from(TABLE).update(values).eq("id",id).eq("updated_at",version);
-  if(body.action==="save" || body.action==="archive") update=update.eq("archived",false); else update=update.eq("archived",true);
-  const result=await update.select(TARGETING_FIELDS).maybeSingle();
-  if(result.error) throw new ApiError(result.error.code==="23505"?"Foto sudah digunakan pada campaign lain.":"Perubahan gagal disimpan.",result.error.code==="23505"?409:500);
-  if(!result.data) throw new ApiError("Data telah berubah atau diarsipkan. Muat ulang daftar.",409);
-  return reply({ campaign:result.data });
- } catch(e) { return fail(e); }
+  throw new ApiError('Tidak tersedia.',404);
+ } catch(e) { return reply({error:'Tidak tersedia.'},e instanceof ApiError?e.status:400); }
 }

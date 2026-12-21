@@ -2,7 +2,7 @@
 import {resolvePersistentSession,SessionError} from '../../lib/cabuci-account-session-v132';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
-const ORIGIN='https://batam-go-app-git-staging-batam-go.vercel.app';
+const ORIGIN='https://batam-go-app-git-mobile-batam-go.vercel.app';
 const DB='https://fctgkpsdixykwctepgnv.supabase.co';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const categories=['semua','properti','otomotif','elektronik','perkakas','lainnya'];
@@ -17,7 +17,7 @@ async function notifyRpc(name:string,args:object){
  if(!r.ok){await r.body?.cancel();return null;}return await r.json();
 }
 export async function POST(req:Request){
- if(process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='staging'||new URL(req.url).origin!==ORIGIN)return fail(404,'Tidak tersedia.');
+ if(process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='mobile'||new URL(req.url).origin!==ORIGIN)return fail(404,'Tidak tersedia.');
  if(req.headers.get('origin')!==ORIGIN||req.headers.get('sec-fetch-site')==='cross-site'||!req.headers.get('content-type')?.startsWith('application/json'))return fail(403,'Permintaan tidak diizinkan.');
  try{
   const session=await resolvePersistentSession(req);if(!session)return fail(401,'Silakan masuk kembali.');

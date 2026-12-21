@@ -1,14 +1,14 @@
 import { resolvePersistentSession, SessionError } from '../../lib/cabuci-account-session-v132';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
-const ORIGIN='https://batam-go-app-git-staging-batam-go.vercel.app';
+const ORIGIN='https://batam-go-app-git-mobile-batam-go.vercel.app';
 const DB='https://fctgkpsdixykwctepgnv.supabase.co';
 const PILOT='30bead5a-3dcc-42e7-9b5e-1352f257cf27';
 const reply=(v:object,status=200)=>Response.json(v,{status,headers:{'Cache-Control':'private, no-store, max-age=0','Vary':'Cookie','Cross-Origin-Resource-Policy':'same-origin','X-Content-Type-Options':'nosniff'}});
 const fail=(code:string,status:number)=>reply({ok:false,code},status);
 export async function GET(req:Request){
  const url=new URL(req.url);
- if(process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='staging'||url.origin!==ORIGIN)return fail('scope_forbidden',404);
+ if(process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='mobile'||url.origin!==ORIGIN)return fail('scope_forbidden',404);
  const origin=req.headers.get('origin'),site=req.headers.get('sec-fetch-site');
  if((origin&&origin!==ORIGIN)||(site&&site!=='same-origin'&&site!=='none'))return fail('request_forbidden',403);
  try{

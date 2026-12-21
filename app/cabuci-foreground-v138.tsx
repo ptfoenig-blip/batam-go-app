@@ -2,7 +2,7 @@
 import {useEffect,useState} from 'react';
 import {sdk,subscribeCabuciFcm} from './cabuci-push-settings';
 import {cabuciNotify} from './cabuci-sonic';
-const origin='https://batam-go-app-git-staging-batam-go.vercel.app';
+const origin='https://batam-go-app-git-mobile-batam-go.vercel.app';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 let openThread:{account:string;thread:string}|null=null;
 export function useCabuciOpenThread(account:string,thread:string){

@@ -8,13 +8,13 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const TARGET = "https://fctgkpsdixykwctepgnv.supabase.co";
-const ORIGIN = "https://batam-go-app-git-staging-batam-go.vercel.app";
+const ORIGIN = "https://batam-go-app-git-mobile-batam-go.vercel.app";
 const REVISION = "V13.1_SECURE_PUBLICATION";
 const MAX_BODY = 4096;
 
 function enabled(req: Request) {
   return process.env.VERCEL_ENV === "preview"
-    && process.env.VERCEL_GIT_COMMIT_REF === "staging"
+    && process.env.VERCEL_GIT_COMMIT_REF === "mobile"
     && new URL(req.url).origin === ORIGIN;
 }
 

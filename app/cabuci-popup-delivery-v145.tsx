@@ -12,7 +12,7 @@ type Config={policies:Policy[];campaigns:Ad[]};
 type Media={media:string;poster:string|null;kind:string;duration_ms:number;receipt:string|null;mm?:MmLiveConfig;mmId?:string;mmPlacement?:Placement;mmContext?:AdContext};
 type Display={ad:Ad;media:Media};
 type Local={session:string;lastSeen:number;first:boolean;day:string;dayCount:number;sessionCount:number;campaigns:Record<string,number>;lastId:string;lastPos:number;lastShown:number;browse:number;browseAtLast:number;dismissed:boolean;openingTried:boolean};
-const HOST='https://batam-go-app-git-staging-batam-go.vercel.app';
+const HOST='https://batam-go-app-git-mobile-batam-go.vercel.app';
 const ENDPOINT='/api/cabuci-ads';
 const day=()=>new Date(Date.now()+25200000).toISOString().slice(0,10);
 const id=()=>crypto.randomUUID();

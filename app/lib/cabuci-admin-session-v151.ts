@@ -5,7 +5,7 @@ import { fixedRpc, fixedGrantList } from './cabuci-fixed-admin-v151';
 const DB='https://ovtkimgnklricbyyrvln.supabase.co';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const internal=new WeakSet<Request>();
-export function v151Active(){return process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='staging'&&process.env.CABUCI_ADMIN_V151_MODE!=='legacy';}
+export function v151Active(){return process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='mobile'&&process.env.CABUCI_ADMIN_V151_MODE!=='legacy';}
 // Object identity, not a caller-supplied HTTP header. Shared within the unified route.
 type DownstreamModule='ads'|'business'|'reports';
 type Authority=Readonly<{actor:string;seat:number;role:string;module:DownstreamModule;operation:string;grants?:string[]}>;

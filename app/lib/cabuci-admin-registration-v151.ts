@@ -1,7 +1,7 @@
 // CABUCI V15.1 STEP03E2A — preview registration intake and Super Admin review only.
 import {createHash,randomBytes} from 'node:crypto';
 import {v151Active} from './cabuci-admin-session-v151';
-const ORIGIN='https://batam-go-app-git-staging-batam-go.vercel.app';
+const ORIGIN='https://batam-go-app-git-mobile-batam-go.vercel.app';
 const DB='https://ovtkimgnklricbyyrvln.supabase.co';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const emailPattern=/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9]([a-z0-9.-]*[a-z0-9])?\.[a-z]{2,63}$/;

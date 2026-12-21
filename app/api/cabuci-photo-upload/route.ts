@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
 const TARGET = 'https://fctgkpsdixykwctepgnv.supabase.co';
-const ORIGIN = 'https://batam-go-app-git-staging-batam-go.vercel.app';
+const ORIGIN = 'https://batam-go-app-git-mobile-batam-go.vercel.app';
 const BUCKET = 'cabuci-listing-photos';
 const REVISION = 'V13.1_SECURE_PHOTO_UPLOAD';
 
@@ -60,7 +60,7 @@ function fail(message: string, status: number) {
 
 function enabled(req: Request) {
   return process.env.VERCEL_ENV === 'preview'
-    && process.env.VERCEL_GIT_COMMIT_REF === 'staging'
+    && process.env.VERCEL_GIT_COMMIT_REF === 'mobile'
     && new URL(req.url).origin === ORIGIN;
 }
 

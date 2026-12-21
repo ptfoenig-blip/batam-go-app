@@ -1462,7 +1462,7 @@ function chatSessionOutcome(r: Awaited<ReturnType<typeof accountRequest>>): { ne
   }
   return {next: r.status===401 ? "chat-login" : "chat-unavailable", account:null};
 }
-const ACCOUNT_ORIGIN = "https://batam-go-app-git-staging-batam-go.vercel.app";
+const ACCOUNT_ORIGIN = "https://batam-go-app-git-mobile-batam-go.vercel.app";
 function AccountGate({intent,onClose,onAuthenticated,onUnavailable}:{intent:AccountIntent;onClose:()=>void;onAuthenticated:(account:Account)=>void;onUnavailable:()=>void}) {
   const [stage,setStage]=useState<"loading"|"email"|"otp"|"success"|"unavailable">("loading");
   const [email,setEmail]=useState(""); const [otp,setOtp]=useState("");
@@ -1751,7 +1751,6 @@ function CabuciPilotEntitlementV1521D3A({listingId}:{listingId:string}){
     {status==='inactive'&&<p className="mt-2">Tidak ada promosi aktif.</p>}
     {status==='error'&&<p className="mt-2">Status belum dapat dimuat.</p>}
     <p className="mt-2 text-slate-500">Belum memengaruhi urutan iklan publik.</p>
-    {(status==='active'||status==='inactive')&&<a href="/promotion-feed-preview" className="mt-2 block rounded-lg border border-blue-200 bg-blue-50 p-2 text-center font-bold text-blue-700">Lihat preview urutan iklan</a>}
   </div>;
 }
 
@@ -1764,7 +1763,7 @@ function CabuciPilotPromotionV1521C3({listingId}:{listingId:string}){
   const [amounts,setAmounts]=useState<Record<string,number>>({});
   const plans=[{code:'daily',name:'Sundul Harian',duration:'24 jam',amount:5000,accent:'text-amber-700'},{code:'weekly',name:'Prioritas Mingguan',duration:'7 hari',amount:35000,accent:'text-blue-700'},{code:'monthly',name:'Prioritas Bulanan',duration:'1 bulan kalender',amount:125000,accent:'text-amber-700'}] as const;
   useEffect(()=>{
-    setVisible(window.location.origin==='https://batam-go-app-git-staging-batam-go.vercel.app'&&listingId==='30bead5a-3dcc-42e7-9b5e-1352f257cf27');
+    setVisible(false);
   },[listingId]);
   useEffect(()=>{
     if(!visible||!opened)return;
@@ -2004,7 +2003,7 @@ export default function CabuciApp() {
     const timer = window.setInterval(() => setSpotlightIdx((i) => (i + 1) % 1000000), 4000);
     // Preserve the session seed and current feed ordering; refresh only existing campaign metadata in staging.
     let refreshing=false;
-    const liveTimer=location.origin==='https://batam-go-app-git-staging-batam-go.vercel.app'?window.setInterval(()=>{
+    const liveTimer=location.origin==='https://batam-go-app-git-mobile-batam-go.vercel.app'?window.setInterval(()=>{
       if(document.hidden||refreshing||signal.aborted)return;refreshing=true;
       void api('/api/cabuci-ads',undefined,signal).then(data=>{
        if(signal.aborted||!Array.isArray(data.campaigns)||!data.campaigns.every(validCampaign))return;

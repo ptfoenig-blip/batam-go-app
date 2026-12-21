@@ -1,11 +1,11 @@
 import {resolvePersistentSession,SessionError} from '../../lib/cabuci-account-session-v132';
 import {inquiryRequest} from '../../lib/cabuci-commercial-inquiry-v1521c1';
 export const runtime='nodejs';export const dynamic='force-dynamic';
-const origin='https://batam-go-app-git-staging-batam-go.vercel.app';
+const origin='https://batam-go-app-git-mobile-batam-go.vercel.app';
 const reply=(d:unknown,status=200)=>Response.json(d,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
 const fail=(status:number,error:string)=>reply({ok:false,error},status);
 export async function POST(req:Request){
- if(process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='staging'||new URL(req.url).origin!==origin)return fail(404,'Tidak tersedia.');
+ if(process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='mobile'||new URL(req.url).origin!==origin)return fail(404,'Tidak tersedia.');
  if(req.headers.get('origin')!==origin||req.headers.get('sec-fetch-site')==='cross-site'||!req.headers.get('content-type')?.startsWith('application/json'))return fail(403,'Permintaan tidak diizinkan.');
  try{
  if(Number(req.headers.get('content-length')||0)>16384)return fail(413,'Permintaan terlalu besar.');

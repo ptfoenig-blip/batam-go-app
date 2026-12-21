@@ -20,7 +20,7 @@ async function exchange(raw:string,fingerprint:string):Promise<Entry>{
  return {token:a.access_token,until:started+ttl*1000,fingerprint};
 }
 export async function cabuciFcmAccessToken():Promise<string>{
- if(process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='staging')throw Error('scope');
+ if(process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='mobile')throw Error('scope');
  const raw=process.env.CABUCI_FCM_SERVICE_ACCOUNT_JSON;if(!raw||raw.length>20000)throw Error('credential');
  const fingerprint=createHash('sha256').update(raw).digest('hex');
  if(cached?.fingerprint===fingerprint&&cached.until>Date.now())return cached.token;

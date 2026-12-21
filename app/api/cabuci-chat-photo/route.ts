@@ -7,7 +7,7 @@ import { resolvePersistentSession, SessionError } from '../../lib/cabuci-account
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 export const maxDuration=60;
-const ORIGIN='https://batam-go-app-git-staging-batam-go.vercel.app';
+const ORIGIN='https://batam-go-app-git-mobile-batam-go.vercel.app';
 const TARGET='https://fctgkpsdixykwctepgnv.supabase.co';
 const BUCKET='cabuci-chat-photos-v136';
 const MAX_INPUT=4000000, MAX_OUTPUT=1048576;
@@ -50,7 +50,7 @@ async function stored(key:string,path:string){
 export async function POST(req:Request){
  try{
   const url=new URL(req.url);
-  if(process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='staging'||url.origin!==ORIGIN)return fail(404,'Tidak tersedia.');
+  if(process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='mobile'||url.origin!==ORIGIN)return fail(404,'Tidak tersedia.');
   if(req.headers.get('origin')!==ORIGIN||req.headers.get('sec-fetch-site')==='cross-site'||url.search)return fail(403,'Permintaan tidak diizinkan.');
   const secret=process.env.CABUCI_SELLER_SUPABASE_SECRET_KEY?.trim(),pub=process.env.CABUCI_SELLER_SUPABASE_PUBLISHABLE_KEY?.trim();
   if(process.env.CABUCI_SELLER_SUPABASE_URL?.trim().replace(/\/$/,'')!==TARGET||!secret?.startsWith('sb_secret_')||!pub?.startsWith('sb_publishable_'))return fail(503,'Layanan belum tersedia.');

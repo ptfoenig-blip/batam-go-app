@@ -3,7 +3,7 @@ import { resolvePersistentSession, SessionError } from '../../lib/cabuci-account
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 const TARGET = 'https://fctgkpsdixykwctepgnv.supabase.co';
-const ORIGIN = 'https://batam-go-app-git-staging-batam-go.vercel.app';
+const ORIGIN = 'https://batam-go-app-git-mobile-batam-go.vercel.app';
 const PATH = '/api/cabuci-seller-draft';
 const BUCKET = 'cabuci-listing-photos';
 const REVISION = 'V13.2_SELLER_DRAFT_API';
@@ -37,7 +37,7 @@ async function lookup(key:string,actor:string,id:string){
 }
 export async function GET(req:Request){
   const url=new URL(req.url);
-  if(process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='staging'||url.origin!==ORIGIN)return fail(404,'Tidak tersedia.');
+  if(process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='mobile'||url.origin!==ORIGIN)return fail(404,'Tidak tersedia.');
   if(req.headers.get('sec-fetch-site')==='cross-site'||(req.headers.get('origin')&&req.headers.get('origin')!==ORIGIN))return fail(403,'Permintaan tidak diizinkan.');
   const q=url.searchParams;
   for(const k of q.keys())if(!['listing_id','position','size'].includes(k)||q.getAll(k).length!==1)return fail(400,'Permintaan tidak valid.');

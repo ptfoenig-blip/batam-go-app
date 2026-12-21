@@ -3,7 +3,7 @@ import type { NextRequest } from "next/server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const TARGET = "https://fctgkpsdixykwctepgnv.supabase.co";
-const ORIGIN = "https://batam-go-app-git-staging-batam-go.vercel.app";
+const ORIGIN = "https://batam-go-app-git-mobile-batam-go.vercel.app";
 const categories = new Set(["properti", "otomotif", "elektronik", "perkakas", "lainnya"]);
 const districts = new Set(["batam-kota", "batu-aji", "batu-ampar", "belakang-padang", "bengkong", "bulang", "galang", "lubuk-baja", "nongsa", "sagulung", "sei-beduk", "sekupang"]);
 function reply(data: object, status = 200) {
@@ -15,7 +15,7 @@ function reply(data: object, status = 200) {
 }
 function fail(error: string, status: number) { return reply({ ok: false, error }, status); }
 export async function GET(req: NextRequest) {
-  if (process.env.VERCEL_ENV !== "preview" || process.env.VERCEL_GIT_COMMIT_REF !== "staging" || req.nextUrl.origin !== ORIGIN) return fail("Tidak tersedia.", 404);
+  if (process.env.VERCEL_ENV !== "preview" || process.env.VERCEL_GIT_COMMIT_REF !== "mobile" || req.nextUrl.origin !== ORIGIN) return fail("Tidak tersedia.", 404);
   if (req.headers.get("sec-fetch-site") === "cross-site") return fail("Permintaan tidak diizinkan.", 403);
   const base = process.env.CABUCI_SELLER_SUPABASE_URL?.trim().replace(/\/$/, "");
   const key = process.env.CABUCI_SELLER_SUPABASE_SECRET_KEY?.trim();

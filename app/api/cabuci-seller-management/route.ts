@@ -4,7 +4,7 @@ import { resolvePersistentSession, SessionError } from '../../lib/cabuci-account
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const TARGET = "https://fctgkpsdixykwctepgnv.supabase.co";
-const ORIGIN = "https://batam-go-app-git-staging-batam-go.vercel.app";
+const ORIGIN = "https://batam-go-app-git-mobile-batam-go.vercel.app";
 const categories = new Set(["properti","otomotif","elektronik","perkakas","lainnya"]);
 const districts = new Set(["batam-kota","batu-aji","batu-ampar","belakang-padang","bengkong","bulang","galang","lubuk-baja","nongsa","sagulung","sei-beduk","sekupang"]);
 const uuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
@@ -15,7 +15,7 @@ function reply(data: object, status = 200) {
 }
 const fail = (error:string,status:number) => reply({ok:false,error},status);
 function staging(req:NextRequest) {
-  return process.env.VERCEL_ENV === "preview" && process.env.VERCEL_GIT_COMMIT_REF === "staging" && req.nextUrl.origin === ORIGIN;
+  return process.env.VERCEL_ENV === "preview" && process.env.VERCEL_GIT_COMMIT_REF === "mobile" && req.nextUrl.origin === ORIGIN;
 }
 export async function GET(req:NextRequest) {
   if(!staging(req))return fail("Tidak tersedia.",404);

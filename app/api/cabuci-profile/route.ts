@@ -6,7 +6,7 @@ import { resolvePersistentSession } from '../../lib/cabuci-account-session-v132'
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 export const maxDuration=60;
-const ORIGIN='https://batam-go-app-git-staging-batam-go.vercel.app';
+const ORIGIN='https://batam-go-app-git-mobile-batam-go.vercel.app';
 const TARGET='https://fctgkpsdixykwctepgnv.supabase.co';
 const BUCKET='cabuci-chat-photos-v136';
 const MAX_INPUT=4000000, MAX_OUTPUT=100000;
@@ -34,7 +34,7 @@ const objectPath=(id:string)=>'a9c5b40d-b704-47db-b58c-3527a98da937/'+id+'.jpg';
 function config(req:Request){
  const key=process.env.CABUCI_SELLER_SUPABASE_SECRET_KEY?.trim();
  const pub=process.env.CABUCI_SELLER_SUPABASE_PUBLISHABLE_KEY?.trim();
- if(process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='staging'||
+ if(process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='mobile'||
     process.env.CABUCI_SELLER_SUPABASE_URL?.trim().replace(/\/$/,'')!==TARGET||!key?.startsWith('sb_secret_')||
     !pub?.startsWith('sb_publishable_')||new URL(req.url).origin!==ORIGIN||req.headers.get('sec-fetch-site')==='cross-site')return null;
  return {key,pub};

@@ -2,10 +2,10 @@
 import {after} from 'next/server';
 import {cabuciFcmAccessToken,invalidateCabuciFcmAccessToken} from './cabuci-fcm-oauth-v138';
 const DB='https://fctgkpsdixykwctepgnv.supabase.co';
-const ORIGIN='https://batam-go-app-git-staging-batam-go.vercel.app';
+const ORIGIN='https://batam-go-app-git-mobile-batam-go.vercel.app';
 const PROJECT='cabuci-202627';
 const uuid=(x:unknown):x is string=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x);
-const enabled=()=>process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='staging'&&process.env.CABUCI_SELLER_SUPABASE_URL?.trim().replace(/\/$/,'')===DB;
+const enabled=()=>process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='mobile'&&process.env.CABUCI_SELLER_SUPABASE_URL?.trim().replace(/\/$/,'')===DB;
 async function rpc(name:string,args:object){
  const key=process.env.CABUCI_SELLER_SUPABASE_SECRET_KEY?.trim();if(!enabled()||!key)throw Error('configuration');
  const headers:Record<string,string>={apikey:key,'Content-Type':'application/json'};if(!key.startsWith('sb_secret_'))headers.Authorization='Bearer '+key;

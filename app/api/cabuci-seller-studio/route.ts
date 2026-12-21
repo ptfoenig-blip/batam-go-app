@@ -4,7 +4,7 @@ import { resolvePersistentSession, SessionError } from '../../lib/cabuci-account
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const TARGET = "https://fctgkpsdixykwctepgnv.supabase.co";
-const ORIGIN = "https://batam-go-app-git-staging-batam-go.vercel.app";
+const ORIGIN = "https://batam-go-app-git-mobile-batam-go.vercel.app";
 const statuses = new Set(["draft", "published", "held", "sold", "withdrawn"]);
 const uuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 const date = (v: unknown): v is string => typeof v === "string" && v.length <= 48 && Number.isFinite(Date.parse(v));
@@ -16,7 +16,7 @@ function reply(data: object, status = 200) {
 }
 const fail = (error: string, status: number) => reply({ok:false,error},status);
 export async function GET(req: NextRequest) {
-  if (process.env.VERCEL_ENV !== "preview" || process.env.VERCEL_GIT_COMMIT_REF !== "staging" || req.nextUrl.origin !== ORIGIN) return fail("Tidak tersedia.",404);
+  if (process.env.VERCEL_ENV !== "preview" || process.env.VERCEL_GIT_COMMIT_REF !== "mobile" || req.nextUrl.origin !== ORIGIN) return fail("Tidak tersedia.",404);
   const site = req.headers.get("sec-fetch-site");
   const origin = req.headers.get("origin");
   if ((origin && origin !== ORIGIN) || (site && site !== "same-origin" && site !== "none")) return fail("Permintaan tidak diizinkan.",403);

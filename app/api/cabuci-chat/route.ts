@@ -8,7 +8,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 const TARGET = 'https://fctgkpsdixykwctepgnv.supabase.co';
-const ORIGIN = 'https://batam-go-app-git-staging-batam-go.vercel.app';
+const ORIGIN = 'https://batam-go-app-git-mobile-batam-go.vercel.app';
 const REVISION = 'V13.1_CHAT_MODERATION_API';
 const uuid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 const timestamp = (v: unknown): v is string => typeof v === 'string' && v.length <= 40 && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|[+-]\d\d:\d\d)$/.test(v) && Number.isFinite(Date.parse(v));
@@ -53,7 +53,7 @@ async function peerNames(secret:string,actor:string,ids:string[]){
 }
 export async function GET(req:Request){
   const url=new URL(req.url);
-  if(process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='staging'||url.origin!==ORIGIN)return fail(404,'Tidak tersedia.');
+  if(process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='mobile'||url.origin!==ORIGIN)return fail(404,'Tidak tersedia.');
   const origin=req.headers.get('origin'),site=req.headers.get('sec-fetch-site');
   if((origin&&origin!==ORIGIN)||site==='cross-site')return fail(403,'Permintaan tidak diizinkan.');
   // Fail closed before configuration or upstream access if no account cookie.
@@ -151,7 +151,7 @@ async function sponsorAction(b:Record<string,unknown>, actor:string, sessionHash
 
 export async function POST(req:Request){
   const url=new URL(req.url);
-  if(process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='staging'||url.origin!==ORIGIN)return fail(404,'Tidak tersedia.');
+  if(process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='mobile'||url.origin!==ORIGIN)return fail(404,'Tidak tersedia.');
   if(req.headers.get('origin')!==ORIGIN||req.headers.get('sec-fetch-site')==='cross-site')return fail(403,'Permintaan tidak diizinkan.');
   if(url.search)return fail(400,'Permintaan tidak valid.');
   const cfg=config();if(!cfg)return fail(503,'Layanan belum tersedia.');

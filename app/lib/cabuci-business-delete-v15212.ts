@@ -1,7 +1,7 @@
 // CABUCI V15.2.1B1.2 — service-only, preview-only Commercial deletion.
 import {v151Active} from './cabuci-admin-session-v151';
 const DB='https://ovtkimgnklricbyyrvln.supabase.co';
-const ORIGIN='https://batam-go-app-git-staging-batam-go.vercel.app';
+const ORIGIN='https://batam-go-app-git-mobile-batam-go.vercel.app';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const messages:Record<string,string>={preview_only:'Hanya tersedia di staging.',invalid_request:'Permintaan tidak valid.',invalid_entity:'Jenis data tidak dapat dihapus.',not_found:'Data tidak ditemukan. Refresh daftar.',stale:'Data sudah berubah. Refresh daftar.',linked_contract:'Tidak dapat dihapus: masih memiliki kontrak.',archive_first:'Arsipkan melalui Edit terlebih dahulu.',protected_contract:'Hanya kontrak draf tanpa relasi yang boleh dihapus.',linked_payment:'Tidak dapat dihapus: memiliki riwayat pembayaran.',linked_campaign:'Tidak dapat dihapus: memiliki relasi campaign.',linked_record:'Tidak dapat dihapus: masih memiliki relasi.'};
 const reply=(data:unknown,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
