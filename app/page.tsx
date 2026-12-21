@@ -2158,10 +2158,27 @@ export default function CabuciApp() {
     setBusy(name); setNotice(null);
     try { await action(); } catch (error) { tell(errorText(error), true); } finally { setBusy(null); }
   }
+  const promoResults=useRef<HTMLHeadingElement>(null);
+  const [promoVisit,setPromoVisit]=useState(0);
+  useEffect(()=>{
+    if(!promoVisit)return;
+    const heading=promoResults.current;
+    heading?.focus({preventScroll:true});
+    heading?.scrollIntoView({block:"start",behavior:"instant"});
+  },[promoVisit]);
+  function activateTopPromo(button:HTMLButtonElement,c:Campaign){
+    trackAd(c.id,"click",audienceContext);
+    // Only the three built-in illustrations have individual destinations.
+    const slide=button.querySelector<HTMLElement>("[data-house-slide]")?.dataset.houseSlide;
+    if(c.target==="spotlight"&&slide==="0")return activateFeedPromo({tab:"home",category:"semua"});
+    if(c.target==="spotlight"&&slide==="1")return activateFeedPromo({tab:"radar"});
+    if(c.target==="spotlight"&&slide==="2")return activateFeedPromo({tab:"favorites"});
+    activateFeedPromo(asPromo(c).target);
+  }
   function activateFeedPromo(target: PromoTarget) {
     if (busy) return;
     if (target.tab === "spotlight") { if (spot) openListing(spot); else tell("Belum ada iklan pilihan."); return; }
-    if (target.tab === "home") { setSelectedCategory(target.category); setSearchQuery(""); changeTab("home"); window.scrollTo({ top: 0, behavior: "auto" }); }
+    if (target.tab === "home") { setSelectedCategory(target.category); setSearchQuery(""); changeTab("home"); setPromoVisit(n=>n+1); }
     else changeTab(target.tab);
   }
   function changeTab(tab: TabType, section: SmartSection = "radar") {
@@ -2459,12 +2476,12 @@ export default function CabuciApp() {
           {(activeTab === "home" || activeTab === "favorites") && <>
             {homeLayout.order.map(block=><Fragment key={block}>{block==="categories"?(activeTab === "home" && <HomeCategories selectedCategory={selectedCategory} onCategory={setSelectedCategory}/>):block==="banner"?(showFeedPromos && topCampaign && (topCampaign.id === "top-original" && !topCampaign.image_hash && !topCampaign.slider && !getMm(topCampaign) ?
               <HomeLocalBanner buttonRef={topVisibilityRef} onOpen={()=>{trackAd(topCampaign.id,"click",audienceContext);activateFeedPromo(asPromo(topCampaign).target);}}/> : (topCampaign.image_hash || topCampaign.slider || getMm(topCampaign)) ?
-              <button ref={topVisibilityRef} type="button" className="cabuci-promo" onClick={()=>{trackAd(topCampaign.id,"click",audienceContext);activateFeedPromo(asPromo(topCampaign).target);}} aria-label={`${topCampaign.title} — ${topCampaign.cta}`}>
+              <button ref={topVisibilityRef} type="button" className="cabuci-promo" onClick={e=>activateTopPromo(e.currentTarget,topCampaign)} aria-label={topCampaign.id==="top-original"&&topCampaign.target==="spotlight"&&topCampaign.slider?.demo&&!topCampaign.image_hash&&!getMm(topCampaign)?undefined:`${topCampaign.title} — ${topCampaign.cta}`}>
                 {getMm(topCampaign) ? <LiveMultimedia key={getMm(topCampaign)!.snapshot} id={topCampaign.id} placement="commercial_feed" config={getMm(topCampaign)!} context={audienceContext} alt={topCampaign.title} className="cabuci-top-custom-art" fallback={topCampaign.image_hash?<img src={campaignImage(topCampaign)} alt={topCampaign.title} className="cabuci-slider-image" loading="lazy"/>:undefined}/> : topCampaign.slider ? <CommercialSliderArt key={topCampaign.slider.version} id={topCampaign.id} config={topCampaign.slider} alt={topCampaign.title} className="cabuci-top-custom-art" fallback={campaignImage(topCampaign)} top/> : <Photo key={campaignImage(topCampaign)} src={campaignImage(topCampaign)} alt={topCampaign.title} className="cabuci-top-custom-art" />}
                 <span className="cabuci-promo-note">PROMO CABUCI</span>
               </button> : <FeedPromoCard promo={asPromo(topCampaign)} onActivate={activateFeedPromo} context={audienceContext} />)):(activeTab === "home" && <HomeDiscovery disabled={busy!==null} onOpen={section=>changeTab("radar",section)}/>)}{block==="categories"&&<div id="cabuci-ticker-category" style={{display:"contents"}}/>}{block==="banner"&&<div id="cabuci-ticker-banner" style={{display:"contents"}}/>}</Fragment>)}
             {activeTab === "favorites" && <h2 className="cabuci-section-title">Favorit</h2>}
-            {activeTab === "home" && <h2 className="cabuci-feed-title-v144">Iklan di Batam</h2>}
+            {activeTab === "home" && <h2 ref={promoResults} tabIndex={-1} style={{scrollMarginTop:110}} className="cabuci-feed-title-v144">{selectedCategory==="semua"?"Iklan di Batam":CATS.find(c=>c.id===selectedCategory)?.label+" di Batam"}</h2>}
             {selectedDistrict !== "Semua Batam" && <button type="button" className={secondary} onClick={() => setSelectedDistrict("Semua Batam")}>{selectedDistrict} · Hapus filter ×</button>}
             {marketplace.loading && !marketplace.items.length && <p role="status" className="text-xs text-slate-500">Memuat iklan terbaru…</p>}
             {invalidDistrict && <p role="status" className="text-xs text-slate-500">Pilih kecamatan untuk melihat iklan aktual.</p>}
