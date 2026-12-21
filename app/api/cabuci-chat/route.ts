@@ -1,3 +1,4 @@
+import {displayName} from './_name';
 import {cabuciScheduleChatPush} from '../../lib/cabuci-push-event-v138';
 // CABUCI V13.1 / STEP 05F.3 — inbox, messages, report, read status and block, staging only.
 // Session contract matches 04C_01_ACCOUNT_AUTH_API.txt. Never accept an actor ID from the browser.
@@ -24,21 +25,13 @@ function call(path:string,key:string,init:RequestInit={}){
   return fetch(TARGET+path,{...init,headers:{apikey:key,...init.headers},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(12000)});
 }
 async function nameRpc(secret:string,actor:string,mode:"self"|"save"|"peers",threads:string[],name:string|null=null){
-  const r=await fetch(TARGET+'/rest/v1/rpc/cabuci_identity_j11r2_rpc',{
+  const r=await fetch(TARGET+'/rest/v1/rpc/'+(mode==="save"?"cabuci_registration_j19_rpc":"cabuci_identity_j11r2_rpc"),{
     method:'POST',headers:{apikey:secret,'Content-Type':'application/json'},
-    body:JSON.stringify({p_actor:actor,p_mode:mode,p_threads:threads,p_name:name}),
+    body:JSON.stringify(mode==="save"?{p_actor:actor,p_mode:"rename",p_name:name,p_gender:null,p_id:null}:{p_actor:actor,p_mode:mode,p_threads:threads,p_name:name}),
     cache:'no-store',redirect:'error',signal:AbortSignal.timeout(mode==="peers"?2200:8000)
   });
   if(!r.ok)throw Error("Name unavailable");
   return await r.json() as Record<string,unknown>;
-}
-function displayName(value:unknown){
-  if(typeof value!=='string')return null;
-  const s=value.normalize('NFKC').trim().replace(/ +/g,' ');
-  if(!/^[\p{L}][\p{L}\p{M} '’\-]{1,31}$/u.test(s)||!screenChatText(s).ok)return null;
-  const key=s.toLowerCase().replace(/[^a-z]/g,'');
-  if(/cabuci|admin|moderator|customerservice|official|support|helpdesk/.test(key))return null;
-  return s;
 }
 async function peerNames(secret:string,actor:string,ids:string[]){
   const names=new Map<string,{name:string,avatar:string|null}>();

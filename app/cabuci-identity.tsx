@@ -1,5 +1,6 @@
 "use client";
 import {useState,useEffect,useRef,type ReactNode,type FormEvent} from "react";
+import {displayName} from "./api/cabuci-chat/_name";
 import Image from "next/image";
 
 const api="/api/cabuci-profile";
@@ -17,7 +18,11 @@ export function Avatar({id,name,size=42}:{id?:string|null;name:string;size?:numb
    {id&&failed!==id?<Image unoptimized width={size} height={size} src={api+"?mode=image&id="+encodeURIComponent(id)} className="h-full w-full object-cover" alt="" onError={()=>fail(id)}/>:initials||"?"}
  </span>;
 }
+// Consume once on the destination screen after the OTP modal unmounts.
+let handoff:{account:string;card:Card;until:number}|undefined;
 async function identity(account:string,signal:AbortSignal,name?:string):Promise<Card>{
+ const last=handoff;handoff=undefined;
+ if(name===undefined&&last?.account===account&&last.until>performance.now())return last.card;
  const r=await fetch("/api/cabuci-chat",{method:"POST",cache:"no-store",signal,headers:{"Content-Type":"application/json"},
    body:JSON.stringify({action:name===undefined?"my_name":"save_name",account,name})});
  const d=await r.json();
@@ -96,13 +101,13 @@ function ProfileCamera({onPhoto,onClose}:{onPhoto:(file:File)=>void;onClose:()=>
    setCapturing(true);
    try{
      const c=document.createElement("canvas");
-     const scale=Math.min(1,1280/Math.max(v.videoWidth,v.videoHeight));
+     const scale=Math.min(1,896/Math.max(v.videoWidth,v.videoHeight));
      c.width=Math.max(1,Math.round(v.videoWidth*scale));
      c.height=Math.max(1,Math.round(v.videoHeight*scale));
      const ctx=c.getContext("2d");
      if(!ctx)throw Error("Foto tidak dapat diproses.");
      ctx.drawImage(v,0,0,c.width,c.height);
-     const blob=await new Promise<Blob|null>(resolve=>c.toBlob(resolve,"image/jpeg",.94));
+     const blob=await new Promise<Blob|null>(resolve=>c.toBlob(resolve,"image/jpeg",.86));
      if(!blob)throw Error("Foto tidak dapat diproses.");
      if(active.current){
        onPhoto(new File([blob],"profile-camera.jpg",{type:"image/jpeg"}));
@@ -134,12 +139,24 @@ function ProfileCamera({onPhoto,onClose}:{onPhoto:(file:File)=>void;onClose:()=>
    </div>
  </div>;
 }
-function PhotoEditor({account,card,change,reload}:{account:string;card:Card;change:(id:string|null)=>void;reload:()=>void}){
+export type RegistrationDraft={name:string;gender:string;photo:Blob|null};
+type BeforeOtp={disabled:boolean;send:(draft:RegistrationDraft)=>Promise<void>};
+export function RegistrationFields(props:BeforeOtp){
+ return <PhotoEditor before={props} account="" card={{name:null,avatar:null,alias:"",joined:""}} reload={()=>{}} change={()=>{}}/>;
+}
+function PhotoEditor({account,card,change,reload,finish,before}:{before?:BeforeOtp;finish?:(d:Card)=>void;account:string;card:Card;change:(id:string|null)=>void;reload:()=>void}){
  const [src,setSrc]=useState(""),[zoom,Z]=useState(1),[x,X]=useState(50),[y,Y]=useState(50);
  const [busy,setBusy]=useState(false),[ready,setReady]=useState(false),[message,msg]=useState("");
  const [confirm,setConfirm]=useState(false);
  const canvas=useRef<HTMLCanvasElement>(null),image=useRef<HTMLImageElement|null>(null);
  const lock=useRef(false);
+ const [name,setName]=useState(""),[gender,setGender]=useState(""),[initials,setInitials]=useState(true);
+ const [slow,setSlow]=useState(false);
+ useEffect(()=>{
+   if(!busy)return;
+   const t=setTimeout(()=>setSlow(true),2000);
+   return ()=>clearTimeout(t);
+ },[busy]);
  const [cameraOpen,setCameraOpen]=useState(false);
  useEffect(()=>{
    if(!src)return;
@@ -152,26 +169,40 @@ function PhotoEditor({account,card,change,reload}:{account:string;card:Card;chan
  function choose(file?:File){
    if(!file||busy)return;
    if(!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>12000000){msg("Pilih JPEG, PNG atau WebP hingga 12 MB.");return;}
-   msg("");setReady(false);Z(1);X(50);Y(50);setConfirm(false);setSrc(URL.createObjectURL(file));
+   setInitials(false);msg("");setReady(false);Z(1);X(50);Y(50);setConfirm(false);setSrc(URL.createObjectURL(file));
  }
  async function save(remove:boolean){
    if(lock.current)return;
-   lock.current=true;setBusy(true);msg("");
+   lock.current=true;setBusy(true);setSlow(false);msg("");
+   const started=performance.now();
    try{
      let body:Blob|null=null;
-     if(!remove){
+     if(!remove&&!((finish||before)&&initials)){
        const c=canvas.current;if(!ready||!c||!image.current)throw Error("Pilih foto terlebih dahulu.");
        crop(image.current,c,zoom,x,y);
-       body=await new Promise<Blob|null>(resolve=>c.toBlob(resolve,"image/jpeg",.94));
+       body=await new Promise<Blob|null>(resolve=>c.toBlob(resolve,"image/jpeg",.86));
        if(!body)throw Error("Foto tidak dapat diproses.");
      }
+     if(before){
+       const valid=displayName(name);
+       if(!valid||!gender||before.disabled)return;
+       await before.send({name:valid,gender,photo:body});return;
+     }
+     const sent=performance.now();
      const r=await fetch(api,{method:"POST",body,headers:{"Content-Type":"image/jpeg","X-Profile-Account":account,
-       "X-Avatar-Version":card.avatar||"","X-Avatar-Action":remove?"remove":"replace"},signal:AbortSignal.timeout(60000)});
+       "X-Avatar-Version":card.avatar||"",...(finish?{"X-Profile-Name":encodeURIComponent(name.trim()),"X-Profile-Gender":gender}:{}),
+       "X-Avatar-Action":finish?(initials?"register-initials":"register-photo"):remove?"remove":"replace"},signal:AbortSignal.timeout(60000)});
      const d=await r.json();
      if(!r.ok||!d.ok)throw Error(d.error||"Periksa kembali profil.");
+     if(finish){
+       if(!d.name||!d.alias||(!initials&&!d.avatar))throw Error("Periksa kembali profil.");
+       try{performance.measure("cabuci.profile.encode",{start:started,end:sent});
+       performance.measure("cabuci.profile.request",{start:sent,end:performance.now()});}catch{/* Optional timing only. */}
+       finish(d);return;
+     }
      change(d.avatar);setSrc("");setConfirm(false);
      msg(d.cleanup===false?"Profil diperbarui. Pembersihan file lama belum terkonfirmasi.":remove?"Foto dihapus.":"Foto tersimpan.");
-   }catch(e){msg(e instanceof Error?e.message:"Muat ulang profil untuk memeriksa foto.");}
+   }catch(e){msg(e instanceof Error&&e.name==="Error"?e.message:"Koneksi terganggu. Periksa profil atau coba lagi.");}
    finally{lock.current=false;setBusy(false);}
  }
  function picker(){
@@ -181,9 +212,31 @@ function PhotoEditor({account,card,change,reload}:{account:string;card:Card;chan
    </label>;
  }
  return <div className="space-y-3">
-   <div className="flex flex-wrap gap-2">{!cameraOpen&&picker()}
+   {(finish||before)&&<div className="space-y-3">
+     <div className="flex items-center gap-3">
+       <Avatar name={name.trim()||"?"} size={54}/>
+       <div><h3 className="font-extrabold">Lengkapi profil</h3>
+       <p className="text-xs text-slate-600">Nama dan avatar terlihat di chat dan iklan.</p></div>
+     </div>
+     <label className="block text-sm font-semibold">Nama pengguna
+       <input autoComplete="nickname" disabled={busy} required minLength={2} maxLength={32} value={name} onChange={e=>setName(e.target.value)}
+        className="mt-1 block w-full rounded-xl border border-slate-200 p-3 text-base" placeholder="Nama panggilan atau toko"/>
+     </label>
+     {name.trim()&&!displayName(name)&&<p className="text-xs text-red-700">Gunakan 2–32 huruf tanpa angka, kontak, atau sebutan admin.</p>}
+     <label className="block text-sm font-semibold">Gender
+       <select required value={gender} disabled={busy} onChange={e=>setGender(e.target.value)} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white p-3">
+        <option value="">Pilih gender</option><option value="male">Laki-laki</option><option value="female">Perempuan</option>
+       </select>
+     </label>
+     <p className="text-xs text-slate-500">Gender hanya untuk akun Anda.</p>
+     <h4 className="text-sm font-semibold">Foto atau avatar</h4>
+   </div>}
+   <div className="flex flex-wrap gap-2">
+      {(finish||before)&&!cameraOpen&&<button className={initials?blue:soft} type="button" aria-pressed={initials} disabled={busy}
+       onClick={()=>{setSrc("");setReady(false);setInitials(true);msg("");}}>Inisial</button>}
+      {!cameraOpen&&picker()}
       {!cameraOpen&&<button type="button" className={soft} disabled={busy}
-        onClick={()=>{setSrc("");setConfirm(false);msg("");setCameraOpen(true);}}>Kamera</button>}
+        onClick={()=>{setSrc("");setInitials(true);setConfirm(false);msg("");setCameraOpen(true);}}>Kamera</button>}
      {card.avatar&&!src&&!confirm&&!cameraOpen&&<button className="px-2 text-sm font-semibold text-red-700" type="button" disabled={busy} onClick={()=>setConfirm(true)}>Hapus foto</button>}
    </div>
    {cameraOpen&&<ProfileCamera
@@ -195,14 +248,44 @@ function PhotoEditor({account,card,change,reload}:{account:string;card:Card;chan
        <label className="block text-xs font-semibold" key={label}>{label}<input type="range" min={min} max={max} step={step} value={value} disabled={busy} className="block w-full accent-blue-600" onChange={e=>set(Number(e.target.value))}/></label>)}
    </div>}
    {confirm&&<p className="text-sm">Hapus foto dan gunakan inisial nama?</p>}
-   {(src||confirm)&&<div className="flex gap-2"><button type="button" className={blue} disabled={busy||!!src&&!ready} onClick={()=>void save(confirm)}>{busy?"Memproses…":confirm?"Ya, hapus":"Simpan foto"}</button>
+   {before&&!cameraOpen&&<button type="button" disabled={busy||before.disabled||!displayName(name)||!gender||!(initials||src&&ready)}
+     onClick={()=>void save(false)} className={blue+" w-full"}>{busy?"Mengirim…":"Kirim OTP"}</button>}
+   {finish&&!cameraOpen&&<button type="button" disabled={busy||name.trim().length<2||!gender||!(initials||src&&ready)} onClick={()=>void save(false)} className={blue+" w-full"}>
+     {busy?(slow?"Masih menyimpan…":"Menyimpan…"):"Simpan & lanjutkan"}</button>}
+   {!finish&&!before&&(src||confirm)&&<div className="flex gap-2"><button type="button" className={blue} disabled={busy||!!src&&!ready} onClick={()=>void save(confirm)}>{busy?"Memproses…":confirm?"Ya, hapus":"Simpan foto"}</button>
      <button type="button" className={soft} disabled={busy} onClick={()=>{setSrc("");setConfirm(false);msg("");}}>Batal</button></div>}
-   {message&&<p role="status" className="text-sm">{message} <button type="button" className="text-blue-700" onClick={reload}>Muat ulang</button></p>}
+   {message&&<p role="status" className="text-sm">{message} {!before&&<button type="button" className="text-blue-700" onClick={reload}>Muat ulang</button>}</p>}
  </div>;
 }
-export function Identity({account,children,onReady}:{account:string;children?:ReactNode;onReady?:()=>void}){
+function CompleteRegistration({account,draft,done,reload,edit}:{account:string;draft:RegistrationDraft;done:(d:Card)=>void;reload:()=>void;edit:()=>void}){
+ const [error,fail]=useState("");
+ const [attempt,retry]=useState(0);
+ useEffect(()=>{
+   const c=new AbortController();
+   const timer=setTimeout(async()=>{
+     try{
+       const r=await fetch(api,{method:"POST",body:draft.photo,headers:{"Content-Type":"image/jpeg","X-Profile-Account":account,
+         "X-Profile-Name":encodeURIComponent(draft.name),"X-Profile-Gender":draft.gender,
+         "X-Avatar-Action":draft.photo?"register-photo":"register-initials"},signal:c.signal});
+       const d=await r.json();
+       if(!r.ok||!d.ok||!d.name||!d.alias||(draft.photo&&!d.avatar)){
+         if(!c.signal.aborted)fail(d.error||"Profil belum tersimpan.");return;
+       }
+       if(!c.signal.aborted)done(d);
+     }catch{if(!c.signal.aborted)fail("Koneksi terganggu. Periksa profil atau coba lagi.");}
+   },0);
+   const timeout=setTimeout(()=>{c.abort();fail("Periksa apakah profil sudah tersimpan.");},60000);
+   return ()=>{clearTimeout(timeout);clearTimeout(timer);c.abort();};
+ },[account,draft,done,attempt]);
+ return error?<div className="space-y-2"><p role="alert">{error}</p>
+   <button className={blue} onClick={()=>{fail("");retry(n=>n+1);}}>Coba lagi</button>{" "}
+   <button className={soft} onClick={reload}>Periksa profil</button>{" "}
+   <button className={soft} onClick={edit}>Ubah profil</button></div>:<p role="status">Menyimpan profil…</p>;
+}
+export function Identity({account,children,onReady,afterOtp,draft}:{draft?:RegistrationDraft;afterOtp?:boolean;account:string;children?:ReactNode;onReady?:()=>void}){
  const [card,setCard]=useState<Card|null>(null),[value,text]=useState(""),[edit,editing]=useState(false);
  const [error,report]=useState(""),[busy,loading]=useState(false),[attempt,retry]=useState(0);
+ const [manual,setManual]=useState(false);
  const saving=useRef<AbortController|null>(null);
  useEffect(()=>{
    const c=new AbortController();report("");setCard(null);
@@ -210,7 +293,11 @@ export function Identity({account,children,onReady}:{account:string;children?:Re
    return ()=>{c.abort();saving.current?.abort();};
  },[account,attempt]);
  const callback=useRef(onReady);callback.current=onReady;
- useEffect(()=>{if(card?.name)callback.current?.();},[card?.name]);
+ useEffect(()=>{
+   if(!card?.name)return;
+   if(afterOtp)handoff={account,card,until:performance.now()+3500};
+   callback.current?.();
+ },[account,afterOtp,card]);
  function reload(){retry(n=>n+1);}
  async function save(e:FormEvent){
    e.preventDefault();if(saving.current)return;
@@ -220,6 +307,8 @@ export function Identity({account,children,onReady}:{account:string;children?:Re
    finally{saving.current=null;loading(false);}
  }
  if(!card)return <p className="rounded-xl bg-white p-4 text-sm" role="status">{error||"Memuat profil…"} {error&&<button type="button" className={soft} onClick={reload}>Coba lagi</button>}</p>;
+ if(!card.name&&draft&&!manual)return <CompleteRegistration account={account} draft={draft} done={setCard} reload={reload} edit={()=>setManual(true)}/>;
+ if(!card.name)return <section className="rounded-2xl bg-white p-3"><PhotoEditor account={account} card={card} reload={reload} change={()=>{}} finish={d=>{setCard(d);text(d.name||"");editing(false);}}/></section>;
  if(card.name&&(children!==undefined||onReady))return <>{children}</>;
  return <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
    <div className="flex items-center gap-3">

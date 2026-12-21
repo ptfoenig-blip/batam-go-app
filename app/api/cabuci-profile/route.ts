@@ -1,3 +1,4 @@
+import {displayName} from '../cabuci-chat/_name';
 import {randomUUID} from 'node:crypto';
 import { confirmCabuciUpload } from '../../lib/cabuci-upload-confirm-j10m';
 import { capacityStart, capacitySettle, CapacityUploadError } from '../../lib/cabuci-capacity-upload-s5c';
@@ -75,8 +76,8 @@ async function compress(raw:Buffer,mime:string){
   const opt={limitInputPixels:24000000,failOn:'error' as const};
   const info=await sharp(raw,opt).metadata();
   if(!formats[mime]||info.format!==formats[mime]||(info.pages??1)!==1)throw Error();
-  for(const quality of [88,76,62,48,35,24]){
-    const out=await sharp(raw,opt).rotate().resize(512,512,{fit:'cover'}).flatten({background:'#fff'}).jpeg({quality,mozjpeg:true}).toBuffer();
+  for(const quality of [84,74,62,48,35,24]){
+    const out=await sharp(raw,opt).rotate().resize(512,512,{fit:'cover'}).flatten({background:'#fff'}).jpeg({quality,mozjpeg:false}).toBuffer();
     if(out.length<=MAX_OUTPUT)return out;
   }
  }catch{throw new PhotoError(415,'Gunakan JPEG, PNG atau WebP yang dapat dibaca.');}
@@ -87,7 +88,10 @@ export async function POST(req:Request){
  if(!cfg||req.headers.get('origin')!==ORIGIN)return fail(403,'Tidak diizinkan.');
  const owner=req.headers.get('x-profile-account'),old=req.headers.get('x-avatar-version')||null;
  const action=req.headers.get('x-avatar-action');
- if(!uuid(owner)||(old!==null&&!uuid(old))||!['replace','remove'].includes(action||''))return fail(400,'Periksa foto.');
+ const setup=action==='register-photo'||action==='register-initials';
+ const photo=action==='register-photo';
+ if(setup&&old!==null)return fail(400,'Periksa profil.');
+ if(!uuid(owner)||(old!==null&&!uuid(old))||!setup&&!['replace','remove'].includes(action||''))return fail(400,'Periksa foto.');
  try{
    const s=await resolvePersistentSession(req);
    if(!s)return fail(401,'Masuk kembali.');
@@ -95,14 +99,27 @@ export async function POST(req:Request){
    const u=auth.ok?await auth.json():null;
    if(!u||u.id!==owner||!u.email_confirmed_at||u.is_anonymous)return fail(403,'Periksa sesi akun.');
    const key=cfg.key;
+   let name:string|null=null;
+   const gender=req.headers.get('x-profile-gender');
+   if(setup){
+     try{name=displayName(decodeURIComponent(req.headers.get('x-profile-name')||''));}catch{}
+     if(!name)return fail(400,'Gunakan nama tanpa nomor, kontak, atau sebutan admin.');
+     if(!gender||!['male','female'].includes(gender))return fail(400,'Pilih gender.');
+   }
+   async function register(mode:string,id:string|null){
+     const r=await call('/rest/v1/rpc/cabuci_registration_j19_rpc',key,{method:'POST',headers:{'Content-Type':'application/json'},
+       body:JSON.stringify({p_actor:owner,p_mode:mode,p_name:name,p_gender:gender,p_id:id})});
+     if(!r.ok)throw new PhotoError(503,'Periksa kembali profil sebelum mencoba lagi.');
+     return r.json();
+   }
    let next:string|null=null;
-   if(action==='replace'){
+   if(action==='replace'||photo){
      const mime=req.headers.get('content-type')?.split(';')[0]||'';
      if(!Object.prototype.hasOwnProperty.call(formats,mime))return fail(415,'Jenis foto tidak didukung.');
-     const prep=await rpc(key,'prepare',null,u.id,old);
+     const [prep,raw]=await Promise.all([photo?register('prepare',null):rpc(key,'prepare',null,u.id,old),bounded(req.body,MAX_INPUT)]);
      if(prep?.slow)return fail(429,'Tunggu beberapa detik sebelum mengganti foto.');
      if(prep?.ok!==true)return fail(409,'Profil berubah. Muat ulang profil.');
-     const image=await compress(await bounded(req.body,MAX_INPUT),mime);
+     const image=await compress(raw,mime);
      next=randomUUID();
      const path=objectPath(next);
      await capacityStart('marketplace',BUCKET,path,image.length);
@@ -112,9 +129,13 @@ export async function POST(req:Request){
      if(!confirmed)return fail(409,'Unggahan belum terkonfirmasi. Muat ulang profil.');
      await capacitySettle('marketplace',BUCKET,path,image.length);
    }
-   const result=await rpc(key,next?'replace':'remove',next,u.id,old);
+   const result=setup?await register(photo?'finish':'initials',next):await rpc(key,next?'replace':'remove',next,u.id,old);
    if(result?.conflict){if(next)await remove(key,next);return fail(409,'Foto sudah berubah. Muat ulang profil.');}
    if(!result||result.avatar!==next)throw Error();
+   if(setup){
+     if(result.name!==name||typeof result.alias!=='string')throw Error();
+     return Response.json({ok:true,name,avatar:next,alias:result.alias,joined:result.joined},{headers});
+   }
    const cleanup=old?await remove(key,old):true;
    return Response.json({ok:true,avatar:next,cleanup},{headers});
  }catch(e){

@@ -1,3 +1,4 @@
+import {displayName} from '../cabuci-chat/_name';
 // CABUCI STEP20 • Preview only. Registration is opt-in per deployment.
 // Supabase enforces OTP expiration and resend limits across instances.
 import { createPersistentSession, resolvePersistentSession, revokePersistentSession, sessionCookie, SessionError } from '../../lib/cabuci-account-session-v132';
@@ -76,8 +77,8 @@ export async function POST(req: Request) {
     let b: Record<string,unknown>;
     try {b=JSON.parse(raw);if(!b||typeof b!=='object'||Array.isArray(b))throw Error();} catch {return fail('Format tidak valid.',400);}
     const action=b.action;
-    const keys=action==='request_otp'?['action','email']:action==='verify_otp'?['action','email','otp']:['action'];
-    if (!['request_otp','verify_otp','session','logout'].includes(String(action)) || Object.keys(b).some(k=>!keys.includes(k))) return fail('Permintaan tidak valid.',400);
+    const keys=action==='request_otp'?['action','email','name','gender']:action==='login_otp'?['action','email']:action==='verify_otp'?['action','email','otp']:['action'];
+    if (!['request_otp','login_otp','verify_otp','session','logout'].includes(String(action)) || Object.keys(b).some(k=>!keys.includes(k))) return fail('Permintaan tidak valid.',400);
     const cfg=config(); if(!cfg) return fail('Layanan belum tersedia.',503);
     if (action==='logout') {
       const old=tokenFrom(req,cfg.secret);
@@ -96,12 +97,23 @@ export async function POST(req: Request) {
       return reply({ok:true,account:state.account});
     }
     const email=emailFrom(b.email);if(!email)return fail('Masukkan alamat email yang valid.',400);
-    if (action==='request_otp') {
-      const r=await call('/auth/v1/otp',cfg.pub,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,create_user:registrationEnabled()})});
+    if (action==='request_otp'||action==='login_otp') {
+      const signup=action==='request_otp';
+      const accepted=()=>reply({ok:true,message:'Periksa email Anda. Jika kode belum masuk, periksa folder spam atau coba lagi nanti.'});
+      if(signup){
+        if(!registrationEnabled())return fail('Pendaftaran belum tersedia.',403);
+        if(!displayName(b.name)||!(b.gender==='male'||b.gender==='female'))return fail('Lengkapi nama dan gender.',400);
+      }else{
+        const check=await call('/rest/v1/rpc/cabuci_login_ready_j19',cfg.secret,{method:'POST',
+          headers:{'Content-Type':'application/json'},body:JSON.stringify({p_email:email})});
+        if(!check.ok)return fail('Masuk belum tersedia.',503);
+        if(await check.json()!==true)return accepted();
+      }
+      const r=await call('/auth/v1/otp',cfg.pub,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,create_user:signup})});
       if(r.status===429)return fail('Tunggu sebelum meminta kode lagi.',429);
       if(!r.ok && ![400,422].includes(r.status))return fail('Pengiriman kode belum tersedia.',503);
       // Same response for unknown addresses and accepted requests: do not enumerate accounts.
-      return reply({ok:true,message:'Periksa email Anda. Jika kode belum masuk, periksa folder spam atau coba lagi nanti.'});
+      return accepted();
     }
     if(typeof b.otp!=='string'||!/^\d{6}$/.test(b.otp))return fail('Masukkan 6 digit kode.',400);
     const r=await call('/auth/v1/verify',cfg.pub,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,token:b.otp,type:'email'})});
