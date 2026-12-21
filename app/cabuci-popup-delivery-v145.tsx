@@ -65,8 +65,8 @@ function due(p:Policy,s:Local,now:number,launch:number){
  if(!p.enabled||(s.first&&!p.allow_first_launch)||s.dayCount>=p.max_per_day||s.sessionCount>=p.max_per_session||now-s.lastShown<p.min_interval_seconds*1000)return false;
  if(p.placement==='opening')return s.sessionCount===0&&now-launch<=OPEN_WINDOW;
  if(s.dismissed)return false;
- // First floating display joins opening at startup. Subsequent displays obey Admin cadence.
- return s.sessionCount===0||(p.interval_mode==='active_browsing'&&s.browse-s.browseAtLast>=p.min_interval_seconds);
+ // Count eligible browsing time before the first floating display.
+ return s.sessionCount===0?s.browse>=Math.max(0,p.initial_browse_seconds??0):(p.interval_mode==='active_browsing'&&s.browse-s.browseAtLast>=p.min_interval_seconds);
 }
 export function PopupCreative({display,onClose,onClick,onBroken,opening}:{display:{ad:Pick<Ad,'title'|'cta'>;media:Media};onClose:()=>void;onClick:()=>void;onBroken:()=>void;opening:boolean}){
  const {ad,media}=display;
@@ -153,7 +153,7 @@ export default function CabuciPopupDelivery({eligible,context,onTarget}:{eligibl
      if(cached){
       const valid=cached.session===s.session&&cached.context.category===ctx.category&&cached.context.district===ctx.district&&candidates.some(a=>a.id===cached.ad.id&&a.updated_at===cached.ad.updated_at)&&due(p,s,now,launch);
       if(!valid){prepared.delete(placement);}
-      else if(allowed()&&now-launch>=START_DELAY){
+      else if(allowed()&&now-launch>=START_DELAY&&!(placement==='floating'&&current.current.opening)){
        const fresh=read(p,now);if(fresh.session!==s.session||!due(p,fresh,now,launch)||cached.ad.frequency_cap>0&&(fresh.campaigns[cached.ad.id]??0)>=cached.ad.frequency_cap){prepared.delete(placement);continue;}
        fresh.lastSeen=now;fresh.lastShown=now;fresh.lastId=cached.ad.id;fresh.lastPos=cached.ad.queue_position;fresh.dayCount++;fresh.sessionCount++;fresh.campaigns[cached.ad.id]=(fresh.campaigns[cached.ad.id]??0)+1;fresh.browseAtLast=fresh.browse;if(placement==='opening')fresh.openingTried=true;
        write(placement,fresh);prepared.delete(placement);current.current[placement]={ad:cached.ad,media:cached.media};publish();
