@@ -23,7 +23,7 @@ async function rpc(args:object,name='cabuci_push_web_enroll_v138'){
 }
 async function sendProof(token:string,id:string,proof:string){
  const accessToken=await cabuciFcmAccessToken();
- const r=await fetch('https://fcm.googleapis.com/v1/projects/'+PROJECT+'/messages:send',{method:'POST',headers:{Authorization:'Bearer '+accessToken,'Content-Type':'application/json'},body:JSON.stringify({message:{token,data:{kind:'cabuci_enrollment',challenge_id:id,proof},webpush:{headers:{TTL:'60',Urgency:'high'}}}}),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000)});
+ const r=await fetch('https://fcm.googleapis.com/v1/projects/'+PROJECT+'/messages:send',{method:'POST',headers:{Authorization:'Bearer '+accessToken,'Content-Type':'application/json'},body:JSON.stringify({message:{token,data:{kind:'cabuci_enrollment',challenge_id:id,proof},android:{priority:'NORMAL',ttl:'60s'},webpush:{headers:{TTL:'60',Urgency:'high'}}}}),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000)});
  if(!r.ok){if(r.status===401)invalidateCabuciFcmAccessToken(accessToken);await r.body?.cancel();throw Error('provider');}await r.body?.cancel();
 }
 export async function POST(req:Request){

@@ -23,7 +23,14 @@ async function worker(){
  const w=reg.installing??reg.waiting;if(!w)throw Error('Notifikasi belum siap.');
  await new Promise<void>((resolve,reject)=>{const finish=(err?:Error)=>{clearTimeout(timer);w.removeEventListener('statechange',check);err?reject(err):resolve();};const check=()=>{if(w.state==='activated')finish();else if(w.state==='redundant')finish(Error('Notifikasi belum siap.'));};const timer=window.setTimeout(()=>finish(Error('Notifikasi belum siap. Coba lagi.')),15000);w.addEventListener('statechange',check);check();});return reg;
 }
+import {AndroidAlerts} from './cabuci-android-alerts';
 export function CabuciPushSettings({accountId}:{accountId:string}){
+ const [native,setNative]=useState<boolean|null>(null);
+ useEffect(()=>setNative(location.origin===ORIGIN&&'CabuciAndroid' in window),[]);
+ if(native===null)return null;
+ return native?<AndroidAlerts key={accountId} accountId={accountId}/>:<BrowserAlerts accountId={accountId}/>;
+}
+function BrowserAlerts({accountId}:{accountId:string}){
  const [available,setAvailable]=useState(false),[enabled,setEnabled]=useState<boolean|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState('');const active=useRef<AbortController|null>(null),mounted=useRef(false);
  useEffect(()=>{mounted.current=true;setAvailable(location.origin===ORIGIN);const c=new AbortController();if(location.origin===ORIGIN)void request(accountId,'status',{},c.signal).then(async d=>{if(c.signal.aborted)return;if(d.enabled===true&&('Notification' in window)&&Notification.permission!=='granted'){await request(accountId,'revoke',{},c.signal);if(!c.signal.aborted)setEnabled(false);}else setEnabled(d.enabled===true);}).catch(()=>{if(!c.signal.aborted){setEnabled(null);setMessage('Pengaturan notifikasi belum dapat dimuat.');}});return()=>{mounted.current=false;c.abort();active.current?.abort();};},[accountId]);
  async function enable(){
