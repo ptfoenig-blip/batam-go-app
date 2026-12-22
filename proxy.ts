@@ -53,6 +53,8 @@ const routes = new Map<string,string[]>(Object.entries({
     "GET",
     "POST"
   ],
+  "/api/cabuci-qris": ["POST"],
+  "/api/cabuci-qris-notify": ["POST"],
   "/api/cabuci-promotion-eligibility": [
     "GET"
   ],
@@ -99,7 +101,7 @@ export function proxy(req:NextRequest) {
  if(!allowed)return deny(404);
  if(!allowed.includes(req.method))return deny(405);
  const origin=req.headers.get('origin');
- if((origin!==null||req.method!=='GET')&&origin!==PREVIEW_ORIGIN)return deny(403);
+ if(req.nextUrl.pathname!=='/api/cabuci-qris-notify'&&(origin!==null||req.method!=='GET')&&origin!==PREVIEW_ORIGIN)return deny(403);
  if(req.headers.get('sec-fetch-site')==='cross-site')return deny(403);
  if(process.env.CABUCI_SELLER_SUPABASE_URL?.trim().replace(/\/$/,'')!==PREVIEW_DB)return deny(503);
  return NextResponse.next();

@@ -1,3 +1,4 @@
+import {configured} from '../../lib/qris-j28';
 import { resolvePersistentSession, SessionError } from '../../lib/cabuci-account-session-v132';
 
 export const runtime = 'nodejs';
@@ -44,7 +45,7 @@ export async function GET(req: Request) {
       return reply({ok:true,scope:'preview',authenticated:true,eligible:false,code,checkout_enabled:false,payment_authorized:false});
     }
     if (result?.ok !== true || result.scope !== 'preview' || result.plan !== plan || result.checkout_enabled !== false || result.payment_authorized !== false || !Number.isSafeInteger(result.price_idr) || result.price_idr <= 0) return fail('service_unavailable',503);
-    return reply({ok:true,scope:'preview',authenticated:true,eligible:true,plan,price_idr:result.price_idr,checkout_enabled:false,payment_authorized:false});
+    return reply({ok:true,scope:'preview',authenticated:true,eligible:true,qris_sandbox:configured(),plan,price_idr:result.price_idr,checkout_enabled:false,payment_authorized:false});
   } catch (e) {
     if (e instanceof SessionError) return fail(e.status===401?'login_required':e.status===403?'request_forbidden':'service_unavailable',e.status);
     return fail('service_unavailable',503);

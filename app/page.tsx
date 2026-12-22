@@ -1816,11 +1816,47 @@ const sellerPlans=[
   {code:"weekly",label:"Prioritas Mingguan",term:"7 hari",price:35000},
   {code:"monthly",label:"Prioritas Bulanan",term:"1 bulan kalender",price:125000}
 ] as const;
+function QrisSandbox({id,code}:{id:string;code:string}){
+  const [busy,setBusy]=useState(false),[error,setError]=useState("")
+  const [order,setOrder]=useState<{id:string;state:string;plan:string;amount:number;qr?:string;ends?:string}|null>(null)
+  const lock=useRef(false)
+  async function check(){
+    if(lock.current)return
+    lock.current=true;setBusy(true);setError("")
+    try{
+      const r=await fetch("/api/cabuci-qris",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify({listing_id:id,plan:code}),signal:AbortSignal.timeout(45000)})
+      if(r.status===409){setError("Pesanan belum tersedia. Periksa kelayakan iklan atau coba lagi nanti.");return}
+      const d=await r.json()
+      if(!r.ok||!d?.ok||!sellerPlans.some(x=>x.code===d.plan&&x.price===d.amount))throw Error()
+      setOrder(d)
+    }catch{setError("Status belum dapat dipastikan. Periksa kembali sebelum membuat pesanan lain.")}
+    finally{setBusy(false);lock.current=false}
+  }
+  const chosen=sellerPlans.find(x=>x.code===(order?.plan??code))!
+  return <section className="space-y-2 rounded-2xl border border-blue-200 bg-white p-3 text-sm">
+    <p className="font-bold text-blue-900">QRIS · Simulasi</p>
+    <p>Gunakan simulator Midtrans. Tidak ada uang sungguhan atau perubahan peringkat publik.</p>
+    {order&&<div role="status" className="space-y-1">
+      {order.plan!==code&&<p className="font-semibold">Pesanan sebelumnya masih tercatat untuk iklan ini.</p>}
+      <p>{chosen.label} · {fmtRp(chosen.price)}</p>
+      <p className="break-all text-xs text-slate-500">{order.id}</p>
+      {order.state==="pending"&&order.qr&&<><img src={order.qr} referrerPolicy="no-referrer" alt="QRIS simulasi Midtrans" width={224} height={224} className="mx-auto w-56 max-w-full bg-white p-2"/><input aria-label="URL QR simulator" readOnly value={order.qr} onFocus={e=>e.target.select()} className={field}/><p>Salin URL QR ke simulator, lalu periksa status.</p></>}
+      {order.state==="paid"&&order.ends&&<p className="font-semibold text-green-800">Simulasi berhasil. Paket uji berlaku hingga {new Date(order.ends).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})} WIB.</p>}
+      {order.state==="review"&&<p>Pembayaran perlu ditinjau. Jangan bayar ulang.</p>}
+      {order.state==="closed"&&<p>Pesanan berakhir tanpa pembayaran.</p>}
+      {order.state==="reversed"&&<p>Pembayaran dibatalkan atau dikembalikan.</p>}
+    </div>}
+    {error&&<p role="alert" className="text-red-700">{error}</p>}
+    {(!order||order.state==="pending")&&<button type="button" className={primary+" w-full"} disabled={busy} onClick={check}>{busy?"Memeriksa…":order?"Periksa status QRIS":"Simulasikan QRIS · "+fmtRp(chosen.price)}</button>}
+  </section>
+}
+
 function SellerPromotion({row,afterPublish=false}:{row:Pick<StudioRow,"id"|"title">;afterPublish?:boolean}){
   const [opened,open]=useState(false);
   const [index,select]=useState(0);
   const [attempt,retry]=useState(0);
   const [state,setState]=useState<"loading"|"ready"|"auth"|"short"|"unavailable"|"error">("loading");
+  const [sandbox,setSandbox]=useState(false);
   const plan=sellerPlans[index];
   useEffect(()=>{
     if(!opened)return;
@@ -1838,7 +1874,7 @@ function SellerPromotion({row,afterPublish=false}:{row:Pick<StudioRow,"id"|"titl
         if(d?.ok!==true||d.scope!=="preview"||d.authenticated!==true||d.payment_authorized!==false||d.checkout_enabled!==false)throw Error();
         if(d.eligible===false){setState(d.code==="insufficient_remaining_life"?"short":"unavailable");return;}
         if(d.eligible!==true||d.plan!==plan.code||d.price_idr!==plan.price)throw Error();
-        setState("ready");
+        setSandbox(d.qris_sandbox===true);setState("ready");
       }catch{if(alive)setState("error");}
       finally{clearTimeout(timer);}
     }
@@ -1849,7 +1885,7 @@ function SellerPromotion({row,afterPublish=false}:{row:Pick<StudioRow,"id"|"titl
     <button type="button" className={primary} onClick={()=>{select(0);setState("loading");open(true);}}>Sundul &amp; Prioritas</button>
     {opened&&<Modal title="Promosikan iklan" onClose={()=>open(false)}>
       <p className="break-words text-sm font-semibold">{row.title}</p>
-      <CabuciPilotEntitlementV1521D3A listingId={row.id}/>
+      {!sandbox&&<CabuciPilotEntitlementV1521D3A listingId={row.id}/>}
       <p className="text-xs text-slate-600">Pilih paket untuk memeriksa ketersediaannya.</p>
       <div role="group" aria-label="Paket promosi" className="space-y-2">
       {sellerPlans.map((p,i)=><button key={p.code} type="button" aria-pressed={index===i}
@@ -1859,8 +1895,9 @@ function SellerPromotion({row,afterPublish=false}:{row:Pick<StudioRow,"id"|"titl
         <span className="shrink-0 text-right font-bold">{fmtRp(p.price)}{index===i&&<span className="block text-xs font-medium text-blue-700">✓ Dipilih</span>}</span>
       </button>)}</div>
       <p className="rounded-xl bg-slate-50 p-3 text-sm" role="status">
-        {state==="loading"?"Memeriksa paket…":state==="auth"?"Sesi berakhir. Silakan masuk kembali.":state==="error"?"Ketersediaan belum dapat diperiksa.":state==="short"?"Sisa masa tayang terlalu singkat untuk paket ini.":state==="unavailable"?"Paket ini belum tersedia untuk iklan Anda.":"Iklan memenuhi syarat. Pembayaran belum dibuka. Tidak ada biaya atau perubahan posisi iklan."}
+        {state==="loading"?"Memeriksa paket…":state==="auth"?"Sesi berakhir. Silakan masuk kembali.":state==="error"?"Ketersediaan belum dapat diperiksa.":state==="short"?"Sisa masa tayang terlalu singkat untuk paket ini.":state==="unavailable"?"Paket ini belum tersedia untuk iklan Anda.":sandbox?"Iklan memenuhi syarat untuk simulasi QRIS.":"Iklan memenuhi syarat. Pembayaran belum dibuka. Tidak ada biaya atau perubahan posisi iklan."}
       </p>
+      {sandbox&&state==="ready"&&<QrisSandbox key={row.id+plan.code} id={row.id} code={plan.code}/>}
       {state==="error"&&<button type="button" className={secondary} onClick={()=>{setState("loading");retry(n=>n+1);}}>Coba lagi</button>}
       <button type="button" className={secondary+" w-full"} onClick={()=>open(false)}>{afterPublish?"Tutup":"Kembali ke Iklan Saya"}</button>
     </Modal>}
