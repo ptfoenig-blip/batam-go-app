@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 const TARGET = 'https://fctgkpsdixykwctepgnv.supabase.co';
 const ORIGIN = 'https://batam-go-app-git-mobile-batam-go.vercel.app';
 const COOKIE = '__Host-cabuci_account';
-const REVISION = 'V20_ACCOUNT_AUTH';
+const REVISION = 'J22_ACCOUNT_AUTH';
 const registrationEnabled = () => process.env.CABUCI_PREVIEW_EMAIL_SIGNUP === 'true';
 const enabled = (req: Request) => process.env.VERCEL_ENV === 'preview' && process.env.VERCEL_GIT_COMMIT_REF === 'mobile' && new URL(req.url).origin === ORIGIN;
 const isJwt = (v: unknown): v is string => typeof v === 'string' && v.length < 3700 && /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(v);
@@ -99,21 +99,44 @@ export async function POST(req: Request) {
     const email=emailFrom(b.email);if(!email)return fail('Masukkan alamat email yang valid.',400);
     if (action==='request_otp'||action==='login_otp') {
       const signup=action==='request_otp';
-      const accepted=()=>reply({ok:true,message:'Periksa email Anda. Jika kode belum masuk, periksa folder spam atau coba lagi nanti.'});
+      const started=Date.now();
+      let lookupMs=0;
+      const audit=(outcome:string,status:number)=>{
+        console.info('CABUCI_OTP_J22',JSON.stringify({action,lookupMs,totalMs:Date.now()-started,outcome,status}));
+      };
+      // Do not disclose membership in the login flow.
+      const neutral=()=>reply({ok:true,message:'Jika akun sudah terverifikasi, periksa kotak masuk dan spam.'});
       if(signup){
         if(!registrationEnabled())return fail('Pendaftaran belum tersedia.',403);
         if(!displayName(b.name)||!(b.gender==='male'||b.gender==='female'))return fail('Lengkapi nama dan gender.',400);
       }else{
         const check=await call('/rest/v1/rpc/cabuci_login_ready_j19',cfg.secret,{method:'POST',
           headers:{'Content-Type':'application/json'},body:JSON.stringify({p_email:email})});
-        if(!check.ok)return fail('Masuk belum tersedia.',503);
-        if(await check.json()!==true)return accepted();
+        if(!check.ok){audit('lookup_failed',check.status);return fail('Masuk belum tersedia.',503);}
+        const ready=await check.json();
+        lookupMs=Date.now()-started;
+        if(ready!==true){audit('login_neutral',0);return neutral();}
       }
-      const r=await call('/auth/v1/otp',cfg.pub,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,create_user:signup})});
-      if(r.status===429)return fail('Tunggu sebelum meminta kode lagi.',429);
-      if(!r.ok && ![400,422].includes(r.status))return fail('Pengiriman kode belum tersedia.',503);
-      // Same response for unknown addresses and accepted requests: do not enumerate accounts.
-      return accepted();
+      let r:Response;
+      try{
+        r=await call('/auth/v1/otp',cfg.pub,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,create_user:signup})});
+      }catch{
+        audit('delivery_unknown',0);
+        return fail('Pengiriman belum terkonfirmasi.',504);
+      }
+      if(!r.ok){
+        const raw=await r.json().catch(()=>null);
+        const code=raw?.error_code??raw?.code;
+        const allowed=['email_address_not_authorized','email_address_invalid','over_email_send_rate_limit','over_request_rate_limit','otp_disabled','signup_disabled','email_provider_disabled','unexpected_failure','user_already_exists','email_exists','user_not_found','validation_failed','captcha_failed','request_timeout'];
+        audit(allowed.includes(code)?code:'provider_error',r.status);
+        if(r.status===429||code==='over_email_send_rate_limit'||code==='over_request_rate_limit')
+          return fail('Tunggu sebelum meminta kode lagi.',429);
+        if(!signup&&(r.status===400||r.status===422)&&['user_not_found','signup_disabled'].includes(code))return neutral();
+        if(r.status===400||r.status===422)return fail('Permintaan kode tidak dapat diproses.',422);
+        return fail('Pengiriman kode belum tersedia.',503);
+      }
+      audit('provider_accepted',r.status);
+      return signup?reply({ok:true,message:'Permintaan diterima.'}):neutral();
     }
     if(typeof b.otp!=='string'||!/^\d{6}$/.test(b.otp))return fail('Masukkan 6 digit kode.',400);
     const r=await call('/auth/v1/verify',cfg.pub,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,token:b.otp,type:'email'})});

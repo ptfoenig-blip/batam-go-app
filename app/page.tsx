@@ -1502,8 +1502,16 @@ function AccountGate({intent,onClose,onAuthenticated,onUnavailable}:{intent:Acco
     const payload:Record<string,string>=register&&data?{action:"request_otp",email:address,name:data.name,gender:data.gender}:{action:"login_otp",email:address};
     try{const r=await accountRequest(payload,c.signal);if(c.signal.aborted)return;
       if(r.status===429){setResendAt(Date.now()+60000);setClock(Date.now());setError("Tunggu sebelum meminta kode lagi.");return;}
-      if(!r.ok){setError("Kode belum dapat dikirim. Coba lagi nanti.");return;}
-      setDraft(register?data:undefined);setEmail(address);setOtp("");setResendAt(started+60000);setExpiresAt(started+300000);setClock(Date.now());setStage("otp");
+      if(!r.ok){
+        const hint=register?" Jika sudah punya akun, pilih Masuk.":"";
+        if(r.status===504){setResendAt(Date.now()+60000);setClock(Date.now());}
+        setError(r.status===403?"Permintaan tidak diizinkan. Buka kembali CABUCI."+hint:
+          r.status===400||r.status===422?"Permintaan kode tidak dapat diproses. Periksa email Anda."+hint:
+          r.status===504?"Pengiriman belum terkonfirmasi. Periksa email sebelum meminta ulang.":
+          "Layanan email belum tersedia. Coba beberapa saat lagi.");
+        return;
+      }
+      setDraft(register?data:undefined);setEmail(address);setOtp("");setResendAt(Date.now()+60000);setExpiresAt(started+300000);setClock(Date.now());setStage("otp");
     }catch{if(!c.signal.aborted)setError("Koneksi terganggu. Coba lagi nanti.");}finally{locked.current=false;if(!c.signal.aborted)setBusy(false);}
   }
   async function verify(e:FormEvent<HTMLFormElement>){
@@ -1528,13 +1536,13 @@ function AccountGate({intent,onClose,onAuthenticated,onUnavailable}:{intent:Acco
          className={"flex-1 rounded-lg py-2 font-bold "+(v===register?"bg-white text-blue-700 shadow-sm":"text-slate-600")}
          onClick={()=>{setRegister(v);setDraft(undefined);setError("");}}>{v?"Daftar":"Masuk"}</button>)}
       </div>
-      <p className="text-sm text-slate-600">{register?"Lengkapi data untuk menerima kode verifikasi.":purpose}</p>
+      <p className="text-sm text-slate-600">{register?"Pengguna baru, lengkapi data di bawah. Sudah punya akun? Pilih Masuk.":purpose}</p>
       <label className="block text-sm font-semibold">Email<input className={field+" mt-1"} type="email" autoComplete="email" required maxLength={254} value={email} disabled={busy} onChange={e=>setEmail(e.target.value)} placeholder="nama@email.com"/></label>
       {register?<RegistrationFields disabled={busy||!validAddress||resendSeconds>0||stage!=="email"} send={d=>send(undefined,d)}/>:
        <button type="button" className={primary} disabled={busy||resendSeconds>0||!validAddress} onClick={()=>void send()}>{busy?"Mengirim…":"Kirim OTP"}</button>}
       {stage==="email"&&resendSeconds>0&&<p className="text-sm">Tunggu sebentar sebelum meminta kode lagi.</p>}
     </div>}
-    {stage==="otp"&&<form onSubmit={verify} className="space-y-3"><p className="text-sm text-slate-600">Periksa kotak masuk atau spam untuk kode verifikasi di <span className="font-semibold break-all">{email}</span>.{!register&&" Jika belum memiliki akun, pilih Daftar."}</p><label className="block text-sm font-semibold">Kode verifikasi<input ref={otpInput} className={`${field} mt-1 text-center text-xl tracking-[0.3em]`} type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={otp} disabled={busy||expirySeconds===0} onChange={e=>setOtp(e.target.value.replace(/\D/g,"").slice(0,6))}/></label><p className="text-center text-sm text-slate-600 tabular-nums">{expirySeconds>0?`Kode berlaku ${formatTime(expirySeconds)}`:"Kode kedaluwarsa"}</p><button type="submit" className={primary} disabled={busy||otp.length!==6||expirySeconds===0}>{busy?"Memproses…":"Verifikasi"}</button><button type="button" className={`${secondary} w-full`} disabled={busy||resendSeconds>0} onClick={()=>void send()}>{"Kirim ulang kode"}</button>
+    {stage==="otp"&&<form onSubmit={verify} className="space-y-3"><p className="text-sm text-slate-600">{register?"Permintaan diterima. Periksa kotak masuk dan spam di":"Jika akun sudah terverifikasi, periksa kotak masuk dan spam di"} <span className="font-semibold break-all">{email}</span>.{!register&&" Jika belum memiliki akun, pilih Daftar."}</p><label className="block text-sm font-semibold">Kode verifikasi<input ref={otpInput} className={`${field} mt-1 text-center text-xl tracking-[0.3em]`} type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={otp} disabled={busy||expirySeconds===0} onChange={e=>setOtp(e.target.value.replace(/\D/g,"").slice(0,6))}/></label><p className="text-center text-sm text-slate-600 tabular-nums">{expirySeconds>0?`Kode berlaku ${formatTime(expirySeconds)}`:"Kode kedaluwarsa"}</p><button type="submit" className={primary} disabled={busy||otp.length!==6||expirySeconds===0}>{busy?"Memproses…":"Verifikasi"}</button><button type="button" className={`${secondary} w-full`} disabled={busy||resendSeconds>0} onClick={()=>void send()}>{"Kirim ulang kode"}</button>
      <button type="button" disabled={busy} className="w-full text-sm font-bold text-blue-700" onClick={()=>{setStage("email");setOtp("");setDraft(undefined);setError("");}}>Ubah data</button></form>}
     {stage==="success"&&verified&&<Identity afterOtp draft={draft} key={verified.id} account={verified.id} onReady={()=>complete.current(verified)}/>}
   </Modal>;
