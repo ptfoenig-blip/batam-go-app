@@ -1,4 +1,3 @@
-import {runMacDiagnostic} from '../../lib/cabuci-j28-mac-diagnostic';
 import {handleJ28} from '../../lib/cabuci-qris-webhook-j28r4';
 export const runtime='nodejs';
 export const maxDuration=60;
@@ -53,9 +52,6 @@ export async function POST(req:Request){
   let body:unknown;
   try{body=JSON.parse(raw);}
   catch{return reply(400);}
-
-  if(req.headers.has('x-cabuci-diagnostic-token'))
-    return runMacDiagnostic(req);
 
   return reply(await handleJ28(req,body,{key,secret}));
 }
