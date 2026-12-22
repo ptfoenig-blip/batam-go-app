@@ -1,4 +1,4 @@
-import {configured} from '../../lib/qris-j28';
+
 import { resolvePersistentSession, SessionError } from '../../lib/cabuci-account-session-v132';
 
 export const runtime = 'nodejs';
@@ -39,13 +39,13 @@ export async function GET(req: Request) {
       if (!uuid(own.items[0]?.id) || own.items[0]?.status !== 'published') return fail('service_unavailable',503);
       listingId = own.items[0].id;
     }
-    const result = await rpc('cabuci_promotion_listing_gate_v1521b2',{p_scope:'preview',p_actor_id:session.actor,p_listing_id:listingId,p_plan:plan});
+    const result = await rpc('cabuci_qris_eligibility_j28r3',{p_scope:'preview',p_actor_id:session.actor,p_listing_id:listingId,p_plan:plan});
     if (result?.ok === false) {
       const code = ['unregistered_scope','not_eligible','insufficient_remaining_life','invalid_plan'].includes(result.code) ? result.code : 'not_eligible';
       return reply({ok:true,scope:'preview',authenticated:true,eligible:false,code,checkout_enabled:false,payment_authorized:false});
     }
-    if (result?.ok !== true || result.scope !== 'preview' || result.plan !== plan || result.checkout_enabled !== false || result.payment_authorized !== false || !Number.isSafeInteger(result.price_idr) || result.price_idr <= 0) return fail('service_unavailable',503);
-    return reply({ok:true,scope:'preview',authenticated:true,eligible:true,qris_sandbox:configured(),plan,price_idr:result.price_idr,checkout_enabled:false,payment_authorized:false});
+    if (result?.ok !== true || result.scope !== 'preview' || result.plan !== plan || result.checkout_enabled !== false || result.payment_authorized !== false || !Number.isSafeInteger(result.price_idr) || result.price_idr !== ({daily:5000,weekly:35000,monthly:125000} as Record<string,number>)[plan]) return fail('service_unavailable',503);
+    return reply({ok:true,scope:'preview',authenticated:true,eligible:true,qris_sandbox:false,plan,price_idr:result.price_idr,checkout_enabled:false,payment_authorized:false});
   } catch (e) {
     if (e instanceof SessionError) return fail(e.status===401?'login_required':e.status===403?'request_forbidden':'service_unavailable',e.status);
     return fail('service_unavailable',503);

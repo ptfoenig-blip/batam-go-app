@@ -1,4 +1,9 @@
-import {handle} from '../../lib/qris-j28'
-export const runtime='nodejs'
-export const maxDuration=60
-export function POST(req:Request){return handle(req,false)}
+export const runtime='nodejs';
+export const dynamic='force-dynamic';
+
+export function POST(){
+  return Response.json(
+    {ok:false,code:'checkout_locked'},
+    {status:403,headers:{'Cache-Control':'no-store'}}
+  );
+}
