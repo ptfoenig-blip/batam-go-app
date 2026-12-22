@@ -4,6 +4,7 @@ import {EmojiField} from "./cabuci-emoji";
 import {useEffect,useRef,useState} from "react";
 import type {ReactNode,Ref} from "react";
 import Image from "next/image";
+import wave from "./cabuci-wave.gif";
 import type {Category} from "./data";
 import type {Layout} from "./lib/cabuci-layout-v1521b2";
 import {layoutCss} from "./lib/cabuci-layout-v1521b2";
@@ -449,6 +450,15 @@ const screenPanel="rounded-2xl bg-white p-4 shadow-sm space-y-3";
 const screenPrimary="w-full rounded-xl bg-blue-600 px-3 py-2.5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50";
 const screenSecondary="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold disabled:opacity-50";
 export function GuestRadarCard({onLogin}:{onLogin:()=>void}){return <section className={screenPanel}><h2 className="font-extrabold">CABUCI Radar</h2><p className="text-sm">Masuk untuk menyimpan barang incaran di akun Anda.</p><button type="button" className={screenPrimary} onClick={onLogin}>Masuk</button></section>;}
-export function ProfileBrand(){return <div className="cabuci-profile-brand"><Photo src="/cabuci-brand-v133/cabuci_logo-3acb0ccd7ac8.webp" alt="Logo CABUCI" className="cabuci-profile-logo" /></div>;}
-export function GuestProfileIntro({unavailable,onLogin}:{unavailable:boolean;onLogin:()=>void}){return <><p className="text-sm">{unavailable?"Layanan akun belum tersedia.":"Jelajahi CABUCI tanpa registrasi."}</p><button type="button" className={screenPrimary} onClick={onLogin}>Masuk</button></>;}
+export function ProfileBrand(){
+ const [still,setStill]=useState(false);
+ useEffect(()=>{
+  const q=window.matchMedia("(prefers-reduced-motion: reduce)");
+  const sync=()=>setStill(q.matches);sync();q.addEventListener("change",sync);
+  return()=>q.removeEventListener("change",sync);
+ },[]);
+ return still?<div className="cabuci-profile-brand"><Photo src="/cabuci-brand-v133/cabuci_logo-3acb0ccd7ac8.webp" alt="Logo CABUCI" className="cabuci-profile-logo"/></div>:
+ <Image src={wave} unoptimized alt="CABUCI" className="block h-auto w-full rounded-2xl" onError={()=>setStill(true)}/>;
+}
+export function GuestProfileIntro({unavailable,onLogin}:{unavailable:boolean;onLogin:()=>void}){return <><p className="text-sm">{unavailable?"Layanan akun belum tersedia.":"Jelajahi CABUCI tanpa registrasi."}</p><button type="button" className={screenPrimary} onClick={onLogin}>Daftar</button></>;}
 export function CatalogDetailBody({ad,relatedImages,demo,test,favorite,onFavorite}:{ad:VisualListing & {category:Category;description?:string};relatedImages:readonly string[];demo:boolean;test:boolean;favorite:boolean;onFavorite:()=>void}){return <><Photo key={ad.image} src={ad.image} alt={ad.title} className="h-52 w-full rounded-xl object-cover" />{demo&&relatedImages.length>0&&<div className="grid grid-cols-4 gap-2">{relatedImages.slice(0,3).map((src,i)=><Photo key={i} src={src} alt={`Foto ${i+1}`} className="h-16 w-full rounded-lg object-cover" />)}</div>}<h3 className="font-bold">{ad.title}</h3><p className="text-lg font-extrabold text-blue-700">{fmtRp(ad.price)}</p><p className="text-xs text-slate-500">{ad.district} · {CATS.find(c=>c.id===ad.category)?.label??ad.category}{demo?" · Contoh":""}</p>{demo?<><p className="whitespace-pre-wrap break-words text-sm">{ad.description}</p><p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-900">Contoh katalog, bukan barang yang ditawarkan penjual. Chat tidak tersedia.</p></>:<p className="text-sm text-slate-600">{test?"Iklan pengujian. Barang ini tidak untuk dijual.":"Detail lengkap dan fitur kontak belum tersedia."}</p>}<button type="button" className={screenSecondary} onClick={onFavorite}>{favorite?"Hapus favorit":"Simpan favorit"}</button></>;}

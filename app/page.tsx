@@ -901,6 +901,11 @@ function validAccount(a: unknown): a is Account {
 async function accountRequest(body: Record<string, string>, signal?: AbortSignal) {
   const r = await fetch("/api/cabuci-account-auth", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin", cache: "no-store", body: JSON.stringify(body), signal });
   const data: Result = await r.json().catch(() => ({}));
+  if(r.ok&&data.ok===true&&(body.action==="verify_otp"||body.action==="logout")){
+    try{
+      (window as Window & {CabuciAndroid?:{postMessage:(s:string)=>void}}).CabuciAndroid?.postMessage("persist-session");
+    }catch{/* Older WebViews persist cookies independently. */}
+  }
   return { status: r.status, ok: r.ok && data.ok === true, data };
 }
 function remaining(until: number) { return Math.max(0, Math.ceil((until - Date.now()) / 1000)); }
@@ -1471,7 +1476,7 @@ function AccountGate({intent,onClose,onAuthenticated,onUnavailable}:{intent:Acco
   const [verified,setVerified]=useState<Account|null>(null);
   const locked=useRef(false); const requestController=useRef<AbortController|null>(null);
   const otpInput=useRef<HTMLInputElement>(null);
-  const [register,setRegister]=useState(false);
+  const [register,setRegister]=useState(true);
   const [encoding,setEncoding]=useState(false);
   const masked=email.replace(/^(.)([^@]*)@/u,"$1•••@");
   const [draft,setDraft]=useState<RegistrationDraft>();
@@ -1485,7 +1490,7 @@ function AccountGate({intent,onClose,onAuthenticated,onUnavailable}:{intent:Acco
       if(c.signal.aborted)return;
       if(r.ok&&validAccount(r.data.account)){complete.current(r.data.account);return;}
       unavailable.current();
-      if(r.status===401||r.status===403){setStage("email");if(r.status===403)setError("Akun tidak dapat digunakan.");}
+      if(r.status===401){setStage("email");}
       else setStage("unavailable");
     }).catch(()=>{if(!c.signal.aborted){unavailable.current();setStage("unavailable");}});
     return ()=>{c.abort();requestController.current?.abort();};
@@ -1511,7 +1516,7 @@ function AccountGate({intent,onClose,onAuthenticated,onUnavailable}:{intent:Acco
     try{const r=await accountRequest(payload,c.signal);if(c.signal.aborted)return;
       if(r.status===429){setResendAt(Date.now()+60000);setClock(Date.now());setError("Tunggu sebelum meminta kode lagi.");return;}
       if(!r.ok){
-        const hint=register?" Jika sudah punya akun, hilangkan centang pengguna baru.":"";
+        const hint=register?" Jika sudah punya akun, gunakan email terdaftar.":"";
         if(r.status===504){setResendAt(Date.now()+60000);setClock(Date.now());}
         setError(r.status===403?"Permintaan tidak diizinkan. Buka kembali CABUCI."+hint:
           r.status===400||r.status===422?"Permintaan kode tidak dapat diproses. Periksa email Anda."+hint:
@@ -1537,21 +1542,21 @@ function AccountGate({intent,onClose,onAuthenticated,onUnavailable}:{intent:Acco
     }catch{if(!c.signal.aborted)setError("Koneksi terganggu. Coba lagi nanti.");}finally{locked.current=false;if(!c.signal.aborted)setBusy(false);}
   }
   const purpose=(intent==="chat-entry")?"Masuk untuk melanjutkan chat.":(intent==="sell"||intent==="sell-entry")?"Masuk untuk memasang iklan.":"Masuk ke akun Anda.";
-  return <Modal title={stage==="success"?"Email terverifikasi":stage==="otp"?"Verifikasi email":"Selamat datang di CABUCI"} onClose={close}>
+  return <Modal title={stage==="success"?"Email terverifikasi":stage==="otp"?"Verifikasi email":register?"Buat akun CABUCI":"Masuk ke CABUCI"} onClose={close}>
     {stage==="loading"&&<p role="status" className="text-sm text-slate-600">Memuat akun…</p>}
     {stage==="unavailable"&&<><p className="text-sm text-slate-600">Layanan belum tersedia. Silakan coba kembali.</p><button type="button" className={primary} onClick={close}>Kembali</button></>}
     {error&&stage!=="success"&&<p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
     {(stage==="email"||stage==="otp")&&<div hidden={stage!=="email"} className="space-y-3">
-      <p className="text-sm text-slate-600">{purpose}</p>
+      {stage==="email"&&register&&<ProfileBrand/>}
+      <p className="text-sm text-slate-600">{register?"Lengkapi data untuk membuat akun. Foto profil opsional.":purpose}</p>
       <label className="block text-sm font-semibold">Email<input className={field+" mt-1"} type="email" autoComplete="email" required maxLength={254} value={email} disabled={busy||encoding} onChange={e=>{setEmail(e.target.value);setError("");}} placeholder="nama@email.com"/></label>
-      <label className="flex min-h-11 items-center gap-3 text-sm font-semibold">
-        <input type="checkbox" className="h-5 w-5 accent-blue-600" checked={register} disabled={busy||encoding}
-          onChange={e=>{setRegister(e.target.checked);setDraft(undefined);setError("");}}/>
-        Saya pengguna baru
-      </label>
       {register?<RegistrationFields processing={setEncoding} disabled={busy||!validAddress||resendSeconds>0||stage!=="email"} send={d=>send(undefined,d)}/>:
        <button type="button" className={primary} disabled={busy||resendSeconds>0||!validAddress} onClick={()=>void send()}>{busy?"Meminta kode…":"Lanjutkan"}</button>}
       <p className="text-center text-xs text-slate-500">Lanjutkan untuk meminta kode verifikasi lewat email.</p>
+      <div className="text-center text-sm text-slate-600">{register?"Sudah punya akun? ":"Pengguna baru? "}
+       <a className="font-semibold text-blue-700 underline underline-offset-2" href="#akun" aria-disabled={busy||encoding}
+         onClick={e=>{e.preventDefault();if(!busy&&!encoding){setRegister(!register);setDraft(undefined);setError("");}}}>{register?"Gunakan email terdaftar":"Daftar"}</a>
+      </div>
       {stage==="email"&&resendSeconds>0&&<p className="text-sm">Tunggu sebentar sebelum meminta kode lagi.</p>}
     </div>}
     {stage==="otp"&&<form onSubmit={verify} className="space-y-3">
@@ -1571,7 +1576,7 @@ function AccountGate({intent,onClose,onAuthenticated,onUnavailable}:{intent:Acco
         <button type="button" className="min-h-11 disabled:text-slate-500" disabled={busy||resendSeconds>0} onClick={()=>void send()}>Kirim ulang kode</button>
         <button type="button" disabled={busy} className="min-h-11" onClick={()=>{setStage("email");setOtp("");setDraft(undefined);setError("");}}>Ubah email</button>
       </div>
-      {!register&&<p className="text-xs text-slate-600">Baru di CABUCI? Pilih Ubah email, lalu centang “Saya pengguna baru”.</p>}
+      {!register&&<p className="text-xs text-slate-600">Baru di CABUCI? Pilih Ubah email, lalu Daftar.</p>}
     </form>}
     {stage==="success"&&verified&&<Identity afterOtp draft={draft} key={verified.id} account={verified.id} onReady={()=>complete.current(verified)}/>}
   </Modal>;
@@ -2084,7 +2089,7 @@ export default function CabuciApp() {
     void accountRequest({action:"session"},c.signal).then(r=>{
       if(c.signal.aborted)return;
       setAccount(r.ok&&validAccount(r.data.account)?r.data.account:null);
-      setAccountUnavailable(!r.ok&&r.status!==401&&r.status!==403);
+      setAccountUnavailable(!(r.ok&&validAccount(r.data.account))&&r.status!==401);
     }).catch(()=>{if(!c.signal.aborted){setAccount(null);setAccountUnavailable(true);}}).finally(()=>{if(!c.signal.aborted)setAccountLoading(false);});
     return()=>c.abort();
   },[authIntent,logoutBusy,accountTabOpen,gate==="chat-check"]);
@@ -2858,7 +2863,7 @@ export default function CabuciApp() {
               onSuccess={()=>void syncSavedDraft("saved")}/>}
           </></Identity>}
           {activeTab === "chat" && (accountLoading ? <section className={panel}><p role="status" className="py-8 text-center text-sm text-slate-500">Memuat pesan…</p></section> : account ? <Identity key={"chat-"+account.id} account={account.id}>{openedListingChat&&openedListingChat.accountId===account.id ? <ChatConversation key={account.id+':'+openedListingChat.thread.thread_id} thread={openedListingChat.thread} accountId={account.id} initialAck={openedListingChat.ack} listing={openedListingChat.listing} onSponsorTarget={category=>activateFeedPromo({tab:"home",category})} onBack={()=>setOpenedListingChat(null)} onExpired={()=>{setOpenedListingChat(null);setAccount(null);setAccountLoading(false);setAccountUnavailable(false);setActiveTab("home");setGate("chat-login");}}/> : <ChatInbox key={account.id} accountId={account.id} onSponsorTarget={category=>activateFeedPromo({tab:"home",category})} onExplore={()=>changeTab("home")} onExpired={()=>{setAccount(null);setAccountLoading(false);setAccountUnavailable(false);setActiveTab("home");setGate("chat-login");}}/>}</Identity> : null)}
-          {activeTab === "account" && <section className={panel}><ProfileBrand/><h2 className="font-extrabold">{account?"Akun saya":"Mode Tamu"}</h2>{accountLoading?<p role="status" className="text-sm text-slate-500">Memuat akun…</p>:account?<><div className="rounded-xl border border-slate-200 p-3"><p className="text-xs text-slate-500">Email akun</p><p className="text-sm font-semibold break-all">{account.email}</p></div>{!logoutBusy&&!authIntent&&<Identity key={"name-"+account.id} account={account.id}/>}{!logoutBusy&&!authIntent&&<SellerStudioPanel key={account.id} accountId={account.id} onChanged={()=>marketplace.retry()} onSignIn={()=>beginAuthentication("account")} onOpen={id=>{const url=new URL(window.location.href);url.searchParams.set("listing",id);window.history.pushState(null,"",url.href);setLiveDetailId(id);}}/>}<button type="button" className={primary} disabled={logoutBusy} onClick={()=>void logoutAccount()}>{logoutBusy?"Memproses…":"Keluar"}</button></>:<GuestProfileIntro unavailable={accountUnavailable} onLogin={()=>beginAuthentication("account")}/>}<label className="block text-xs">Lokasi pencarian<select className={field} value={selectedDistrict} onChange={e=>setSelectedDistrict(e.target.value)}>{DISTRICTS.map(d=><option key={d} value={d}>{d}</option>)}</select></label><button type="button" className={secondary} onClick={()=>{setSelectedCategory("semua");setSearchQuery("");changeTab("home");}}>Lihat iklan di lokasi ini</button><CabuciSoundSettings/>{account&&!accountLoading&&!logoutBusy&&<CabuciPushSettings key={account.id} accountId={account.id}/>}<button type="button" className={secondary} disabled={accountLoading||logoutBusy} onClick={()=>{if(!account){beginAuthentication("account");return;}setShowCommercialInquiry(v=>!v);}}> {showCommercialInquiry&&account?"Tutup iklan bisnis":"Pasang Iklan Bisnis"}</button>{account&&!accountLoading&&!logoutBusy&&showCommercialInquiry&&!authIntent&&<CommercialInquiry key={account.id} accountId={account.id}/>}<button type="button" className={secondary} onClick={()=>setShowLegal(true)}>Pusat bantuan & ketentuan</button></section>}
+          {activeTab === "account" && <section className={panel}><ProfileBrand/><h2 className="font-extrabold">{accountLoading?"Memeriksa sesi…":account?"Akun saya":accountUnavailable?"Sesi belum dapat diperiksa":"Mode Tamu"}</h2>{accountLoading?<p role="status" className="text-sm text-slate-500">Memuat akun…</p>:account?<><div className="rounded-xl border border-slate-200 p-3"><p className="text-xs text-slate-500">Email akun</p><p className="text-sm font-semibold break-all">{account.email}</p></div>{!logoutBusy&&!authIntent&&<Identity key={"name-"+account.id} account={account.id}/>}{!logoutBusy&&!authIntent&&<SellerStudioPanel key={account.id} accountId={account.id} onChanged={()=>marketplace.retry()} onSignIn={()=>beginAuthentication("account")} onOpen={id=>{const url=new URL(window.location.href);url.searchParams.set("listing",id);window.history.pushState(null,"",url.href);setLiveDetailId(id);}}/>}<button type="button" className={primary} disabled={logoutBusy} onClick={()=>void logoutAccount()}>{logoutBusy?"Memproses…":"Keluar"}</button></>:accountUnavailable?<button type="button" className={primary} onClick={()=>beginAuthentication("account")}>Periksa sesi lagi</button>:<GuestProfileIntro unavailable={false} onLogin={()=>beginAuthentication("account")}/>}<label className="block text-xs">Lokasi pencarian<select className={field} value={selectedDistrict} onChange={e=>setSelectedDistrict(e.target.value)}>{DISTRICTS.map(d=><option key={d} value={d}>{d}</option>)}</select></label><button type="button" className={secondary} onClick={()=>{setSelectedCategory("semua");setSearchQuery("");changeTab("home");}}>Lihat iklan di lokasi ini</button><CabuciSoundSettings/>{account&&!accountLoading&&!logoutBusy&&<CabuciPushSettings key={account.id} accountId={account.id}/>}<button type="button" className={secondary} disabled={accountLoading||logoutBusy} onClick={()=>{if(!account){beginAuthentication("account");return;}setShowCommercialInquiry(v=>!v);}}> {showCommercialInquiry&&account?"Tutup iklan bisnis":"Pasang Iklan Bisnis"}</button>{account&&!accountLoading&&!logoutBusy&&showCommercialInquiry&&!authIntent&&<CommercialInquiry key={account.id} accountId={account.id}/>}<button type="button" className={secondary} onClick={()=>setShowLegal(true)}>Pusat bantuan & ketentuan</button></section>}
         </main>
         <HomeNavigation activeTab={activeTab} disabled={busy!==null} onTab={changeTab}/>
         <CabuciPopupDelivery eligible={activeTab==="home"&&!onlyFavorites&&!searchQuery.trim()&&!selectedAd&&liveDetailId===null&&!listingChat&&!openedListingChat&&!gate&&!authIntent&&!showLegal&&!busy&&!accountLoading&&!logoutBusy&&!marketplace.loading} context={audienceContext} onTarget={target=>activateFeedPromo(target==="sell"||target==="radar"||target==="favorites"||target==="spotlight"?{tab:target}:{tab:"home",category:target})}/>

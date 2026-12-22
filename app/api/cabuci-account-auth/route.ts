@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 const TARGET = 'https://fctgkpsdixykwctepgnv.supabase.co';
 const ORIGIN = 'https://batam-go-app-git-mobile-batam-go.vercel.app';
 const COOKIE = '__Host-cabuci_account';
-const REVISION = 'J22_ACCOUNT_AUTH';
+const REVISION = 'J24_ACCOUNT_AUTH';
 const registrationEnabled = () => process.env.CABUCI_PREVIEW_EMAIL_SIGNUP === 'true';
 const enabled = (req: Request) => process.env.VERCEL_ENV === 'preview' && process.env.VERCEL_GIT_COMMIT_REF === 'mobile' && new URL(req.url).origin === ORIGIN;
 const isJwt = (v: unknown): v is string => typeof v === 'string' && v.length < 3700 && /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(v);
@@ -89,12 +89,23 @@ export async function POST(req: Request) {
       return clearLegacy(reply({ok:true,remote_logout_confirmed:result.remoteLogoutConfirmed&&legacyRevoked},200,result.cookie));
     }
     if (action==='session') {
-      const current=await resolvePersistentSession(req);
-      if(!current)return fail('Silakan masuk.',401);
-      const state=await check(current.access,cfg);
-      if(state.status!==200)return fail(state.status===401?'Silakan masuk kembali.':state.status===403?'Akun tidak dapat digunakan.':'Layanan belum tersedia.',state.status);
-      if(state.account?.id!==current.actor)return fail('Akun tidak dapat digunakan.',403);
-      return reply({ok:true,account:state.account});
+      const audit=(outcome:string,status:number)=>console.info("CABUCI_SESSION_J24",JSON.stringify({outcome,status}));
+      try{
+        const current=await resolvePersistentSession(req);
+        if(!current){audit("cookie_missing",401);return fail("Silakan masuk.",401);}
+        const state=await check(current.access,cfg);
+        if(state.status!==200){
+          audit("account_check",state.status);
+          return fail(state.status===401?"Silakan masuk kembali.":state.status===403?"Akun tidak dapat digunakan.":"Layanan belum tersedia.",state.status);
+        }
+        if(state.account?.id!==current.actor){audit("account_mismatch",403);return fail("Akun tidak dapat digunakan.",403);}
+        audit("active",200);
+        return reply({ok:true,account:state.account});
+      }catch(e){
+        const status=e instanceof SessionError?e.status:503;
+        audit(status===401?"session_invalid":"session_unavailable",status);
+        throw e;
+      }
     }
     const email=emailFrom(b.email);if(!email)return fail('Masukkan alamat email yang valid.',400);
     if (action==='request_otp'||action==='login_otp') {
