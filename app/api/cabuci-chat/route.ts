@@ -1,4 +1,4 @@
-import {displayName} from './_name';
+import {displayName,storedName} from './_name';
 import {cabuciScheduleChatPush} from '../../lib/cabuci-push-event-v138';
 // CABUCI V13.1 / STEP 05F.3 — inbox, messages, report, read status and block, staging only.
 // Session contract matches 04C_01_ACCOUNT_AUTH_API.txt. Never accept an actor ID from the browser.
@@ -39,7 +39,7 @@ async function peerNames(secret:string,actor:string,ids:string[]){
     const data=await nameRpc(secret,actor,"peers",ids);
     for(const id of ids){
       const entry=data[id.toLowerCase()] as {name?:string;avatar?:string}|null;const value=entry?.name;
-      if(typeof value==='string'&&(/^Anggota [0-9A-F]{7}$/.test(value)||displayName(value)===value))names.set(id,{name:value,avatar:uuid(entry?.avatar)?entry.avatar:null});
+      if(typeof value==='string'&&(/^Anggota [0-9A-F]{7}$/.test(value)||storedName(value)===value))names.set(id,{name:value,avatar:uuid(entry?.avatar)?entry.avatar:null});
     }
   }catch{ /* Keep messaging available when names cannot be loaded. */ }
   return names;
@@ -163,7 +163,7 @@ export async function POST(req:Request){
       if(write&&!name)return fail(400,"Nama tidak dapat digunakan.");
       const data=await nameRpc(cfg.secret,u.id,write?"save":"self",[],name);
       if(typeof data.alias!=="string"||!/^Anggota [0-9A-F]{7}$/.test(data.alias)||(write&&data.name!==name))return fail(502,"Nama belum tersedia.");
-      return reply({ok:true,alias:data.alias,name:displayName(data.name),avatar:uuid(data.avatar)?data.avatar:null,joined:data.joined});
+      return reply({ok:true,alias:data.alias,name:storedName(data.name),avatar:uuid(data.avatar)?data.avatar:null,joined:data.joined});
     }
     if(b.action==="open"||b.action==="send"){
       const identity=await nameRpc(cfg.secret,u.id,"self",[]);

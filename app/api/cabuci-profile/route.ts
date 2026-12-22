@@ -103,7 +103,7 @@ export async function POST(req:Request){
    const gender=req.headers.get('x-profile-gender');
    if(setup){
      try{name=displayName(decodeURIComponent(req.headers.get('x-profile-name')||''));}catch{}
-     if(!name)return fail(400,'Gunakan nama tanpa nomor, kontak, atau sebutan admin.');
+     if(!name)return fail(400,'Periksa nama. Gunakan maksimal 6 angka, tanpa kontak atau sebutan admin.');
      if(!gender||!['male','female'].includes(gender))return fail(400,'Pilih gender.');
    }
    async function register(mode:string,id:string|null){

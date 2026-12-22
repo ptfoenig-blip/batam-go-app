@@ -1,6 +1,6 @@
 "use client";
 import {useState,useEffect,useRef,type ReactNode,type FormEvent} from "react";
-import {displayName} from "./api/cabuci-chat/_name";
+import {displayName,nameCheck} from "./api/cabuci-chat/_name";
 import Image from "next/image";
 
 const api="/api/cabuci-profile";
@@ -219,10 +219,11 @@ function PhotoEditor({account,card,change,reload,finish,before}:{before?:BeforeO
        <p className="text-xs text-slate-600">Nama dan avatar terlihat di chat dan iklan.</p></div>
      </div>
      <label className="block text-sm font-semibold">Nama pengguna
-       <input autoComplete="nickname" disabled={busy} required minLength={2} maxLength={32} value={name} onChange={e=>setName(e.target.value)}
-        className="mt-1 block w-full rounded-xl border border-slate-200 p-3 text-base" placeholder="Nama panggilan atau toko"/>
+       <input autoComplete="nickname" disabled={busy} required minLength={2} maxLength={64} value={name} onChange={e=>setName(e.target.value)}
+        className="mt-1 block w-full rounded-xl border border-slate-200 p-3 text-base" placeholder="Contoh: Batam88"/>
      </label>
-     {name.trim()&&!displayName(name)&&<p className="text-xs text-red-700">Gunakan 2–32 huruf tanpa angka, kontak, atau sebutan admin.</p>}
+     {(!name.trim()||displayName(name))&&<p className="text-xs text-slate-500">2–32 karakter, minimal 1 huruf dan maksimal 6 angka.</p>}
+     {name.trim()&&!displayName(name)&&<p className="text-xs text-red-700">{nameCheck(name).error}</p>}
      <label className="block text-sm font-semibold">Gender
        <select required value={gender} disabled={busy} onChange={e=>setGender(e.target.value)} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white p-3">
         <option value="">Pilih gender</option><option value="male">Laki-laki</option><option value="female">Perempuan</option>
@@ -250,7 +251,7 @@ function PhotoEditor({account,card,change,reload,finish,before}:{before?:BeforeO
    {confirm&&<p className="text-sm">Hapus foto dan gunakan inisial nama?</p>}
    {before&&!cameraOpen&&<button type="button" disabled={busy||before.disabled||!displayName(name)||!gender||!(initials||src&&ready)}
      onClick={()=>void save(false)} className={blue+" w-full"}>{busy?"Mengirim…":"Kirim OTP"}</button>}
-   {finish&&!cameraOpen&&<button type="button" disabled={busy||name.trim().length<2||!gender||!(initials||src&&ready)} onClick={()=>void save(false)} className={blue+" w-full"}>
+   {finish&&!cameraOpen&&<button type="button" disabled={busy||!displayName(name)||!gender||!(initials||src&&ready)} onClick={()=>void save(false)} className={blue+" w-full"}>
      {busy?(slow?"Masih menyimpan…":"Menyimpan…"):"Simpan & lanjutkan"}</button>}
    {!finish&&!before&&(src||confirm)&&<div className="flex gap-2"><button type="button" className={blue} disabled={busy||!!src&&!ready} onClick={()=>void save(confirm)}>{busy?"Memproses…":confirm?"Ya, hapus":"Simpan foto"}</button>
      <button type="button" className={soft} disabled={busy} onClick={()=>{setSrc("");setConfirm(false);msg("");}}>Batal</button></div>}
@@ -300,7 +301,7 @@ export function Identity({account,children,onReady,afterOtp,draft}:{draft?:Regis
  },[account,afterOtp,card]);
  function reload(){retry(n=>n+1);}
  async function save(e:FormEvent){
-   e.preventDefault();if(saving.current)return;
+   e.preventDefault();if(saving.current||!displayName(value))return;
    const c=new AbortController();saving.current=c;loading(true);report("");
    try{const d=await identity(account,c.signal,value);if(!c.signal.aborted){setCard(d);text(d.name||"");editing(false);}}
    catch(e){if(!c.signal.aborted)report(e instanceof Error?e.message:"Coba lagi.");}
@@ -320,10 +321,11 @@ export function Identity({account,children,onReady,afterOtp,draft}:{draft?:Regis
    </div>
    <p className="text-xs leading-5 text-slate-600">Nama dan foto terlihat di chat dan iklan tayang. Foto opsional. Gunakan nama panggilan atau toko tanpa kontak pribadi.</p>
    {edit?<form onSubmit={save} className="space-y-2">
-     <label className="text-sm font-semibold">Nama tampilan<input required className="mt-1 block w-full rounded-xl border border-slate-200 p-3" placeholder="Contoh: Rina Batam" minLength={2} maxLength={32} disabled={busy} value={value} onChange={e=>text(e.target.value)}/></label>
-     <p className="text-xs text-slate-500">2–32 karakter. Gunakan huruf, spasi, apostrof atau tanda hubung.</p>
+     <label className="text-sm font-semibold">Nama tampilan<input required className="mt-1 block w-full rounded-xl border border-slate-200 p-3" placeholder="Contoh: Toko 99" minLength={2} maxLength={64} disabled={busy} value={value} onChange={e=>text(e.target.value)}/></label>
+     <p className="text-xs text-slate-500">2–32 karakter, minimal 1 huruf dan maksimal 6 angka.</p>
+     {value.trim()&&!displayName(value)&&<p role="alert" className="text-xs text-red-700">{nameCheck(value).error}</p>}
      {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}
-     <button type="submit" className={blue} disabled={busy||value.trim().length<2}>{busy?"Menyimpan…":"Simpan nama"}</button>
+     <button type="submit" className={blue} disabled={busy||!displayName(value)}>{busy?"Menyimpan…":"Simpan nama"}</button>
      {card.name&&<button type="button" className={soft+" ml-2"} disabled={busy} onClick={()=>{text(card.name||"");editing(false);report("");}}>Batal</button>}
    </form>:<PhotoEditor account={account} card={card} reload={reload} change={avatar=>setCard({...card,avatar})}/>}
  </section>;
