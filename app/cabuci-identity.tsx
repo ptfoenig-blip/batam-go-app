@@ -140,7 +140,7 @@ function ProfileCamera({onPhoto,onClose}:{onPhoto:(file:File)=>void;onClose:()=>
  </div>;
 }
 export type RegistrationDraft={name:string;gender:string;photo:Blob|null};
-type BeforeOtp={disabled:boolean;send:(draft:RegistrationDraft)=>Promise<void>};
+type BeforeOtp={processing:(value:boolean)=>void;disabled:boolean;send:(draft:RegistrationDraft)=>Promise<void>};
 export function RegistrationFields(props:BeforeOtp){
  return <PhotoEditor before={props} account="" card={{name:null,avatar:null,alias:"",joined:""}} reload={()=>{}} change={()=>{}}/>;
 }
@@ -173,7 +173,7 @@ function PhotoEditor({account,card,change,reload,finish,before}:{before?:BeforeO
  }
  async function save(remove:boolean){
    if(lock.current)return;
-   lock.current=true;setBusy(true);setSlow(false);msg("");
+   lock.current=true;before?.processing(true);setBusy(true);setSlow(false);msg("");
    const started=performance.now();
    try{
      let body:Blob|null=null;
@@ -203,7 +203,7 @@ function PhotoEditor({account,card,change,reload,finish,before}:{before?:BeforeO
      change(d.avatar);setSrc("");setConfirm(false);
      msg(d.cleanup===false?"Profil diperbarui. Pembersihan file lama belum terkonfirmasi.":remove?"Foto dihapus.":"Foto tersimpan.");
    }catch(e){msg(e instanceof Error&&e.name==="Error"?e.message:"Koneksi terganggu. Periksa profil atau coba lagi.");}
-   finally{lock.current=false;setBusy(false);}
+   finally{lock.current=false;before?.processing(false);setBusy(false);}
  }
  function picker(){
    return <label className={soft+" relative cursor-pointer focus-within:ring-2"}>{card.avatar?"Ganti foto":"Pilih foto"}
@@ -250,7 +250,7 @@ function PhotoEditor({account,card,change,reload,finish,before}:{before?:BeforeO
    </div>}
    {confirm&&<p className="text-sm">Hapus foto dan gunakan inisial nama?</p>}
    {before&&!cameraOpen&&<button type="button" disabled={busy||before.disabled||!displayName(name)||!gender||!(initials||src&&ready)}
-     onClick={()=>void save(false)} className={blue+" w-full"}>{busy?"Mengirim…":"Kirim OTP"}</button>}
+     onClick={()=>void save(false)} className={blue+" w-full"}>{busy?"Meminta kode…":"Lanjutkan"}</button>}
    {finish&&!cameraOpen&&<button type="button" disabled={busy||!displayName(name)||!gender||!(initials||src&&ready)} onClick={()=>void save(false)} className={blue+" w-full"}>
      {busy?(slow?"Masih menyimpan…":"Menyimpan…"):"Simpan & lanjutkan"}</button>}
    {!finish&&!before&&(src||confirm)&&<div className="flex gap-2"><button type="button" className={blue} disabled={busy||!!src&&!ready} onClick={()=>void save(confirm)}>{busy?"Memproses…":confirm?"Ya, hapus":"Simpan foto"}</button>

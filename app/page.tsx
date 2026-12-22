@@ -1471,7 +1471,9 @@ function AccountGate({intent,onClose,onAuthenticated,onUnavailable}:{intent:Acco
   const [verified,setVerified]=useState<Account|null>(null);
   const locked=useRef(false); const requestController=useRef<AbortController|null>(null);
   const otpInput=useRef<HTMLInputElement>(null);
-  const [register,setRegister]=useState(true);
+  const [register,setRegister]=useState(false);
+  const [encoding,setEncoding]=useState(false);
+  const masked=email.replace(/^(.)([^@]*)@/u,"$1•••@");
   const [draft,setDraft]=useState<RegistrationDraft>();
   const validAddress=email.trim().length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
   const complete=useRef(onAuthenticated); complete.current=onAuthenticated;
@@ -1488,11 +1490,17 @@ function AccountGate({intent,onClose,onAuthenticated,onUnavailable}:{intent:Acco
     }).catch(()=>{if(!c.signal.aborted){unavailable.current();setStage("unavailable");}});
     return ()=>{c.abort();requestController.current?.abort();};
   },[]);
-  useEffect(()=>{if(stage!=="email"&&stage!=="otp")return;const t=window.setInterval(()=>setClock(Date.now()),250);return()=>window.clearInterval(t);},[stage]);
+  useEffect(()=>{if(stage!=="otp"&&(stage!=="email"||!resendAt))return;
+    const tick=()=>setClock(Date.now());
+    tick();
+    const t=window.setInterval(tick,250);
+    document.addEventListener("visibilitychange",tick);
+    return()=>{window.clearInterval(t);document.removeEventListener("visibilitychange",tick);};
+  },[stage,resendAt]);
   useEffect(()=>{if(stage==="otp")otpInput.current?.focus();},[stage]);
   const resendSeconds=Math.max(0,Math.ceil((resendAt-clock)/1000));
   const expirySeconds=Math.max(0,Math.ceil((expiresAt-clock)/1000));
-  function close(){if(!locked.current)onClose();}
+  function close(){if(!locked.current&&!encoding)onClose();}
   async function send(e?:FormEvent<HTMLFormElement>,data=draft){
     e?.preventDefault();if(locked.current||remaining(resendAt)>0)return;
     const address=email.trim().toLowerCase();
@@ -1503,7 +1511,7 @@ function AccountGate({intent,onClose,onAuthenticated,onUnavailable}:{intent:Acco
     try{const r=await accountRequest(payload,c.signal);if(c.signal.aborted)return;
       if(r.status===429){setResendAt(Date.now()+60000);setClock(Date.now());setError("Tunggu sebelum meminta kode lagi.");return;}
       if(!r.ok){
-        const hint=register?" Jika sudah punya akun, pilih Masuk.":"";
+        const hint=register?" Jika sudah punya akun, hilangkan centang pengguna baru.":"";
         if(r.status===504){setResendAt(Date.now()+60000);setClock(Date.now());}
         setError(r.status===403?"Permintaan tidak diizinkan. Buka kembali CABUCI."+hint:
           r.status===400||r.status===422?"Permintaan kode tidak dapat diproses. Periksa email Anda."+hint:
@@ -1511,7 +1519,10 @@ function AccountGate({intent,onClose,onAuthenticated,onUnavailable}:{intent:Acco
           "Layanan email belum tersedia. Coba beberapa saat lagi.");
         return;
       }
-      setDraft(register?data:undefined);setEmail(address);setOtp("");setResendAt(Date.now()+60000);setExpiresAt(started+300000);setClock(Date.now());setStage("otp");
+      const now=Date.now();
+      setDraft(register?data:undefined);setEmail(address);setOtp("");
+      setResendAt(now+60000);setExpiresAt(started+300000);
+      setClock(now);setStage("otp");
     }catch{if(!c.signal.aborted)setError("Koneksi terganggu. Coba lagi nanti.");}finally{locked.current=false;if(!c.signal.aborted)setBusy(false);}
   }
   async function verify(e:FormEvent<HTMLFormElement>){
@@ -1526,24 +1537,42 @@ function AccountGate({intent,onClose,onAuthenticated,onUnavailable}:{intent:Acco
     }catch{if(!c.signal.aborted)setError("Koneksi terganggu. Coba lagi nanti.");}finally{locked.current=false;if(!c.signal.aborted)setBusy(false);}
   }
   const purpose=(intent==="chat-entry")?"Masuk untuk melanjutkan chat.":(intent==="sell"||intent==="sell-entry")?"Masuk untuk memasang iklan.":"Masuk ke akun Anda.";
-  return <Modal title={stage==="success"?"Email terverifikasi":stage==="otp"?"Verifikasi email":register?"Daftar CABUCI":"Masuk ke CABUCI"} onClose={close}>
+  return <Modal title={stage==="success"?"Email terverifikasi":stage==="otp"?"Verifikasi email":"Selamat datang di CABUCI"} onClose={close}>
     {stage==="loading"&&<p role="status" className="text-sm text-slate-600">Memuat akun…</p>}
     {stage==="unavailable"&&<><p className="text-sm text-slate-600">Layanan belum tersedia. Silakan coba kembali.</p><button type="button" className={primary} onClick={close}>Kembali</button></>}
     {error&&stage!=="success"&&<p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
     {(stage==="email"||stage==="otp")&&<div hidden={stage!=="email"} className="space-y-3">
-      <div className="flex rounded-xl bg-slate-100 p-1">
-       {([true,false] as const).map(v=><button type="button" key={String(v)} disabled={busy} aria-pressed={v===register}
-         className={"flex-1 rounded-lg py-2 font-bold "+(v===register?"bg-white text-blue-700 shadow-sm":"text-slate-600")}
-         onClick={()=>{setRegister(v);setDraft(undefined);setError("");}}>{v?"Daftar":"Masuk"}</button>)}
-      </div>
-      <p className="text-sm text-slate-600">{register?"Pengguna baru, lengkapi data di bawah. Sudah punya akun? Pilih Masuk.":purpose}</p>
-      <label className="block text-sm font-semibold">Email<input className={field+" mt-1"} type="email" autoComplete="email" required maxLength={254} value={email} disabled={busy} onChange={e=>setEmail(e.target.value)} placeholder="nama@email.com"/></label>
-      {register?<RegistrationFields disabled={busy||!validAddress||resendSeconds>0||stage!=="email"} send={d=>send(undefined,d)}/>:
-       <button type="button" className={primary} disabled={busy||resendSeconds>0||!validAddress} onClick={()=>void send()}>{busy?"Mengirim…":"Kirim OTP"}</button>}
+      <p className="text-sm text-slate-600">{purpose}</p>
+      <label className="block text-sm font-semibold">Email<input className={field+" mt-1"} type="email" autoComplete="email" required maxLength={254} value={email} disabled={busy||encoding} onChange={e=>{setEmail(e.target.value);setError("");}} placeholder="nama@email.com"/></label>
+      <label className="flex min-h-11 items-center gap-3 text-sm font-semibold">
+        <input type="checkbox" className="h-5 w-5 accent-blue-600" checked={register} disabled={busy||encoding}
+          onChange={e=>{setRegister(e.target.checked);setDraft(undefined);setError("");}}/>
+        Saya pengguna baru
+      </label>
+      {register?<RegistrationFields processing={setEncoding} disabled={busy||!validAddress||resendSeconds>0||stage!=="email"} send={d=>send(undefined,d)}/>:
+       <button type="button" className={primary} disabled={busy||resendSeconds>0||!validAddress} onClick={()=>void send()}>{busy?"Meminta kode…":"Lanjutkan"}</button>}
+      <p className="text-center text-xs text-slate-500">Lanjutkan untuk meminta kode verifikasi lewat email.</p>
       {stage==="email"&&resendSeconds>0&&<p className="text-sm">Tunggu sebentar sebelum meminta kode lagi.</p>}
     </div>}
-    {stage==="otp"&&<form onSubmit={verify} className="space-y-3"><p className="text-sm text-slate-600">{register?"Permintaan diterima. Periksa kotak masuk dan spam di":"Jika akun sudah terverifikasi, periksa kotak masuk dan spam di"} <span className="font-semibold break-all">{email}</span>.{!register&&" Jika belum memiliki akun, pilih Daftar."}</p><label className="block text-sm font-semibold">Kode verifikasi<input ref={otpInput} className={`${field} mt-1 text-center text-xl tracking-[0.3em]`} type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={otp} disabled={busy||expirySeconds===0} onChange={e=>setOtp(e.target.value.replace(/\D/g,"").slice(0,6))}/></label><p className="text-center text-sm text-slate-600 tabular-nums">{expirySeconds>0?`Kode berlaku ${formatTime(expirySeconds)}`:"Kode kedaluwarsa"}</p><button type="submit" className={primary} disabled={busy||otp.length!==6||expirySeconds===0}>{busy?"Memproses…":"Verifikasi"}</button><button type="button" className={`${secondary} w-full`} disabled={busy||resendSeconds>0} onClick={()=>void send()}>{"Kirim ulang kode"}</button>
-     <button type="button" disabled={busy} className="w-full text-sm font-bold text-blue-700" onClick={()=>{setStage("email");setOtp("");setDraft(undefined);setError("");}}>Ubah data</button></form>}
+    {stage==="otp"&&<form onSubmit={verify} className="space-y-3">
+      <p className="text-sm text-slate-600">{register?"Periksa email Anda untuk kode 6 digit.":"Jika akun sudah terverifikasi, periksa email Anda untuk kode 6 digit."}<strong className="mt-1 block break-all text-slate-900">{masked}</strong></p>
+      <div id="cabuci-otp-help" role="status" className="flex items-start gap-2 rounded-xl bg-blue-50 p-3 text-sm text-blue-950">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-5 w-5 shrink-0 text-blue-700">
+          <rect x="2" y="5" width="20" height="14" rx="3"/><path d="m3 7 9 6 9-6"/>
+        </svg>
+        <p>Belum menerima kode? Periksa folder <strong>Spam</strong> atau tab <strong>Promosi</strong>.</p>
+      </div>
+      <label className="block text-sm font-semibold">Kode verifikasi
+        <input ref={otpInput} aria-describedby="cabuci-otp-help" className={field+" mt-1 text-center text-xl tracking-[0.3em]"} type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={otp} disabled={busy||expirySeconds===0} onChange={e=>{setOtp(e.target.value.replace(/\D/g,"").slice(0,6));setError("");}}/>
+      </label>
+      <p className="text-center text-sm text-slate-600 tabular-nums">{expirySeconds>0?`Kode berlaku ${formatTime(expirySeconds)}`:"Kode kedaluwarsa. Minta kode baru."}</p>
+      <button type="submit" className={primary} disabled={busy||otp.length!==6||expirySeconds===0}>{busy?"Memproses…":"Verifikasi"}</button>
+      <div className="flex items-center justify-between gap-2 text-sm font-semibold text-blue-700">
+        <button type="button" className="min-h-11 disabled:text-slate-500" disabled={busy||resendSeconds>0} onClick={()=>void send()}>Kirim ulang kode</button>
+        <button type="button" disabled={busy} className="min-h-11" onClick={()=>{setStage("email");setOtp("");setDraft(undefined);setError("");}}>Ubah email</button>
+      </div>
+      {!register&&<p className="text-xs text-slate-600">Baru di CABUCI? Pilih Ubah email, lalu centang “Saya pengguna baru”.</p>}
+    </form>}
     {stage==="success"&&verified&&<Identity afterOtp draft={draft} key={verified.id} account={verified.id} onReady={()=>complete.current(verified)}/>}
   </Modal>;
 }
