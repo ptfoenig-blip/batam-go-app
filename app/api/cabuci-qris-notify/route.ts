@@ -15,8 +15,8 @@ export async function POST(req:Request){
      env.VERCEL_GIT_COMMIT_REF!=='mobile' ||
      new URL(req.url).origin!==host)return reply(404);
 
-  const key=env.CABUCI_MIDTRANS_SERVER_KEY?.trim();
-  const secret=env.CABUCI_MIDTRANS_SIGNATURE_SECRET_KEY?.trim();
+  const key=env.CABUCI_MIDTRANS_SANDBOX_SERVER_KEY?.trim();
+  const secret=env.CABUCI_MIDTRANS_SANDBOX_SIGNATURE_SECRET?.trim();
 
   if(env.CABUCI_QRIS_SANDBOX!=='true' ||
      !key?.startsWith('SB-Mid-server-') ||
