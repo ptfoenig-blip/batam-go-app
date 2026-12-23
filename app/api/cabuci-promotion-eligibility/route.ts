@@ -45,7 +45,15 @@ export async function GET(req: Request) {
       return reply({ok:true,scope:'preview',authenticated:true,eligible:false,code,checkout_enabled:false,payment_authorized:false});
     }
     if (result?.ok !== true || result.scope !== 'preview' || result.plan !== plan || result.checkout_enabled !== false || result.payment_authorized !== false || !Number.isSafeInteger(result.price_idr) || result.price_idr !== ({daily:5000,weekly:35000,monthly:125000} as Record<string,number>)[plan]) return fail('service_unavailable',503);
-    return reply({ok:true,scope:'preview',authenticated:true,eligible:true,qris_sandbox:false,plan,price_idr:result.price_idr,checkout_enabled:false,payment_authorized:false});
+    return reply({ok:true,scope:'preview',authenticated:true,eligible:true,qris_sandbox: (
+      process.env.VERCEL_ENV === 'preview' &&
+      process.env.VERCEL_GIT_COMMIT_REF === 'mobile' &&
+      process.env.CABUCI_QRIS_SANDBOX === 'true' &&
+      process.env.CABUCI_J28_SANDBOX_CHECKOUT_ENABLED === 'true' &&
+      !!process.env.CABUCI_J28_SANDBOX_PILOT_LISTING_ID &&
+      new URL(req.url).searchParams.get('listing_id')?.toLowerCase() ===
+        process.env.CABUCI_J28_SANDBOX_PILOT_LISTING_ID.trim().toLowerCase()
+    ),plan,price_idr:result.price_idr,checkout_enabled:false,payment_authorized:false});
   } catch (e) {
     if (e instanceof SessionError) return fail(e.status===401?'login_required':e.status===403?'request_forbidden':'service_unavailable',e.status);
     return fail('service_unavailable',503);

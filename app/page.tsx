@@ -17,6 +17,15 @@ import {FeedCreative} from "./lib/cabuci-feed-creative-v1521b2";
 import {DEFAULT_LAYOUT,validLayout} from "./lib/cabuci-layout-v1521b2";
 import { Fragment, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ChangeEvent, FormEvent, ReactNode } from "react";
+import {
+  readQrisIntent,
+  getOrCreateQrisIntent,
+  requestQris,
+  QrisClientError,
+  type QrisIntent,
+  type QrisOrder,
+  type QrisAction
+} from "./lib/cabuci-qris-client-j28r4";
 import { CabuciRadar } from "./cabuci-radar-v139";
 import { CabuciRadarWanted } from "./cabuci-wanted-v140";
 import { createPortal } from "react-dom";
@@ -898,9 +907,29 @@ function validAccount(a: unknown): a is Account {
   const x = a as Partial<Account>;
   return typeof x.id === "string" && typeof x.email === "string" && typeof x.profile_registered === "boolean";
 }
+const QRIS_SESSION_EVENT = "cabuci-qris-session-change-v1";
+const QRIS_SESSION_KEY = "cabuci:qris:session-change:v1";
+
+function signalQrisSessionChange(){
+  try{
+    window.localStorage.setItem(
+      QRIS_SESSION_KEY,
+      String(Date.now())+":"+Math.random().toString(36).slice(2)
+    );
+  }catch{/* Storage may be unavailable. */}
+
+  window.dispatchEvent(new Event(QRIS_SESSION_EVENT));
+}
+
 async function accountRequest(body: Record<string, string>, signal?: AbortSignal) {
+  const changingSession =
+    body.action==="verify_otp"||body.action==="logout";
+
+  if(changingSession)signalQrisSessionChange();
   const r = await fetch("/api/cabuci-account-auth", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin", cache: "no-store", body: JSON.stringify(body), signal });
   const data: Result = await r.json().catch(() => ({}));
+
+  if(changingSession)signalQrisSessionChange();
   if(r.ok&&data.ok===true&&(body.action==="verify_otp"||body.action==="logout")){
     try{
       (window as Window & {CabuciAndroid?:{postMessage:(s:string)=>void}}).CabuciAndroid?.postMessage("persist-session");
@@ -1816,42 +1845,470 @@ const sellerPlans=[
   {code:"weekly",label:"Prioritas Mingguan",term:"7 hari",price:35000},
   {code:"monthly",label:"Prioritas Bulanan",term:"1 bulan kalender",price:125000}
 ] as const;
-function QrisSandbox({id,code}:{id:string;code:string}){
-  const [busy,setBusy]=useState(false),[error,setError]=useState("")
-  const [order,setOrder]=useState<{id:string;state:string;plan:string;amount:number;qr?:string;ends?:string}|null>(null)
-  const lock=useRef(false)
-  async function check(){
-    if(lock.current)return
-    lock.current=true;setBusy(true);setError("")
-    try{
-      const r=await fetch("/api/cabuci-qris",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify({listing_id:id,plan:code}),signal:AbortSignal.timeout(45000)})
-      if(r.status===409){setError("Pesanan belum tersedia. Periksa kelayakan iklan atau coba lagi nanti.");return}
-      const d=await r.json()
-      if(!r.ok||!d?.ok||!sellerPlans.some(x=>x.code===d.plan&&x.price===d.amount))throw Error()
-      setOrder(d)
-    }catch{setError("Status belum dapat dipastikan. Periksa kembali sebelum membuat pesanan lain.")}
-    finally{setBusy(false);lock.current=false}
+function QrisSandbox({id,code,accountId}:{id:string;code:string;accountId:string}){
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  const [ready,setReady]=useState(false);
+  const [blocked,setBlocked]=useState(false);
+  const [resumeNonce,setResumeNonce]=useState<string|null>(null);
+  const [intent,setIntent]=useState<QrisIntent|null>(null);
+  const [order,setOrder]=useState<QrisOrder|null>(null);
+  const lock=useRef(false);
+  const alive=useRef(false);
+  const generation=useRef(0);
+  const sessionBlocked=useRef(false);
+  const verification=useRef<AbortController|null>(null);
+
+  function invalidateSession(permanent:boolean){
+    generation.current++;
+    verification.current?.abort();
+    verification.current=null;
+
+    setOrder(null);
+    setResumeNonce(null);
+
+    if(permanent){
+      sessionBlocked.current=true;
+      setBlocked(true);
+      setIntent(null);
+      setError("Sesi akun telah berubah. Buka kembali menu pembayaran.");
+    }
   }
-  const chosen=sellerPlans.find(x=>x.code===(order?.plan??code))!
-  return <section className="space-y-2 rounded-2xl border border-blue-200 bg-white p-3 text-sm">
-    <p className="font-bold text-blue-900">QRIS · Simulasi</p>
-    <p>Gunakan simulator Midtrans. Tidak ada uang sungguhan atau perubahan peringkat publik.</p>
-    {order&&<div role="status" className="space-y-1">
-      {order.plan!==code&&<p className="font-semibold">Pesanan sebelumnya masih tercatat untuk iklan ini.</p>}
-      <p>{chosen.label} · {fmtRp(chosen.price)}</p>
+
+  async function verifyQrisSession(token:number){
+    if(!alive.current||
+       sessionBlocked.current||
+       generation.current!==token||
+       document.visibilityState!=="visible"){
+      return false;
+    }
+
+    const controller=new AbortController();
+    verification.current=controller;
+
+    const timer=window.setTimeout(
+      ()=>controller.abort(),10000
+    );
+
+    try{
+      const result=await accountRequest(
+        {action:"session"},controller.signal
+      );
+
+      if(controller.signal.aborted||
+         !alive.current||
+         generation.current!==token||
+         sessionBlocked.current||
+         document.visibilityState!=="visible"){
+        return false;
+      }
+
+      if(!result.ok||
+         !validAccount(result.data.account)||
+         result.data.account.id.toLowerCase()!==accountId.toLowerCase()){
+        invalidateSession(true);
+        return false;
+      }
+
+      return true;
+    }catch{
+      if(alive.current&&generation.current===token){
+        invalidateSession(true);
+      }
+      return false;
+    }finally{
+      window.clearTimeout(timer);
+      if(verification.current===controller){
+        verification.current=null;
+      }
+    }
+  }
+
+  useEffect(()=>{
+    alive.current=true;
+    sessionBlocked.current=false;
+    generation.current++;
+
+    const changed=()=>invalidateSession(true);
+
+    const storageChanged=(event:StorageEvent)=>{
+      if(event.key===QRIS_SESSION_KEY||event.key===null){
+        changed();
+      }
+    };
+
+    const conceal=()=>{
+      invalidateSession(false);
+    };
+
+    const visibility=()=>{
+      if(document.visibilityState!=="visible"){
+        conceal();
+      }
+    };
+
+    window.addEventListener(QRIS_SESSION_EVENT,changed);
+    window.addEventListener("storage",storageChanged);
+    window.addEventListener("blur",conceal);
+    window.addEventListener("pagehide",conceal);
+    document.addEventListener("visibilitychange",visibility);
+    try{
+      setIntent(readQrisIntent(accountId,id));
+      setReady(true);
+    }catch{
+      setBlocked(true);
+      setError("Data pembayaran belum dapat dibaca. Jangan membuat pembayaran baru.");
+    }
+    return()=>{
+      alive.current=false;
+      generation.current++;
+      verification.current?.abort();
+      verification.current=null;
+
+      window.removeEventListener(QRIS_SESSION_EVENT,changed);
+      window.removeEventListener("storage",storageChanged);
+      window.removeEventListener("blur",conceal);
+      window.removeEventListener("pagehide",conceal);
+      document.removeEventListener("visibilitychange",visibility);
+    };
+  },[accountId,id]);
+
+  useEffect(()=>{
+    if(!order||order.state!=="pending"||
+      order.checkoutExpired)return;
+
+    function expire(){
+      if(!order||Date.now()<order.expiresAt)return;
+
+      setOrder(current=>{
+        if(!current||
+          current.id!==order.id||
+          current.state!=="pending"||
+          Date.now()<current.expiresAt){
+          return current;
+        }
+
+        return {
+          ...current,
+          qr:null,
+          checkoutExpired:true,
+          reconciliationRequired:true
+        };
+      });
+
+      setResumeNonce(null);
+    }
+
+    expire();
+
+    const timer=window.setInterval(expire,1000);
+
+    window.addEventListener("focus",expire);
+    document.addEventListener(
+      "visibilitychange",expire
+    );
+
+    return()=>{
+      window.clearInterval(timer);
+      window.removeEventListener("focus",expire);
+      document.removeEventListener(
+        "visibilitychange",expire
+      );
+    };
+  },[order]);
+
+  const chosen=sellerPlans.find(
+    x=>x.code===(intent?.plan??code)
+  );
+
+  function message(e:unknown){
+    const reason=e instanceof QrisClientError
+      ?e.code:"reconciliation_required";
+
+    switch(reason){
+      case "checkout_locked":
+        return "Pembayaran simulasi belum dibuka.";
+      case "account_session_mismatch":
+        return "Akun telah berubah. Silakan tutup dan buka kembali menu pembayaran.";
+      case "login_required":
+        return "Silakan masuk kembali untuk memeriksa pembayaran.";
+      case "not_eligible":
+      case "request_forbidden":
+        return "Paket belum tersedia untuk iklan ini.";
+      case "rate_limit":
+        return "Terlalu banyak permintaan. Silakan coba kembali nanti.";
+      case "order_unavailable":
+        return "Pesanan belum ditemukan. Periksa kembali sebelum membuat pembayaran.";
+      case "transaction_storage_unavailable":
+      case "transaction_identity_mismatch":
+        return "Data pembayaran belum dapat dipastikan. Jangan membuat pembayaran baru.";
+      case "existing_order_requires_reconciliation":
+      case "nonce_conflict":
+        return "Selesaikan pesanan sebelumnya terlebih dahulu.";
+      default:
+        return "Status pembayaran belum dapat dipastikan. Jangan bayar ulang.";
+    }
+  }
+
+  async function check(action:QrisAction){
+    if(lock.current||!ready||blocked||!chosen||
+       sessionBlocked.current||
+       document.visibilityState!=="visible")return;
+
+    const token=generation.current;
+
+    const currentSession=()=>alive.current&&
+      !sessionBlocked.current&&
+      generation.current===token&&
+      document.visibilityState==="visible";
+
+    lock.current=true;
+    setBusy(true);
+    setError("");
+    setOrder(null);
+    const approvedResume=resumeNonce;
+    setResumeNonce(null);
+
+    let queriedNonce:string|null=null;
+
+    try{
+      if(!await verifyQrisSession(token)){
+        if(currentSession()){
+          setError("Sesi belum dapat diperiksa. Silakan coba kembali.");
+        }
+        return;
+      }
+
+      if(!currentSession())return;
+
+      let current=readQrisIntent(accountId,id);
+
+      if(action==="start"){
+        if(current){
+          if(current.nonce!==approvedResume){
+            if(alive.current){
+              setIntent(current);
+              setError("Pesanan sebelumnya masih tersimpan. Silakan periksa status.");
+            }
+            return;
+          }
+
+          if(current.plan!==chosen.code){
+            throw new QrisClientError(
+              "existing_order_requires_reconciliation"
+            );
+          }
+        }else{
+          if(approvedResume){
+            throw new QrisClientError(
+              "transaction_identity_mismatch"
+            );
+          }
+
+          current=await getOrCreateQrisIntent(
+            accountId,id,chosen.code
+          );
+        }
+      }
+
+      if(!current){
+        if(alive.current){
+          setError("Belum ada pesanan untuk diperiksa.");
+        }
+        return;
+      }
+
+      if(!currentSession())return;
+
+      queriedNonce=current.nonce;
+      setIntent(current);
+
+      const result=await requestQris(
+        action,current
+      );
+
+      if(!currentSession())return;
+
+      if(!await verifyQrisSession(token))return;
+
+      if(currentSession()){
+        setOrder(result);
+
+        if(action==="status"&&
+          result.state==="pending"&&
+          !result.dispatchClaimed&&
+          !result.checkoutExpired&&
+          Date.now()<result.expiresAt&&
+          !result.reconciliationRequired){
+          setResumeNonce(current.nonce);
+        }
+      }
+
+    }catch(e){
+      if(currentSession()){
+        setOrder(null);
+        setError(message(e));
+
+        if(e instanceof QrisClientError&&
+          (e.code==="account_session_mismatch"||
+           e.code==="login_required")){
+          invalidateSession(true);
+          return;
+        }
+
+        try{
+          const stored=readQrisIntent(accountId,id);
+          setIntent(stored);
+
+          if(action==="status"&&
+            stored&&
+            queriedNonce!==null&&
+            stored.nonce===queriedNonce&&
+            e instanceof QrisClientError&&
+            e.code==="order_unavailable"){
+            setResumeNonce(stored.nonce);
+            setError("Pesanan belum ditemukan. Anda dapat melanjutkan pembayaran dengan data transaksi yang sama.");
+          }
+        }catch{
+          setBlocked(true);
+          setResumeNonce(null);
+        }
+      }
+    }finally{
+      lock.current=false;
+      if(alive.current)setBusy(false);
+    }
+  }
+
+  if(!chosen)return null;
+
+  return <section className="space-y-3 rounded-2xl border border-blue-200 bg-white p-3 text-sm">
+    <p className="font-bold text-blue-900">Pembayaran QRIS</p>
+    <p className="text-xs text-slate-600">Simulasi Midtrans. Tidak menggunakan uang asli atau mengubah peringkat iklan.</p>
+
+    <div className="rounded-xl bg-slate-50 p-3">
+      <p className="font-semibold">{chosen.label}</p>
+      <p className="text-lg font-extrabold text-blue-900">{fmtRp(chosen.price)}</p>
+      <p className="text-xs text-slate-600">{chosen.term}</p>
+    </div>
+
+    {intent&&intent.plan!==code&&
+      <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-800">
+        Pesanan sebelumnya masih tersimpan untuk iklan ini.
+      </p>
+    }
+
+    {!blocked&&order&&<div role="status" className="space-y-2">
       <p className="break-all text-xs text-slate-500">{order.id}</p>
-      {order.state==="pending"&&order.qr&&<><img src={order.qr} referrerPolicy="no-referrer" alt="QRIS simulasi Midtrans" width={224} height={224} className="mx-auto w-56 max-w-full bg-white p-2"/><input aria-label="URL QR simulator" readOnly value={order.qr} onFocus={e=>e.target.select()} className={field}/><p>Salin URL QR ke simulator, lalu periksa status.</p></>}
-      {order.state==="paid"&&order.ends&&<p className="font-semibold text-green-800">Simulasi berhasil. Paket uji berlaku hingga {new Date(order.ends).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})} WIB.</p>}
-      {order.state==="review"&&<p>Pembayaran perlu ditinjau. Jangan bayar ulang.</p>}
-      {order.state==="closed"&&<p>Pesanan berakhir tanpa pembayaran.</p>}
-      {order.state==="reversed"&&<p>Pembayaran dibatalkan atau dikembalikan.</p>}
+
+      {order.state==="pending"&&
+        !order.reconciliationRequired&&
+        !order.checkoutExpired&&
+        Date.now()<order.expiresAt&&
+        order.qr&&<>
+          <img
+            src={order.qr}
+            referrerPolicy="no-referrer"
+            alt="QRIS simulasi Midtrans"
+            width={224}
+            height={224}
+            className="mx-auto w-56 max-w-full bg-white p-2"
+          />
+          <input
+            aria-label="URL QR simulator"
+            readOnly
+            value={order.qr}
+            onFocus={e=>e.target.select()}
+            className={field}
+          />
+          <p className="text-xs text-slate-600">
+            Gunakan URL QR pada simulator Midtrans, lalu periksa status.
+          </p>
+        </>
+      }
+
+      {order.state==="pending"&&
+        !order.reconciliationRequired&&
+        !order.checkoutExpired&&
+        Date.now()<order.expiresAt&&
+        <p className="rounded-lg bg-amber-50 p-2 font-semibold text-amber-800">
+          {order.dispatchClaimed
+            ?"Menunggu pembayaran"
+            :"Pesanan belum dikirim ke penyedia pembayaran"}
+        </p>
+      }
+
+      {order.state==="paid"&&
+        !order.reconciliationRequired&&
+        <p className="rounded-lg bg-green-50 p-3 font-semibold text-green-800">
+          Simulasi pembayaran berhasil. Promosi belum diaktifkan.
+        </p>
+      }
+
+      {(order.reconciliationRequired||
+        order.state==="review"||
+        (order.state==="pending"&&order.checkoutExpired))&&
+        <p className="rounded-lg bg-amber-50 p-3 text-amber-800">
+          {order.checkoutExpired
+            ?"Masa pembayaran telah berakhir. Periksa status sebelum melanjutkan."
+            :"Pembayaran perlu diperiksa. Jangan bayar ulang."}
+        </p>
+      }
+
+      {order.state==="closed"&&
+        <p>Pesanan telah berakhir.</p>
+      }
+
+      {order.state==="reversed"&&
+        <p>Pembayaran dibatalkan atau dikembalikan.</p>
+      }
     </div>}
+
     {error&&<p role="alert" className="text-red-700">{error}</p>}
-    {(!order||order.state==="pending")&&<button type="button" className={primary+" w-full"} disabled={busy} onClick={check}>{busy?"Memeriksa…":order?"Periksa status QRIS":"Simulasikan QRIS · "+fmtRp(chosen.price)}</button>}
-  </section>
+
+    {!ready&&!blocked&&
+      <p role="status" className="text-xs text-slate-600">
+        Memuat data pembayaran...
+      </p>
+    }
+
+    {ready&&!blocked&&!intent&&
+      <button
+        type="button"
+        className={primary+" w-full"}
+        disabled={busy}
+        onClick={()=>void check("start")}
+      >
+        {busy?"Memproses...":"Buat Pembayaran"}
+      </button>
+    }
+
+    {ready&&!blocked&&intent&&
+      resumeNonce===intent.nonce&&
+      <button
+        type="button"
+        className={primary+" w-full"}
+        disabled={busy}
+        onClick={()=>void check("start")}
+      >
+        {busy?"Memproses...":"Lanjutkan Pembayaran"}
+      </button>
+    }
+
+    {ready&&!blocked&&intent&&
+      <button
+        type="button"
+        className={primary+" w-full"}
+        disabled={busy}
+        onClick={()=>void check("status")}
+      >
+        {busy?"Memeriksa...":"Periksa Status"}
+      </button>
+    }
+  </section>;
 }
 
-function SellerPromotion({row,afterPublish=false}:{row:Pick<StudioRow,"id"|"title">;afterPublish?:boolean}){
+function SellerPromotion({row,accountId,afterPublish=false}:{row:Pick<StudioRow,"id"|"title">;accountId:string;afterPublish?:boolean}){
   const [opened,open]=useState(false);
   const [index,select]=useState(0);
   const [attempt,retry]=useState(0);
@@ -1897,7 +2354,7 @@ function SellerPromotion({row,afterPublish=false}:{row:Pick<StudioRow,"id"|"titl
       <p className="rounded-xl bg-slate-50 p-3 text-sm" role="status">
         {state==="loading"?"Memeriksa paket…":state==="auth"?"Sesi berakhir. Silakan masuk kembali.":state==="error"?"Ketersediaan belum dapat diperiksa.":state==="short"?"Sisa masa tayang terlalu singkat untuk paket ini.":state==="unavailable"?"Paket ini belum tersedia untuk iklan Anda.":sandbox?"Iklan memenuhi syarat untuk simulasi QRIS.":"Iklan memenuhi syarat. Pembayaran belum dibuka. Tidak ada biaya atau perubahan posisi iklan."}
       </p>
-      {sandbox&&state==="ready"&&<QrisSandbox key={row.id+plan.code} id={row.id} code={plan.code}/>}
+      {sandbox&&state==="ready"&&<QrisSandbox key={accountId+":"+row.id+":"+plan.code} accountId={accountId} id={row.id} code={plan.code}/>}
       {state==="error"&&<button type="button" className={secondary} onClick={()=>{setState("loading");retry(n=>n+1);}}>Coba lagi</button>}
       <button type="button" className={secondary+" w-full"} onClick={()=>open(false)}>{afterPublish?"Tutup":"Kembali ke Iklan Saya"}</button>
     </Modal>}
@@ -1956,7 +2413,7 @@ function SellerStudioPanel({accountId,onOpen,onSignIn,onChanged,onCompose,onBusi
       {state==="ready"&&result&&<>
         <div className="flex items-center justify-between gap-2 text-xs text-slate-500"><span>{result.items.length} {draftsOnly?"draf":"iklan"} · Halaman {pages.length}</span><button type="button" className="font-semibold text-blue-700" onClick={()=>{setResult(null);setState("loading");setPages([null]);setAttempt(n=>n+1);}}>Muat ulang</button></div>
         {!result.items.length&&<p className="rounded-xl bg-slate-50 p-4 text-center text-sm text-slate-500">{draftsOnly?"Belum ada draf tersimpan.":"Belum ada iklan pada status ini."}</p>}
-        {result.items.map(row=><article key={row.id} className="space-y-2 rounded-xl border border-slate-200 p-3"><div className="flex items-start gap-3"><div className="h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-slate-100">{/* CABUCI_PRIVATE_DRAFT_THUMB_V133 */}{row.status==="draft"&&row.photoCount>0?<Photo key={row.id+":draft:"+row.updatedAt} src={"/api/cabuci-seller-draft?listing_id="+encodeURIComponent(row.id)+"&position=1&size=thumb"} alt={row.title} className="h-full w-full object-cover"/>:row.image?<Photo key={row.image} src={row.image} alt={row.title} className="h-full w-full object-cover"/>:<div className="grid h-full place-items-center text-xs text-slate-500">{row.photoCount} foto</div>}</div><div className="min-w-0 flex-1 space-y-1"><h3 className="break-words text-sm font-bold">{row.title}</h3><p className="text-sm font-extrabold text-blue-700">{row.price===null?"Harga belum diisi":fmtRp(row.price)}</p><p className="break-words text-xs text-slate-500">{[row.district,row.category].filter(Boolean).join(" · ")}</p><p className={`text-xs font-semibold ${row.status==="published"?"text-green-700":"text-slate-600"}`}>{STUDIO_STATUS[row.status]} · {row.photoCount} foto</p></div></div>{row.status==="published"&&<button type="button" className={`${secondary} w-full`} onClick={()=>onOpen(row.id)}>Lihat iklan</button>}{row.status==="published"&&<SellerPromotion row={row}/>}{draftsOnly?<div className="grid grid-cols-2 gap-2">
+        {result.items.map(row=><article key={row.id} className="space-y-2 rounded-xl border border-slate-200 p-3"><div className="flex items-start gap-3"><div className="h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-slate-100">{/* CABUCI_PRIVATE_DRAFT_THUMB_V133 */}{row.status==="draft"&&row.photoCount>0?<Photo key={row.id+":draft:"+row.updatedAt} src={"/api/cabuci-seller-draft?listing_id="+encodeURIComponent(row.id)+"&position=1&size=thumb"} alt={row.title} className="h-full w-full object-cover"/>:row.image?<Photo key={row.image} src={row.image} alt={row.title} className="h-full w-full object-cover"/>:<div className="grid h-full place-items-center text-xs text-slate-500">{row.photoCount} foto</div>}</div><div className="min-w-0 flex-1 space-y-1"><h3 className="break-words text-sm font-bold">{row.title}</h3><p className="text-sm font-extrabold text-blue-700">{row.price===null?"Harga belum diisi":fmtRp(row.price)}</p><p className="break-words text-xs text-slate-500">{[row.district,row.category].filter(Boolean).join(" · ")}</p><p className={`text-xs font-semibold ${row.status==="published"?"text-green-700":"text-slate-600"}`}>{STUDIO_STATUS[row.status]} · {row.photoCount} foto</p></div></div>{row.status==="published"&&<button type="button" className={`${secondary} w-full`} onClick={()=>onOpen(row.id)}>Lihat iklan</button>}{row.status==="published"&&<SellerPromotion key={accountId+":"+row.id} accountId={accountId??""} row={row}/>}{draftsOnly?<div className="grid grid-cols-2 gap-2">
           <button type="button" className={primary} onClick={()=>setManage({row,action:"edit"})}>Edit draf</button>
           <button type="button" className={secondary} onClick={()=>setResumeId(row.id)}>Lanjutkan draf</button>
         </div>:<>{row.status==="draft"&&<button type="button" className={primary} onClick={()=>setResumeId(row.id)}>Lanjutkan draf</button>}{(row.status==="draft"||row.status==="published")&&<div className="grid grid-cols-2 gap-2"><button type="button" className={secondary} onClick={()=>setManage({row,action:"edit"})}>{row.status==="draft"?"Edit draf":"Edit iklan"}</button>{row.status==="published"&&<button type="button" className={secondary} onClick={()=>setManage({row,action:"sold"})}>Tandai terjual</button>}</div>}</>}
@@ -2885,7 +3342,7 @@ export default function CabuciApp() {
                   </>
                 )}
 
-                {sellPublished&&publishedOffer&&publishedOffer.owner===account?.id&&<SellerPromotion row={publishedOffer} afterPublish/>}
+                {sellPublished&&publishedOffer&&publishedOffer.owner===account?.id&&<SellerPromotion key={account?.id+":"+publishedOffer.id} accountId={account?.id??""} row={publishedOffer} afterPublish/>}
                 {sellPublished && <button type="button" className={primary} onClick={() => {setSearchQuery(newTitle.trim().slice(0,120));setSelectedCategory("semua");setSelectedDistrict(ALL_DISTRICT);changeTab("home");}}>Lihat iklan di Beranda</button>}
                 {sellPublishMessage && (
                   <p
