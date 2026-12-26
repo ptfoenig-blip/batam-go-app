@@ -2728,15 +2728,7 @@ export default function CabuciApp() {
     heading?.focus({preventScroll:true});
     heading?.scrollIntoView({block:"start",behavior:"instant"});
   },[promoVisit]);
-  function activateTopPromo(button:HTMLButtonElement,c:Campaign){
-    trackAd(c.id,"click",audienceContext);
-    // Only the three built-in illustrations have individual destinations.
-    const slide=button.querySelector<HTMLElement>("[data-house-slide]")?.dataset.houseSlide;
-    if(c.target==="spotlight"&&slide==="0")return activateFeedPromo({tab:"home",category:"semua"});
-    if(c.target==="spotlight"&&slide==="1")return activateFeedPromo({tab:"radar"});
-    if(c.target==="spotlight"&&slide==="2")return activateFeedPromo({tab:"favorites"});
-    activateFeedPromo(asPromo(c).target);
-  }
+  function activateTopPromo(button:HTMLButtonElement,c:Campaign){ void button; trackAd(c.id,"click",audienceContext); openCabuciDetail("feed",c.id); }
   function activateFeedPromo(target: PromoTarget) {
     if (busy) return;
     if (target.tab === "spotlight") { if (spot) openListing(spot); else tell("Belum ada iklan pilihan."); return; }
