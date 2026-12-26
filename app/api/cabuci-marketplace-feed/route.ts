@@ -1,3 +1,4 @@
+import {resolvePersistentSession,SessionError} from "../../lib/cabuci-account-session-v132";
 import { NextRequest } from "next/server";
 
 export const runtime = "nodejs";
@@ -90,8 +91,10 @@ export async function GET(req: NextRequest) {
   ) return fail("Parameter pencarian tidak valid.", 400);
 
   try {
-    const r = await fetch(
-      TARGET + "/rest/v1/rpc/cabuci_marketplace_feed_v131",
+    let actor:string|null=null;
+    try {actor=(await resolvePersistentSession(req))?.actor??null;} catch(e){actor=null;}
+    const readPage = (ranked:boolean) => fetch(
+      TARGET + "/rest/v1/rpc/" + (ranked?"cabuci_feed_r5":"cabuci_marketplace_feed_v131"),
       {
         method: "POST",
         headers: {
@@ -99,7 +102,7 @@ export async function GET(req: NextRequest) {
           "Content-Type": "application/json"
         },
         body: JSON.stringify({
-          p_limit: limit,
+          ...(ranked?{p_actor:actor}:{}), p_limit: limit,
           p_category: category,
           p_district: district,
           p_search: search || null,
@@ -112,6 +115,9 @@ export async function GET(req: NextRequest) {
       }
     );
 
+    let r=await readPage(true).catch(()=>null);
+    const ranked=!!r?.ok;
+    if(!r?.ok) r=await readPage(false);
     if (!r.ok) {
       return fail(
         "Barang belum dapat dimuat.",
@@ -133,7 +139,7 @@ export async function GET(req: NextRequest) {
     for (const row of data.items) {
       if (
         !row ||
-        !uuid(row.id) ||
+        !uuid(row.id) || (ranked && (!Number.isSafeInteger(row.likes) || row.likes<0 || typeof row.liked!=="boolean" || typeof row.own!=="boolean")) ||
         typeof row.title !== "string" ||
         row.title.length < 3 || row.title.length > 160 ||
         !Number.isSafeInteger(row.price_idr) ||
@@ -147,7 +153,7 @@ export async function GET(req: NextRequest) {
       ) return fail("Data barang belum tersedia.", 503);
 
       items.push({
-        id: row.id,
+        id: row.id, likes:ranked?row.likes:-1, liked:ranked?row.liked:false, own:ranked?row.own:false,
         title: row.title,
         price_idr: row.price_idr,
         category: row.category,
@@ -190,5 +196,33 @@ export async function GET(req: NextRequest) {
 
   } catch {
     return fail("Barang belum dapat dimuat. Coba lagi.", 503);
+  }
+}
+
+export async function POST(req: NextRequest) {
+  if (process.env.VERCEL_ENV !== "preview" || process.env.VERCEL_GIT_COMMIT_REF !== "mobile" ||
+      req.nextUrl.origin !== ORIGIN || req.headers.get("origin") !== ORIGIN ||
+      req.headers.get("sec-fetch-site") === "cross-site" ||
+      req.headers.get("content-type")?.split(";")[0] !== "application/json") return fail("Tidak tersedia.",403);
+  const key=process.env.CABUCI_SELLER_SUPABASE_SECRET_KEY?.trim();
+  if (!key?.startsWith("sb_secret_") || process.env.CABUCI_SELLER_SUPABASE_URL?.trim().replace(/\/$/,"")!==TARGET) return fail("Belum tersedia.",503);
+  try {
+    const raw=await req.text();
+    if(raw.length>128) return fail("Data terlalu panjang.",400);
+    const body=JSON.parse(raw);
+    if (!body || !uuid(body.id) || typeof body.liked!=="boolean" || Object.keys(body).length!==2) return fail("Data tidak valid.",400);
+    const session=await resolvePersistentSession(req);
+    if (!session) return fail("Silakan masuk.",401);
+    const r=await fetch(TARGET+"/rest/v1/rpc/cabuci_vote_r5",{
+      method:"POST",headers:{apikey:key,"Content-Type":"application/json"},
+      body:JSON.stringify({p_actor:session.actor,p_listing:body.id,p_liked:body.liked}),
+      redirect:"error",cache:"no-store",signal:AbortSignal.timeout(8000)
+    });
+    if(!r.ok) return fail("Coba lagi.",503);
+    const data=await r.json();
+    if(!data || data.liked!==body.liked || !Number.isSafeInteger(data.likes)) return fail("Tidak dapat menyukai iklan ini.",403);
+    return reply({ok:true,liked:data.liked,likes:data.likes});
+  } catch(e) {
+    return fail("Belum dapat menyimpan.",e instanceof SyntaxError?400:e instanceof SessionError && e.status===401?401:503);
   }
 }

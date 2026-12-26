@@ -431,13 +431,13 @@ export function HomeDiscovery({disabled,onOpen}:{disabled:boolean;onOpen:(v:"rad
               </div>
             </section>;}
 export type VisualListing={id:string;title:string;image:string;price:number;district:string};
-export function HomeListingCard({ad,compact,favorite,demo,test,fast,onOpen,onFavorite}:{ad:VisualListing;compact:boolean;favorite:boolean;demo:boolean;test:boolean;fast:boolean;onOpen:()=>void;onFavorite:()=>void}) {return <article className={`cabuci-listing${compact ? " cabuci-listing-third-v143" : ""}`}>
+export function HomeListingCard({likeControl,ad,compact,favorite,demo,test,fast,onOpen,onFavorite}:{likeControl?:import("react").ReactNode;ad:VisualListing;compact:boolean;favorite:boolean;demo:boolean;test:boolean;fast:boolean;onOpen:()=>void;onFavorite:()=>void}) {return <article className={`cabuci-listing${compact ? " cabuci-listing-third-v143" : ""}`}>
               <button type="button" className="cabuci-listing-open" onClick={onOpen}>
                 <div className="cabuci-listing-media"><Photo key={ad.image} src={/* CABUCI_LIVE_THUMBS_V133 */ CABUCI_DEMO_THUMBS_V133[ad.image] ?? (ad.image.startsWith("/api/cabuci-marketplace-photo?") ? ad.image + "&size=thumb" : ad.image)} alt={ad.title} className="cabuci-listing-photo" fast={fast} />{demo ? <span className="cabuci-demo-tag" title={`Lokasi simulasi: ${ad.district}`}>Contoh</span> : test ? <span className="cabuci-demo-tag">Uji coba</span> : null}</div>
                 <div className="cabuci-listing-copy"><h3 title={ad.title}>{ad.title}</h3><p title={fmtRp(ad.price)}>{compactRp(ad.price)}</p>{!demo && <span className="cabuci-listing-location">{ad.district}</span>}</div>
               </button>
               <button type="button" aria-label={`Favorit ${ad.title}`} aria-pressed={favorite} onClick={onFavorite} className={`cabuci-heart ${favorite ? "cabuci-heart-active" : ""}`}><UIIcon name="heart" filled={favorite} /></button>
-            </article>;}
+            {likeControl}</article>;}
 export function HomeNavigation({activeTab,disabled,onTab}:{activeTab:TabType;disabled:boolean;onTab:(v:TabType)=>void}) {return <nav aria-label="Navigasi utama" className="cabuci-nav">{TABS.map((t) => <button type="button" key={t.id} aria-label={t.label} aria-current={activeTab === t.id ? "page" : undefined} onClick={() => onTab(t.id)} disabled={disabled} className={`cabuci-nav-item ${t.id === "sell" ? "cabuci-nav-sell" : ""} ${activeTab === t.id ? "cabuci-nav-active" : ""}`}>
           <span className={t.id === "sell" ? "cabuci-sell-circle" : "cabuci-nav-icon"}><UIIcon name={t.icon} /></span>{t.id !== "sell" && <span>{t.label}</span>}
         </button>)}</nav>;}

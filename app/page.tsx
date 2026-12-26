@@ -453,10 +453,32 @@ function filterDemoAds(query: string, district: string, category: Category, favo
     words.every((word) => `${ad.title} ${ad.category} ${ad.district} ${ad.description}`.toLocaleLowerCase("id-ID").includes(word)));
 }
 
-type MarketplaceItem = {
+type MarketplaceItem = { likes:number;liked:boolean;own:boolean;
   id: string; title: string; price: number; category: Exclude<Category, "semua">;
   district: string; image: string; publishedAt: string;
 };
+function RegularLike({ad,login,refresh}:{ad:MarketplaceItem;login:()=>void;refresh:()=>void}) {
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  async function vote(){
+    if(busy || ad.own)return;
+    setBusy(true);setError("");
+    try{
+      const r=await fetch("/api/cabuci-marketplace-feed",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:ad.id,liked:!ad.liked}),cache:"no-store"});
+      if(r.status===401){login();return;}
+      if(!r.ok || (await r.json()).liked!==!ad.liked) throw new Error();
+      refresh();
+    }catch{setError("Gagal menyimpan. Coba lagi.");}
+    finally{setBusy(false);}
+  }
+  return <div style={{padding:"0 5px 4px"}}>
+    <button type="button" aria-label={(ad.own?"Jumlah suka":ad.liked?"Batal suka":"Suka")+" · "+ad.title+" · "+ad.likes} aria-pressed={ad.liked} disabled={busy||ad.own} onClick={vote}
+    style={{display:"flex",alignItems:"center",justifyContent:"center",gap:5,width:"100%",minHeight:36,fontWeight:700,fontSize:12,borderRadius:9,background:ad.liked?"#135ade":"#edf4ff",color:ad.liked?"white":"#17458e"}}>
+    <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill={ad.liked?"currentColor":"none"} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"><path d="M3 10h4v11H3zM7 10l5-8c3 0 3 3 2 7h6q2 0 1 4l-2 7q-.3 1-2 1H7z"/></svg>
+    {busy?"…":ad.likes.toLocaleString("id-ID")+" suka"}</button>
+    {error&&<small role="alert">{error}</small>}</div>
+}
+
 type HybridItem = AdItem | MarketplaceItem;
 type MarketplaceCursor = { before_at: string; before_id: string };
 type MarketplacePage = { items: MarketplaceItem[]; cursor: MarketplaceCursor | null };
@@ -481,7 +503,8 @@ async function loadMarketplacePage(query: string, cursor: MarketplaceCursor | nu
         !category || category === "semua" || !district || typeof row.published_at !== "string" || !Number.isFinite(Date.parse(row.published_at))) throw new Error("Invalid listing");
     const image = "/api/cabuci-marketplace-photo?listing_id=" + row.id + "&position=1";
     if (row.image_url !== image) throw new Error("Invalid photo URL");
-    items.push({id: row.id, title: row.title, price: row.price_idr, category, district: DISTRICT_LABELS[district], image, publishedAt: row.published_at});
+    if(typeof row.likes!=="number"||typeof row.liked!=="boolean"||typeof row.own!=="boolean") throw new Error("Invalid likes");
+    items.push({likes:row.likes,liked:row.liked,own:row.own,id: row.id, title: row.title, price: row.price_idr, category, district: DISTRICT_LABELS[district], image, publishedAt: row.published_at});
   }
   let next: MarketplaceCursor | null = null;
   if (data.has_more) {
@@ -492,11 +515,11 @@ async function loadMarketplacePage(query: string, cursor: MarketplaceCursor | nu
   }
   return {items: Array.from(new Map(items.map(item => [item.id, item])).values()), cursor: next};
 }
-function useMarketplaceFeed(query: string | null) {
+function useMarketplaceFeed(query: string | null, viewer:string) {
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<MarketplaceState>({key:"",items:[],cursor:null,loading:false,error:false});
   const request = useRef<AbortController | null>(null);
-  const key = query === null ? "" : String(attempt) + ":" + query;
+  const key = query === null ? "" : viewer + ":" + String(attempt) + ":" + query;
   useEffect(() => {
     if (query === null) { setState({key:"",items:[],cursor:null,loading:false,error:false}); return; }
     const c = new AbortController(); request.current = c;
@@ -2695,7 +2718,7 @@ export default function CabuciApp() {
     if (searchQuery.trim()) q.set("q", searchQuery.trim().slice(0,120));
     return q.toString();
   }, [discoveryActive, invalidDistrict, selectedCategory, districtFilter, searchQuery]);
-  const marketplace = useMarketplaceFeed(feedQuery);
+  const marketplace = useMarketplaceFeed(feedQuery,account?.id??"guest");
   const seedAds = useMemo(() => filterDemoAds(searchQuery, selectedDistrict, selectedCategory, onlyFavorites, favorites), [searchQuery, selectedDistrict, selectedCategory, onlyFavorites, favorites]);
   const filteredAds = useMemo<HybridItem[]>(() => {
     const live = onlyFavorites ? marketplace.items.filter(ad => favorites.includes(ad.id)) : marketplace.items;
@@ -3042,7 +3065,7 @@ export default function CabuciApp() {
             {filteredAds.length === 0 ? <p className={panel}>{marketplace.loading ? "Memuat barang…" : marketplace.error ? "Barang belum dapat dimuat." : onlyFavorites && marketplace.cursor ? "Belum ada favorit pada halaman ini. Muat barang lainnya." : "Belum ada barang yang sesuai. Coba pencarian lain."}</p> : <div className={`cabuci-listings${activeTab === "home" ? " cabuci-listings-v143" : ""}`} aria-label={onlyFavorites ? "Iklan favorit" : "Iklan di Batam"}>{homeFeed.map((entry, entryIndex) => {
               if (entry.kind === "promo") return <FeedPromoCard key={`promo:${entry.promo.id}`} promo={entry.promo} onActivate={activateFeedPromo} context={audienceContext} />;
               const ad = entry.ad;
-              return <HomeListingCard key={`listing:${ad.id}`} ad={ad} compact={activeTab === "home" && compactWidths[entryIndex]} favorite={favorites.includes(ad.id)} demo={isDemoListing(ad)} test={STAGING_TEST_IDS.has(ad.id)} fast={entryIndex<2} onOpen={()=>openListing(ad)} onFavorite={()=>toggleFavorite(ad.id)}/>; })}</div>}
+              return <HomeListingCard likeControl={"publishedAt" in ad && "likes" in ad && (ad as MarketplaceItem).likes>=0 && !isDemoListing(ad)?<RegularLike ad={ad as MarketplaceItem} refresh={marketplace.retry} login={()=>beginAuthentication("account")}/>:null} key={`listing:${ad.id}`} ad={ad} compact={activeTab === "home" && compactWidths[entryIndex]} favorite={favorites.includes(ad.id)} demo={isDemoListing(ad)} test={STAGING_TEST_IDS.has(ad.id)} fast={entryIndex<2} onOpen={()=>openListing(ad)} onFavorite={()=>toggleFavorite(ad.id)}/>; })}</div>}
             {filteredAds.some(isDemoListing) && <p className="cabuci-catalog-note">Iklan berlabel Contoh adalah ilustrasi, bukan barang yang dijual.</p>}
             {marketplace.error && <div role="status" className="space-y-2"><p className="text-xs text-slate-600">Iklan aktual belum dapat dimuat.</p><button type="button" className={`${secondary} w-full`} onClick={() => marketplace.cursor ? void marketplace.more() : marketplace.retry()}>Coba lagi</button></div>}
             {!marketplace.error && marketplace.cursor && <button type="button" className={`${secondary} w-full`} disabled={marketplace.loading} onClick={() => void marketplace.more()}>{marketplace.loading ? "Memuat…" : "Muat lebih banyak"}</button>}

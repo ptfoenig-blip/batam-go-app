@@ -40,7 +40,7 @@ const routes = new Map<string,string[]>(Object.entries({
     "GET"
   ],
   "/api/cabuci-marketplace-feed": [
-    "GET"
+    "GET","POST"
   ],
   "/api/cabuci-marketplace-photo": [
     "GET"
