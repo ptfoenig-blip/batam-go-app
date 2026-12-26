@@ -24,6 +24,9 @@ function back(){
  else if(location.hash.startsWith(prefix))history.replaceState(history.state,'',location.pathname+location.search);
 }
 function render(group,id,own){
+ const routeId=id;
+ const top=/^top-original~(belanja|radar|favorit)$/.exec(id);
+ if(group==='feed'&&top)id='top-original';
  hide();
  const d=element(document.body,'dialog','','margin:auto;width:min(100%,520px);max-width:100%;max-height:94dvh;padding:0;border:0;border-radius:20px;box-shadow:0 0 0 100vmax #0b1c3880;color:#10284a;background:white;overflow:auto;overscroll-behavior:contain;font:16px/1.55 system-ui,sans-serif;overflow-wrap:anywhere');
  const state={dialog:d,abort:new AbortController(),overflow:document.body.style.overflow,focus:document.activeElement,own,timer:0};
@@ -53,8 +56,9 @@ function render(group,id,own){
    body.replaceChildren();
    if(rows.length!==1){element(body,'p','Iklan ini sudah tidak tersedia.');return}
    const a=rows[0];
+   if(!a.updated_at){element(body,"p","Iklan ini perlu diperbarui.");return}
    if(location.origin==='https://batam-go-app-git-mobile-batam-go.vercel.app' &&
-      new URLSearchParams(location.search).get('simulasi')==='iklan' &&
+      new URLSearchParams(location.search).get('simulasi')==='iklan' && !catalogR6.some(x=>x.id===id) &&
       previewDetail(body,bar,group,id,back)){
      d.style.maxHeight='100dvh';d.style.borderRadius=innerWidth<=480?'0':'20px';
      if(a.ends_at){
@@ -70,6 +74,18 @@ function render(group,id,own){
      const dest=new URL('/',location.origin);
      dest.searchParams.set('listing',match.listing);
      location.replace(dest.href);return;
+   }
+   const campaignR6=location.origin==='https://batam-go-app-git-mobile-batam-go.vercel.app'&&catalogR6.find(x=>x.group===group&&x.id===a.id&&x.version===a.updated_at&&x.format===adFormat&&(!x.cta||x.slug===(top?.[1]||'belanja')));
+   if(campaignR6){
+     const c={...campaignR6};
+     if(match?.shop)Object.assign(c,{shop:match.shop,area:match.location,desc:match.description,terms:match.terms});
+     const link=location.origin+location.pathname+prefix+group+'/'+encodeURIComponent(routeId);
+     showR6(body,bar,c,link,back,x=>x);
+     if(a.ends_at){
+       const stop=()=>{if(active!==state)return;const ms=Date.parse(a.ends_at)-Date.now();
+       if(ms<=0)back();else state.timer=setTimeout(stop,Math.min(ms,86400000))};stop()
+     }
+     return;
    }
    const gallery=element(body,'div','','display:grid;grid-auto-flow:column;grid-auto-columns:100%;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;border-radius:14px');
    function media(src,video=false){
@@ -119,7 +135,7 @@ function render(group,id,own){
   }catch{
    if(active!==state)return;
    body.replaceChildren();element(body,'p','Detail iklan belum dapat dimuat.');
-   button(body,'Coba lagi',()=>render(group,id,own));
+   button(body,'Coba lagi',()=>render(group,routeId,own));
   }
  };
  void load();
@@ -131,10 +147,81 @@ function sync(){
 }
 export function openCabuciDetail(group,id){
  if(!id||active)return;
+ if(group==='feed'&&id==='top-original'&&location.origin==='https://batam-go-app-git-mobile-batam-go.vercel.app'){
+   const pos=Number(document.querySelector('[data-house-slide]')?.dataset.houseSlide||0);
+   id+='~'+(['belanja','radar','favorit'][pos]||'belanja');
+ }
  history.pushState(null,'',prefix+group+'/'+encodeURIComponent(id));
  render(group,id,true);
 }
 if(typeof window!=='undefined'){
  window.addEventListener('hashchange',sync);
  if(location.hash.startsWith(prefix))setTimeout(()=>{if(!active)sync()},100);
+}
+
+const catalogR6=[{"id":"471d2bcd-f47b-4bf0-81e4-87da1494f32f","group":"popup","title":"Akhir pekan di vila privat","price":"Rp 1.680.000","unit":"2 malam","area":"Nongsa","shop":"Pesisir Stay Batam","desc":"Dua kamar tidur dengan ruang keluarga dan dapur pribadi. Cocok untuk keluarga yang ingin beristirahat di Batam. Pilih tanggal masuk saat menghubungi pengelola.","spec":["Kapasitas|4 tamu","Check-in|14.00 WIB","Check-out|11.00 WIB"],"terms":"Harga termasuk sarapan. Jadwal dapat diubah satu kali hingga tiga hari sebelum kedatangan.","slug":"vila","format":"opening","version":"2026-12-08T03:38:59.404958+00:00"},{"id":"98566fb7-2cc2-409b-82e3-fcdcfb566498","group":"popup","title":"Paket servis motor harian","price":"Rp 149.000","unit":"motor","area":"Batu Aji","shop":"Pitstop Motor","desc":"Mesin terasa kasar atau tarikan mulai berat? Teknisi memeriksa rem, lampu, ban dan kelistrikan, lalu menjelaskan hasilnya sebelum mengganti komponen.","spec":["Durasi|45–60 menit","Jam layanan|09.00–17.00","Oli|Hingga 0,8 L"],"terms":"Untuk motor 110–150 cc. Suku cadang tambahan harus disetujui terlebih dahulu.","slug":"motor","format":"floating","version":"2026-12-08T05:19:00.699488+00:00"},{"id":"local-auto","group":"feed","title":"Paket detailing mobil","price":"Rp 650.000","unit":"mobil","area":"Lubuk Baja","shop":"Kilau Auto Studio","desc":"Paket meliputi cuci eksterior, poles satu tahap, wax pelindung, vakum kabin dan pembersihan dasbor. Mobil diperiksa bersama pemilik sebelum pengerjaan.","spec":["Durasi|4–5 jam","Kendaraan|Sedan & hatchback","Pengerjaan|Di studio"],"terms":"Harga untuk mobil ukuran kecil dan sedang. Perbaikan cat dan penyok terpisah.","slug":"mobil","format":"tile","version":"2026-12-01T06:50:05.843177+00:00"},{"id":"local-property","group":"feed","title":"Sewa apartemen berperabot","price":"Rp 3.800.000","unit":"bulan","area":"Bengkong","shop":"Sisi Kota Residence","desc":"Apartemen dengan ruang tamu, kamar tidur dan dapur ringkas. AC, lemari dan meja makan tersedia. Cocok untuk satu atau dua penghuni.","spec":["Luas|42 m²","Minimal sewa|3 bulan","Kamar tidur|1"],"terms":"Di luar biaya air dan listrik. Deposit satu bulan sewa.","slug":"apartemen","format":"landscape","version":"2026-12-01T06:50:05.843149+00:00"},{"id":"4e48d66b-eb2d-4bff-a91b-ffa4757e4b37","group":"feed","title":"Sewa sepeda keliling kota","price":"Rp 65.000","unit":"4 jam","area":"Batam Kota","shop":"Kayuh Batam","desc":"Sepeda kota untuk perjalanan santai. Termasuk helm dan kunci pengaman. Ambil dan kembalikan di titik yang sama.","spec":["Ambil mulai|07.00 WIB","Pengembalian|18.00 WIB","Tipe|Sepeda kota"],"terms":"Perpanjangan sesuai ketersediaan. Satu paket untuk satu pengguna.","slug":"sepeda","format":"landscape","version":"2026-12-11T10:06:26.882495+00:00"},{"id":"top-original","group":"feed","format":"top","slug":"belanja","title":"Belanja di Batam","desc":"Cari barang dengan kata kunci, lalu pilih kategori dan wilayah. Ketuk foto untuk memeriksa kondisi, harga, dan lokasi sebelum menghubungi penjual.","cta":"Jelajahi iklan","slide":0,"version":"2026-12-01T06:50:05.842115+00:00"},{"id":"top-original","group":"feed","format":"top","slug":"radar","title":"Radar CABUCI","desc":"Buka Radar dan masukkan barang incaran, misalnya “motor”. Pilih wilayah pencarian, lalu simpan. Ketuk pencarian yang tersimpan untuk melihat iklan yang sesuai.","cta":"Buka Radar","slide":1,"version":"2026-12-01T06:50:05.842115+00:00"},{"id":"top-original","group":"feed","format":"top","slug":"favorit","title":"Simpan favorit","desc":"Ketuk ikon hati pada iklan yang ingin Anda lihat lagi. Buka Favorit untuk membandingkan pilihan. Ketuk hati sekali lagi untuk menghapusnya dari koleksi. Favorit terpisah dari jumlah Suka.","cta":"Buka Favorit","slide":2,"version":"2026-12-01T06:50:05.842115+00:00"}];
+function showR6(body,bar,c,link,back,asset){
+ const guide=!!c.cta;
+ const e=element;
+ const pictures=guide?['/cabuci-top-0'+(c.slide+1)+'.jpg',...({radar:['motor0','motor2'],favorit:['apartemen0','sepeda0'],belanja:['sepeda0','mobil0']}[c.slug]).map(s=>'/cabuci-r6/'+s+'.webp')]:[0,1,2].map(i=>'/cabuci-r6/'+c.slug+i+'.webp');
+ body.style.padding='0 0 20px';
+ bar.lastElementChild.textContent=guide?'Panduan CABUCI':'Iklan simulasi';
+ const stage=e(body,'div','','position:relative;background:#081c37;display:grid;place-items:center;overflow:hidden');
+ const pad=e(body,'div','','padding:0 18px');
+ const thumbs=e(pad,'div','','display:flex;gap:8px;margin:12px 0 18px');
+ const ctl=[];
+ let current=0;
+ function show(i){
+  current=(i+4)%4;
+  stage.querySelector('video')?.pause();
+  stage.replaceChildren();
+  const vid=current===3;
+  const m=e(stage,vid?'video':'img','','width:100%;display:block;object-fit:contain;max-height:46dvh;'+(guide&&!current?'height:auto':'aspect-ratio:1'));
+  m.onerror=()=>{stage.replaceChildren();e(stage,'p','Media gagal dimuat.','color:white;padding:30px');button(stage,'Coba lagi',()=>show(current))};
+  if(vid){m.controls=true;m.playsInline=true;m.preload='metadata';m.src=asset('/cabuci-r6/'+c.slug+'.mp4');m.setAttribute('aria-label','Video '+c.title);m.play().catch(()=>{})}
+  else{
+   m.alt=c.title+' · Gambar '+(current+1);m.src=asset(pictures[current]);m.draggable=false;
+   if(!guide||current!==0)for(const dir of [-1,1]){
+    const b=button(stage,dir===1?'›':'‹',()=>show(current+dir));
+    b.style.cssText='position:absolute;'+(dir>0?'right':'left')+':8px;top:calc(50% - 20px);width:40px;height:40px;border-radius:50%;background:#092442a8;color:white;font:26px/1 system-ui;border:none;cursor:pointer';
+    b.setAttribute('aria-label',dir===1?'Berikutnya':'Sebelumnya')
+   }
+   if(!guide||current!==0)e(stage,'span',current+1+' / 4','position:absolute;bottom:9px;right:12px;background:#0d223cc9;color:white;padding:3px 10px;border-radius:18px;font-size:12px')
+  }
+  ctl.forEach((b,n)=>{b.setAttribute('aria-pressed',String(current===n));b.style.borderColor=n===current?'#0863ec':'#e5edf6'})
+ }
+ let start;
+ stage.ontouchstart=ev=>{start=ev.touches[0]};
+ stage.ontouchend=ev=>{if(!start||current===3)return;const dx=ev.changedTouches[0].clientX-start.clientX;if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(ev.changedTouches[0].clientY-start.clientY))show(current+(dx<0?1:-1));start=null};
+ for(let i=0;i<4;i++){
+  const b=button(thumbs,i===3?'▶  Video':'',()=>show(i));
+  b.style.cssText='cursor:pointer;height:54px;flex:1;overflow:hidden;border:2px solid transparent;border-radius:10px;background:#102c53;color:white;font:600 12px system-ui;padding:0';
+  b.setAttribute('aria-label',i===3?'Putar video':'Gambar '+(i+1));
+  if(i<3){const img=e(b,'img','','width:100%;height:100%;object-fit:cover');img.alt='';img.src=asset(pictures[i])}
+  ctl.push(b)
+ }
+ show(0);
+ if(!guide){
+  const price=e(pad,'div',c.price,'color:#075bd8;font-size:25px;font-weight:800;letter-spacing:-.6px');
+  e(price,'span',' / '+c.unit,'color:#556579;font-size:14px;font-weight:500')
+ }
+ e(pad,'h1',c.title,'margin:4px 0 10px;font-size:22px;line-height:1.22;font-weight:750;color:#10233e');
+ if(!guide){
+  e(pad,'div',c.shop+'  ·  '+c.area+', Batam','font-size:14px;color:#475e79;font-weight:600');
+  const specs=e(pad,'div','','display:flex;flex-wrap:wrap;gap:8px;margin:16px 0');
+  for(const line of c.spec){const [key,val]=line.split('|');const box=e(specs,'div',key,'flex:1 1 80px;background:#f1f6fd;padding:10px;border-radius:12px;font-size:12px;color:#526882');e(box,'strong',val,'display:block;color:#153654;font-size:14px;margin-top:4px')}
+ }
+ const para='line-height:1.6;font-size:15px;color:#344a61;margin:6px 0 14px;white-space:pre-line';
+ e(pad,'p',c.desc,para);
+ if(guide){
+  const b=button(pad,c.cta,()=>{back();window.dispatchEvent(new CustomEvent('cabuci-r6-guide',{detail:c.slug}))});
+  b.style.cssText+=';background:#095dd8;color:white;width:100%';
+ }else{
+  e(pad,'strong','Ketentuan');e(pad,'p',c.terms,para);
+  e(pad,'small','Simulasi dengan ilustrasi AI. Tidak menerima pemesanan atau pembayaran.','display:block;color:#70501f;background:#fff7e4;padding:10px;border-radius:10px;font-size:13px')
+ }
+ const actions=e(pad,'div','','display:flex;gap:8px;flex-wrap:wrap;margin-top:16px');
+ const field=e(pad,'div',link,'font-size:12px;color:#48617b;overflow-wrap:anywhere;margin-top:10px;user-select:all');
+ const copy=button(actions,'Salin tautan',async()=>{try{await navigator.clipboard.writeText(link);copy.textContent='Tersalin'}catch{window.getSelection()?.selectAllChildren(field);copy.textContent='Salin teks terpilih'}});
+ if(navigator.share)button(actions,'Bagikan',()=>navigator.share({title:c.title,url:link}).catch(()=>{}))
 }

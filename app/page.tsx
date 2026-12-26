@@ -2758,6 +2758,16 @@ export default function CabuciApp() {
     if (target.tab === "home") { setSelectedCategory(target.category); setSearchQuery(""); changeTab("home"); setPromoVisit(n=>n+1); }
     else changeTab(target.tab);
   }
+  useEffect(()=>{
+    function openGuide(ev:Event){
+      const name=(ev as CustomEvent).detail;
+      if(name==="radar")changeTab("radar");
+      if(name==="favorit")changeTab("favorites");
+      if(name==="belanja"){setSearchQuery("");setSelectedCategory("semua");setSelectedDistrict(ALL_DISTRICT);changeTab("home");window.scrollTo({top:0,behavior:"auto"})}
+    }
+    window.addEventListener("cabuci-r6-guide",openGuide);
+    return ()=>window.removeEventListener("cabuci-r6-guide",openGuide);
+  });
   function changeTab(tab: TabType, section: SmartSection = "radar") {
     if (busy) return;
     if (tab === "radar") setSmartSection(section);
