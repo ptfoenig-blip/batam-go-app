@@ -11,7 +11,10 @@ function reply(data: object, status = 200) {
   return Response.json(data, {status, headers: {'Cache-Control':'private, no-store, max-age=0','Vary':'Cookie','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'}});
 }
 const fail = (code: string, status: number) => reply({ok:false,code},status);
-export async function GET(req: Request) {
+export async function GET(){
+  return Response.json({ok:false,code:"seller_promotion_disabled",error:"Promosi berbayar penjual dinonaktifkan."},{status:403,headers:{"Cache-Control":"no-store"}});
+}
+async function archived_GET(req: Request) {
   const url = new URL(req.url);
   if (process.env.VERCEL_ENV !== 'preview' || process.env.VERCEL_GIT_COMMIT_REF !== 'mobile' || url.origin !== ORIGIN) return fail('scope_forbidden',404);
   const origin = req.headers.get('origin'), site = req.headers.get('sec-fetch-site');

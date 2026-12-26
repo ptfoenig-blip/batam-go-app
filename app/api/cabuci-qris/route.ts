@@ -163,7 +163,10 @@ async function readBody(req: Request) {
   } as const;
 }
 
-export async function POST(req: Request) {
+export async function POST(){
+  return Response.json({ok:false,code:"seller_promotion_disabled",error:"Promosi berbayar penjual dinonaktifkan."},{status:403,headers:{"Cache-Control":"no-store"}});
+}
+async function archived_POST(req: Request) {
   // Fail closed. Sandbox checkout is disabled
   // unless all preview gates are explicitly enabled.
   if (!previewAllowed(req) ||

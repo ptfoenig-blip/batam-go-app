@@ -63,6 +63,14 @@ function render(group,id,own){
      }
      return;
    }
+   const catalog=[{"group":"popup","id":"471d2bcd-f47b-4bf0-81e4-87da1494f32f","format":"opening","version":"2026-12-08T03:38:59.404958+00:00","shop":"Pesisir Stay Batam","location":"Nongsa","price":"1680000/2 malam","description":"Nikmati pengalaman menginap di vila privat di kawasan Nongsa, Batam. Tersedia dua kamar tidur, ruang keluarga, dapur lengkap, WiFi gratis, AC, area parkir dan sarapan untuk empat orang. Cocok untuk liburan keluarga dan akhir pekan.","terms":"Paket berlaku untuk 2 malam dan maksimal 4 orang. Check-in pukul 14.00 WIB dan check-out pukul 11.00 WIB. Iklan simulasi CABUCI, tidak menerima pemesanan aktual."}];
+   const adFormat=popup?a.placement:(a.format==='strip'?'landscape':a.format);
+   const match=location.origin==="https://batam-go-app-git-mobile-batam-go.vercel.app"&&catalog.find(item=>item.group===group&&item.id===a.id&&item.version===a.updated_at&&item.format===adFormat);
+   if(match?.listing){
+     const dest=new URL('/',location.origin);
+     dest.searchParams.set('listing',match.listing);
+     location.replace(dest.href);return;
+   }
    const gallery=element(body,'div','','display:grid;grid-auto-flow:column;grid-auto-columns:100%;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;border-radius:14px');
    function media(src,video=false){
     const m=element(gallery,video?'video':'img','','width:100%;max-height:52dvh;object-fit:contain;scroll-snap-align:start;background:#f4f7fb');
@@ -72,6 +80,15 @@ function render(group,id,own){
    }
    element(body,'h1',a.title,'font-size:23px;font-weight:750;line-height:1.25;margin:16px 0 10px');
    if(a.description)element(body,'p',a.description,'white-space:pre-line;color:#33465e;margin:0 0 18px');
+   if(match?.shop){
+    element(body,'h2',match.price,'font-size:22px;color:#095dd3;font-weight:800;margin:14px 0');
+    element(body,'strong',match.shop);
+    element(body,'p',match.location,'color:#44617e;margin:4px 0 18px');
+    element(body,'h3','Detail penawaran','font-weight:700');
+    element(body,'p',match.description,'white-space:pre-wrap;margin:6px 0 18px');
+    element(body,'h3','Ketentuan','font-weight:700');
+    element(body,'p',match.terms,'white-space:pre-wrap;margin:6px 0 18px');
+   }
    const action=element(body,'div','','display:flex;gap:8px;flex-wrap:wrap;margin-top:16px');
    const link=location.origin+location.pathname+prefix+group+'/'+encodeURIComponent(id);
    const field=element(body,'input','','width:100%;box-sizing:border-box;font:13px system-ui;padding:12px 0;color:#405a78;background:white;border:0');
