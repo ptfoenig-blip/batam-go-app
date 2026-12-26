@@ -1,3 +1,4 @@
+import {previewDetail} from './cabuci-ad-preview';
 const api='/api/cabuci-ads';
 const prefix='#iklan-bisnis/';
 let active;
@@ -52,6 +53,16 @@ function render(group,id,own){
    body.replaceChildren();
    if(rows.length!==1){element(body,'p','Iklan ini sudah tidak tersedia.');return}
    const a=rows[0];
+   if(location.origin==='https://batam-go-app-git-mobile-batam-go.vercel.app' &&
+      new URLSearchParams(location.search).get('simulasi')==='iklan' &&
+      previewDetail(body,bar,group,id,back)){
+     d.style.maxHeight='100dvh';d.style.borderRadius=innerWidth<=480?'0':'20px';
+     if(a.ends_at){
+       const stop=()=>{if(active!==state)return;const ms=Date.parse(a.ends_at)-Date.now();
+       if(ms<=0)back();else state.timer=setTimeout(stop,Math.min(ms,86400000))};stop()
+     }
+     return;
+   }
    const gallery=element(body,'div','','display:grid;grid-auto-flow:column;grid-auto-columns:100%;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;border-radius:14px');
    function media(src,video=false){
     const m=element(gallery,video?'video':'img','','width:100%;max-height:52dvh;object-fit:contain;scroll-snap-align:start;background:#f4f7fb');
