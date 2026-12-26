@@ -110,7 +110,7 @@ export default function CabuciPopupDelivery({eligible,context,onTarget}:{eligibl
    if(p==='floating'&&(reason==='close'||reason==='click')){const policy=config?.policies.find(x=>x.placement===p);if(policy)try{const s=read(policy,Date.now());s.dismissed=true;write(p,s);}catch{}}
    if(reason==='broken')failed.set(d.ad.id+':'+d.ad.updated_at,Date.now()+30000);
    current.current[p]=null;publish();
-   if(reason==='click')latest.current.onTarget(d.ad.target);
+   if(reason==='click')openCabuciDetail("popup",d.ad.id);
   };stop.current=close;
   const activity=()=>{lastActivity=Date.now();};
   const visibility=()=>{
@@ -184,3 +184,5 @@ export default function CabuciPopupDelivery({eligible,context,onTarget}:{eligibl
  </dialog>;
  return floatingNode;
 }
+
+import {openCabuciDetail} from './cabuci-business-detail';
