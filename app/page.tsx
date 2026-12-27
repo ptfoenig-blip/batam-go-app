@@ -387,7 +387,7 @@ const DEMO_ADS: AdItem[] = DEMO_PHOTOS.flatMap((photo, i): AdItem[] => {
     views: 0, waClicks: 0,
     description: `${photo.description}
 
-Harga dan wilayah hanya simulasi. Foto stok Pexels, bukan foto objek penjual atau bukti lokasi. Sumber: ${photo.origin}`,
+Harga dan wilayah merupakan referensi. Foto stok Pexels, bukan foto objek penjual atau bukti lokasi. Sumber: ${photo.origin}`,
     image: photo.image, images: [photo.image], moderationStatus: "approved", availability: "Available",
     objectChecked: false, ownershipDocsReviewed: false, isPriority: i === 0,
   }];
@@ -898,7 +898,7 @@ function LiveDetailModal({id, favorite, onFavorite, onClose, onChat}: {id:string
   async function shareListing() {
     if (!detail) return;
     if (typeof navigator.share !== "function") {await copyLink();return;}
-    try {await navigator.share({title:(STAGING_TEST_IDS.has(id)?"Uji coba · ":"")+detail.title,text:fmtRp(detail.price)+" · "+detail.district,url:shareUrl()});}
+    try {await navigator.share({title:(STAGING_TEST_IDS.has(id)?"Referensi · ":"")+detail.title,text:fmtRp(detail.price)+" · "+detail.district,url:shareUrl()});}
     catch (error) {if (!(error instanceof Error && error.name === "AbortError")) await copyLink();}
   }
   return <Modal title="Detail iklan" onClose={onClose}>
@@ -913,7 +913,7 @@ function LiveDetailModal({id, favorite, onFavorite, onClose, onChat}: {id:string
       {detail.photos.length>1 && <div className="grid grid-cols-5 gap-2">{detail.photos.map((src,i)=><button type="button" key={src} aria-label={`Lihat foto ${i+1}`} aria-pressed={i===index} onClick={()=>setIndex(i)} className={`overflow-hidden rounded-lg border-2 ${i===index?"border-blue-600":"border-transparent"}`}><Photo src={src} alt={`Foto ${i+1}`} className="aspect-square w-full object-cover"/></button>)}</div>}
       <div className="space-y-1"><p className="text-2xl font-extrabold text-blue-700">{fmtRp(detail.price)}</p><h3 className="break-words text-lg font-bold">{detail.title}</h3><p className="text-xs text-slate-500">{detail.district} · {detail.category}</p></div>
       <SellerCard key={id} listing={id}/>
-      {STAGING_TEST_IDS.has(id) && <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-900">Iklan uji coba. Barang tidak untuk dijual.</p>}
+      {STAGING_TEST_IDS.has(id) && <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-900">Katalog referensi. Barang tidak untuk dijual.</p>}
       <section className="space-y-2 border-t border-slate-200 pt-3"><h4 className="font-bold text-sm">Deskripsi barang</h4><p className="whitespace-pre-wrap break-words text-sm text-slate-700">{detail.description}</p></section>
       <div className="grid grid-cols-2 gap-2"><button type="button" className={secondary} aria-pressed={favorite} onClick={onFavorite}>{favorite?"Hapus favorit":"Simpan favorit"}</button>{!viaBusiness8 && <button type="button" className={secondary} onClick={()=>void copyLink()}>Salin link</button>}</div>
       <button type="button" className={primary} onClick={()=>onChat(detail)}>Chat penjual</button>
@@ -3078,7 +3078,7 @@ export default function CabuciApp() {
               if (entry.kind === "promo") return <FeedPromoCard key={`promo:${entry.promo.id}`} promo={entry.promo} onActivate={activateFeedPromo} context={audienceContext} />;
               const ad = entry.ad;
               return <HomeListingCard likeControl={"publishedAt" in ad && "likes" in ad && (ad as MarketplaceItem).likes>=0 && !isDemoListing(ad)?<RegularLike ad={ad as MarketplaceItem} refresh={marketplace.retry} login={()=>beginAuthentication("account")}/>:null} key={`listing:${ad.id}`} ad={ad} compact={activeTab === "home" && compactWidths[entryIndex]} favorite={favorites.includes(ad.id)} demo={isDemoListing(ad)} test={STAGING_TEST_IDS.has(ad.id)} fast={entryIndex<2} onOpen={()=>openListing(ad)} onFavorite={()=>toggleFavorite(ad.id)}/>; })}</div>}
-            {filteredAds.some(isDemoListing) && <p className="cabuci-catalog-note">Iklan berlabel Contoh adalah ilustrasi, bukan barang yang dijual.</p>}
+            {filteredAds.some(isDemoListing) && <p className="cabuci-catalog-note">Iklan berlabel Contoh merupakan referensi, bukan penawaran barang.</p>}
             {marketplace.error && <div role="status" className="space-y-2"><p className="text-xs text-slate-600">Iklan aktual belum dapat dimuat.</p><button type="button" className={`${secondary} w-full`} onClick={() => marketplace.cursor ? void marketplace.more() : marketplace.retry()}>Coba lagi</button></div>}
             {!marketplace.error && marketplace.cursor && <button type="button" className={`${secondary} w-full`} disabled={marketplace.loading} onClick={() => void marketplace.more()}>{marketplace.loading ? "Memuat…" : "Muat lebih banyak"}</button>}
           </>}
@@ -3248,7 +3248,7 @@ export default function CabuciApp() {
 
             {sellSaved && (
               <section
-                aria-label="Preview iklan"
+                aria-label="Lihat iklan"
                 className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4">
 
                 <div className="rounded-xl bg-emerald-50 p-3">

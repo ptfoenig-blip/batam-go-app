@@ -22,7 +22,7 @@ function showOffer(host,a,url,exit){
  const idx=a.shop.split(' ').slice(0,2).map(t=>t[0]).join('');
  root.innerHTML='<style>'+style+'</style>'+ `
  <article class="sheet">
- <header><button class="round" id="exit" aria-label="Kembali">${icon('back')}</button><b>Detail iklan</b><span class="pill">Simulasi</span></header>
+ <header><button class="round" id="exit" aria-label="Kembali">${icon('back')}</button><b>Detail iklan</b><span class="pill">Referensi</span></header>
  <div class="scroll">
  <div class="photo"><img id="hero" alt="${a.title}"><span id="count"></span><span class="paid">Bersponsor</span>
  ${a.photos.length>1?'<button class="round" id="prev" aria-label="Sebelumnya">'+icon('back')+'</button><button class="round" id="next" aria-label="Selanjutnya">'+icon('next')+'</button>':''}</div>
@@ -34,12 +34,12 @@ function showOffer(host,a,url,exit){
  <div class="seller"><b class="avatar">${idx}</b><div><b>${a.shop}</b><small>Pengiklan bisnis · ${a.area}</small></div></div>
  <h2>Deskripsi</h2><p>${a.desc}</p>
  <h2>Ketentuan penawaran</h2><p>${a.terms}</p>
- <div class="notice">Contoh iklan. Foto ilustrasi, harga dan nama usaha fiktif. Tidak ada pemesanan atau pembayaran.</div>
+ <div class="notice">Materi referensi. Foto, harga dan nama usaha bukan penawaran aktual. Tidak ada pemesanan atau pembayaran.</div>
  <label>Tautan iklan<input readonly aria-label="Tautan iklan"></label>
  </div></div>
  <footer><button id="fav" aria-label="Simpan favorit">${icon('heart')}</button><button id="copy">${icon('link')} Salin link</button><button class="blue" id="chat">${icon('chat')} Chat</button></footer>
  </article>`;
- if(location.protocol==='file:'){url=location.hash;find('label').firstChild.textContent='Kode tautan lokal · berlaku di file simulasi ini'}find('input').value=url;find('input').onclick=e=>e.target.select();
+ if(location.protocol==='file:'){url=location.hash;find('label').firstChild.textContent='Tautan referensi lokal'}find('input').value=url;find('input').onclick=e=>e.target.select();
  const thumbs=[...root.querySelectorAll('.thumbs button')];let pos=0;
  function slide(i){pos=(i+a.photos.length)%a.photos.length;find('#hero').src=pic(a.photos[pos]);find('#count').textContent=(pos+1)+' / '+a.photos.length;thumbs.forEach((b,n)=>b.setAttribute('aria-pressed',String(n===pos)))}
  slide(0);thumbs.forEach((b,i)=>b.onclick=()=>slide(i));
@@ -51,12 +51,12 @@ function showOffer(host,a,url,exit){
  find('#copy').onclick=async e=>{const b=e.currentTarget;try{await navigator.clipboard.writeText(url);b.textContent='Tersalin'}catch{find('input').focus();find('input').select();b.textContent='Salin manual'}};
  find('#chat').onclick=()=>{
  const box=document.createElement('section');box.className='chat';root.append(box);
- box.innerHTML=`<header><button class="round" aria-label="Kembali ke iklan">${icon('back')}</button><b>${a.shop}</b></header><div class="notice">Simulasi chat · Pesan hanya tampil di perangkat ini.</div><div class="talk" aria-live="polite"></div><button class="suggest"></button><form><input required maxlength="450" aria-label="Pesan" placeholder="Tulis pesan…"><button class="blue">Kirim</button></form>`;
+ box.innerHTML=`<header><button class="round" aria-label="Kembali ke iklan">${icon('back')}</button><b>${a.shop}</b></header><div class="notice">Panduan chat · Pesan hanya tampil di perangkat ini.</div><div class="talk" aria-live="polite"></div><button class="suggest"></button><form><input required maxlength="450" aria-label="Pesan" placeholder="Tulis pesan…"><button class="blue">Kirim</button></form>`;
  box.querySelector('header button').onclick=()=>{box.remove();find('#chat').focus()};
  const talk=box.querySelector('.talk'),q=box.querySelector('.suggest'),input=box.querySelector('input');
  function say(t,mine=false){const p=document.createElement('p');p.className=mine?'mine':'';p.textContent=t;talk.append(p);talk.scrollTop=talk.scrollHeight}
  say('Halo! Ada yang ingin ditanyakan tentang '+a.title.toLowerCase()+'?');q.textContent=a.question;q.onclick=()=>{input.value=a.question;input.focus()};
- box.querySelector('form').onsubmit=e=>{e.preventDefault();const t=input.value.trim();if(!t)return;say(t,true);input.value='';q.hidden=true;say(t===a.question?a.answer:/harga|berapa|biaya/i.test(t)?a.price+' per '+a.unit+'. '+a.terms:/lokasi|mana|alamat/i.test(t)?'Lokasi kami di '+a.area+', Batam.':'Ini balasan simulasi. Anda bisa menanyakan harga atau lokasi.')};
+ box.querySelector('form').onsubmit=e=>{e.preventDefault();const t=input.value.trim();if(!t)return;say(t,true);input.value='';q.hidden=true;say(t===a.question?a.answer:/harga|berapa|biaya/i.test(t)?a.price+' per '+a.unit+'. '+a.terms:/lokasi|mana|alamat/i.test(t)?'Lokasi kami di '+a.area+', Batam.':'Ini balasan otomatis untuk panduan chat. Anda bisa menanyakan harga atau lokasi.')};
  };
 }
 

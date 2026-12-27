@@ -23,11 +23,11 @@ export function FeedCreative({promo,imageNode}:{promo:{id?:string;version9?:stri
  <small style={{position:'absolute',top:7,left:7,color:'white',background:'#0a2343c9',fontSize:10,padding:'3px 6px',borderRadius:6,pointerEvents:'none'}}>Iklan</small></span>
  <span style={{padding:'9px 11px',minWidth:0,lineHeight:1.25,display:'grid',gap:5,fontSize:14}}>
  <strong className="cb-text9">{card?.title||promo.title}</strong>
- {card?<><b style={{color:'#075bd8',fontSize:16}}>{card.price}</b><small>{card.area} · Simulasi</small></>:<><small className="cb-text9">{promo.description}</small><b style={{color:'#075bd8',fontSize:12,overflow:'hidden',whiteSpace:'nowrap',textOverflow:'ellipsis'}}>{promo.cta||'Lihat detail'} ›</b></>}
+ {card?<><b style={{color:'#075bd8',fontSize:16}}>{card.price}</b><small>{card.area} · Referensi</small></>:<><small className="cb-text9">{promo.description}</small><b style={{color:'#075bd8',fontSize:12,overflow:'hidden',whiteSpace:'nowrap',textOverflow:'ellipsis'}}>{promo.cta||'Lihat detail'} ›</b></>}
  </span></span>
  }
  return <>
-      <span className="cabuci-feed-promo-badge">PROMO CABUCI</span>
+      <span className="cabuci-feed-promo-badge">IKLAN CABUCI</span>
       {imageNode??<PromoArtwork format={promo.format}/>}
       <span className="cabuci-feed-promo-copy"><strong>{promo.title}</strong><span>{promo.description}</span><span className="cabuci-feed-promo-cta">{promo.cta} <span aria-hidden="true">›</span></span></span>
 </>;}

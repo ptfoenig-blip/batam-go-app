@@ -84,7 +84,7 @@ function render(group,id,own){
      }
      return;
    }
-   const catalog=[{"group":"popup","id":"471d2bcd-f47b-4bf0-81e4-87da1494f32f","format":"opening","version":"2026-12-08T03:38:59.404958+00:00","shop":"Pesisir Stay Batam","location":"Nongsa","price":"1680000/2 malam","description":"Nikmati pengalaman menginap di vila privat di kawasan Nongsa, Batam. Tersedia dua kamar tidur, ruang keluarga, dapur lengkap, WiFi gratis, AC, area parkir dan sarapan untuk empat orang. Cocok untuk liburan keluarga dan akhir pekan.","terms":"Paket berlaku untuk 2 malam dan maksimal 4 orang. Check-in pukul 14.00 WIB dan check-out pukul 11.00 WIB. Iklan simulasi CABUCI, tidak menerima pemesanan aktual."}];
+   const catalog=[{"group":"popup","id":"471d2bcd-f47b-4bf0-81e4-87da1494f32f","format":"opening","version":"2026-12-08T03:38:59.404958+00:00","shop":"Pesisir Stay Batam","location":"Nongsa","price":"1680000/2 malam","description":"Nikmati pengalaman menginap di vila privat di kawasan Nongsa, Batam. Tersedia dua kamar tidur, ruang keluarga, dapur lengkap, WiFi gratis, AC, area parkir dan sarapan untuk empat orang. Cocok untuk liburan keluarga dan akhir pekan.","terms":"Paket berlaku untuk 2 malam dan maksimal 4 orang. Check-in pukul 14.00 WIB dan check-out pukul 11.00 WIB. Materi referensi CABUCI, tidak menerima pemesanan aktual."}];
    const adFormat=popup?a.placement:(a.format==='strip'?'landscape':a.format);
    const match=location.origin==="https://batam-go-app-git-mobile-batam-go.vercel.app"&&catalog.find(item=>item.group===group&&item.id===a.id&&item.version===a.updated_at&&item.format===adFormat);
    if(id!=='top-original'){
@@ -211,7 +211,7 @@ async function present11({a,group,request,body,bar,d,state,own,match,load}){
    sources=Array.from({length:Math.min(4,a.slider.count)},(_,i)=>file(api+'?'+new URLSearchParams({slider_image:a.id,slide:String(i),version:a.slider.version})))
   }else if(sample){
    simulation=true;title=sample.title;meta=[match?.shop||sample.shop,match?.location||sample.area].filter(Boolean).join(' · ');
-   info=[sample.price+' / '+sample.unit,match?.description||sample.desc,...sample.spec.map(x=>x.replace('|',' · ')),match?.terms||sample.terms,'Simulasi CABUCI. Tidak menerima pemesanan atau pembayaran.'];
+   info=[sample.price+' / '+sample.unit,match?.description||sample.desc,...sample.spec.map(x=>x.replace('|',' · ')),match?.terms||sample.terms,'Materi referensi CABUCI. Tidak menerima pemesanan atau pembayaran.'];
    sources=sample.slug==='motor'?[file('/cabuci-r6/motor.mp4',true)]:[0,1,2].map(i=>file('/cabuci-r6/'+sample.slug+i+'.webp'))
   }else if(popup){
    const item=await request(api,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'popup_delivery_media',id:a.id,version:a.updated_at,district,category})});
@@ -220,7 +220,7 @@ async function present11({a,group,request,body,bar,d,state,own,match,load}){
   }else if(a.image_hash)sources=[file(api+'?image='+encodeURIComponent(a.id)+'&v='+encodeURIComponent(a.updated_at))]
  }
  if(!alive())return;
- bar.lastElementChild.textContent=simulation?'Iklan simulasi':'Iklan bisnis';
+ bar.lastElementChild.textContent=simulation?'Referensi iklan':'Iklan bisnis';
  const slides=sources.filter((x,i)=>x.video===sources[0].video&&sources.findIndex(y=>y.src===x.src)===i);
  let timer,stopped=matchMedia('(prefers-reduced-motion: reduce)').matches,idx=0,media,disposed=false;
  const failed=new Set();
@@ -388,7 +388,7 @@ function showR6(body,bar,c,link,back,asset){
  const e=element;
  const pictures=guide?['/cabuci-top-0'+(c.slide+1)+'.jpg',...({radar:['motor0','motor2'],favorit:['apartemen0','sepeda0'],belanja:['sepeda0','mobil0']}[c.slug]).map(s=>'/cabuci-r6/'+s+'.webp')]:[0,1,2].map(i=>'/cabuci-r6/'+c.slug+i+'.webp');
  body.style.padding='0 0 20px';
- bar.lastElementChild.textContent=guide?'Panduan CABUCI':'Iklan simulasi';
+ bar.lastElementChild.textContent=guide?'Panduan CABUCI':'Referensi iklan';
  const stage=e(body,'div','','position:relative;background:#081c37;display:grid;place-items:center;overflow:hidden');
  const pad=e(body,'div','','padding:0 18px');
  gallery10(stage,pictures.map(src=>({src:asset(src),video:false})),c.title);
@@ -409,7 +409,7 @@ function showR6(body,bar,c,link,back,asset){
   b.style.cssText+=';background:#095dd8;color:white;width:100%';
  }else{
   const terms=e(pad,'details','','margin:14px 0');e(terms,'summary','Ketentuan','cursor:pointer;font-weight:700');e(terms,'p',c.terms,para);
-  e(pad,'small','Simulasi dengan ilustrasi AI. Tidak menerima pemesanan atau pembayaran.','display:block;color:#70501f;background:#fff7e4;padding:10px;border-radius:10px;font-size:13px')
+  e(pad,'small','Materi referensi dengan gambar AI. Tidak menerima pemesanan atau pembayaran.','display:block;color:#70501f;background:#fff7e4;padding:10px;border-radius:10px;font-size:13px')
  }
 
 }
