@@ -403,7 +403,7 @@ async function liveMmMap(client:ReturnType<typeof db>,placement:MmPlace,ids:stri
 }
 function uniqueMedia10(list:MmMedia[]){
  const seen=new Set<string>()
- return list.filter(m=>{if(!m?.sha256||seen.has(m.sha256))return false;seen.add(m.sha256);return true})
+ return list.filter(m=>{if(!m?.sha256||(m.kind==="video")!==(list[0]?.kind==="video")||seen.has(m.sha256))return false;seen.add(m.sha256);return true})
 }
 async function mmLiveMedia(req:Request){
  if(!sponsorAdminPreview(req)||req.headers.get('sec-fetch-site')==='cross-site')throw new ApiError('Tidak tersedia.',404);

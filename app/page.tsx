@@ -685,7 +685,7 @@ function useAdVisibility<T extends HTMLElement>(id:string|undefined,enabled:bool
 }
 function FeedPromoCard({ promo, onActivate, context }: { promo: FeedPromo; onActivate: (target: PromoTarget) => void; context:AdContext }) {
   const visibilityRef=useAdVisibility<HTMLElement>(promo.id,true,context,promo.frequencyCap);
-  return <HomePromoCard promo={promo} cardRef={visibilityRef} onOpen={()=>{trackAd(promo.id,"click",context);openCabuciDetail("feed",promo.id);}}>{<FeedCreative promo={promo} imageNode={promo.mm ? <LiveMultimedia key={promo.mm.snapshot} id={promo.id} placement="commercial_feed" config={promo.mm} context={context} alt={promo.title} className="cabuci-feed-promo-art cabuci-custom-promo-art" fallback={promo.image?<img src={promo.image} alt={promo.title} className="cabuci-slider-image" loading="lazy"/>:undefined}/> : promo.slider&&(!promo.slider.demo||sample10(promo.id,promo.version9)) ? <CommercialSliderArt key={promo.slider.version} id={promo.id} sample={sample10(promo.id,promo.version9)} config={promo.slider} alt={promo.title} className="cabuci-feed-promo-art cabuci-custom-promo-art" fallback={promo.image}/> : promo.image ? <Photo key={promo.image} src={promo.image} alt={promo.title} className="cabuci-feed-promo-art cabuci-custom-promo-art" /> : undefined} />}</HomePromoCard>;
+  return <HomePromoCard promo={promo} cardRef={visibilityRef} onOpen={()=>{trackAd(promo.id,"click",context);(["local-sell","local-favorites","local-radar"].includes(promo.id)?onActivate(promo.target):openCabuciDetail("feed",promo.id));}}>{<FeedCreative promo={promo} imageNode={promo.mm ? <LiveMultimedia key={promo.mm.snapshot} id={promo.id} placement="commercial_feed" config={promo.mm} context={context} alt={promo.title} className="cabuci-feed-promo-art cabuci-custom-promo-art" fallback={promo.image?<img src={promo.image} alt={promo.title} className="cabuci-slider-image" loading="lazy"/>:undefined}/> : promo.slider&&(!promo.slider.demo||sample10(promo.id,promo.version9)) ? <CommercialSliderArt key={promo.slider.version} id={promo.id} sample={sample10(promo.id,promo.version9)} config={promo.slider} alt={promo.title} className="cabuci-feed-promo-art cabuci-custom-promo-art" fallback={promo.image}/> : promo.image ? <Photo key={promo.image} src={promo.image} alt={promo.title} className="cabuci-feed-promo-art cabuci-custom-promo-art" /> : undefined} />}</HomePromoCard>;
 }
 
 const field = "w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500";
@@ -2730,7 +2730,7 @@ export default function CabuciApp() {
   const showFeedPromos = activeTab === "home" && !onlyFavorites && !searchQuery.trim();
   const audienceContext=useMemo(()=>adContext(canonicalDistrict(selectedDistrict),selectedCategory),[selectedDistrict,selectedCategory]);
   // Capture counts when context or eligible inventory changes, not while scrolling.
-  const eligibleCampaigns=useMemo(()=>{if(!campaigns.length)return [];const counts=readCapCounts();return campaigns.filter(c=>matchesAudience(c,audienceContext)&&(!(c.frequency_cap??0)||(counts[c.id]??0)<(c.frequency_cap??0)));},[campaigns,audienceContext,feedSeed,showFeedPromos]);
+  const eligibleCampaigns=useMemo(()=>{if(!campaigns.length)return [];const counts=readCapCounts();return campaigns.filter(c=>ready11(c)&&matchesAudience(c,audienceContext)&&(!(c.frequency_cap??0)||(counts[c.id]??0)<(c.frequency_cap??0)));},[campaigns,audienceContext,feedSeed,showFeedPromos]);
   const feedCampaigns = useMemo(()=>eligibleCampaigns.filter(c=>c.format!=="top").map(asPromo),[eligibleCampaigns]);
   const topCampaign = useMemo(()=>chooseCampaigns(eligibleCampaigns.filter(c=>c.format==="top").map(c=>({...c,relevanceWeight:audienceWeight(c)})), 1, feedRandom(feedSeed ^ 0x35a827))[0], [eligibleCampaigns,feedSeed]);
   const material7=useTopMaterial(topCampaign);
@@ -3415,3 +3415,4 @@ export default function CabuciApp() {
 import {openCabuciDetail} from './cabuci-business-detail';
 
 import {FlexTop,useTopMaterial} from "./cabuci-flex-top7";
+import {ready11} from './cabuci-business-detail';

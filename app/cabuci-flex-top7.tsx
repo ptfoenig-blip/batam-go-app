@@ -12,7 +12,8 @@ export function useTopMaterial(c?:Campaign){
 }
 export function FlexTop({item,buttonRef,track}:{item:Material;buttonRef:Ref<HTMLButtonElement>;track:()=>void}){
  const [pos,setPos]=useState(0),[paused,pause]=useState(false),[visible,setVisible]=useState(false)
- item={...item,files:item.layout==='slides'?Array.from(new Set(item.files)):item.files}
+ const chosen11=Array.from(new Set(item.files.filter(src=>src.endsWith('.mp4')===item.files[0]?.endsWith('.mp4'))))
+ item={...item,files:chosen11,layout:chosen11.length===1?'one':item.layout}
  const root=useRef<HTMLDivElement>(null)
  useEffect(()=>{const el=root.current;if(!el)return
  const observer=new IntersectionObserver(es=>setVisible(es[0].intersectionRatio>=.5),{threshold:.5});observer.observe(el);return()=>observer.disconnect()},[])

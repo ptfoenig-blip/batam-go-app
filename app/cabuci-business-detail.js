@@ -10,6 +10,7 @@ function destination8(raw){
  }catch{return null}
 }
 import {previewDetail} from './cabuci-ad-preview';
+const listing11=[];
 const api='/api/cabuci-ads';
 const prefix='#iklan-bisnis/';
 let active;
@@ -25,7 +26,7 @@ function button(parent,text,click){
 }
 function hide(){
  if(!active)return;
- const old=active;active=null;old.stop10?.();old.abort.abort();clearTimeout(old.timer);
+ const old=active;active=null;old.unlock11?.();old.stop10?.();old.abort.abort();clearTimeout(old.timer);
  old.dialog.querySelectorAll('video').forEach(v=>v.pause());old.dialog.close();old.dialog.remove();document.body.style.overflow=old.overflow;
  if(old.focus?.isConnected)old.focus.focus?.({preventScroll:true});
 }
@@ -72,21 +73,9 @@ function render(group,id,own){
    body.replaceChildren();
    if(rows.length!==1){element(body,'p','Iklan ini sudah tidak tersedia.');return}
    const a=rows[0];
-   if(own && a.updated_at && id!=='top-original' && location.origin==='https://batam-go-app-git-mobile-batam-go.vercel.app'){
-    const fmt=popup?a.placement:(a.format==='strip'?'landscape':a.format);
-    const entry=links8.find(x=>x.group===group&&x.id===id&&x.version===a.updated_at&&x.format===fmt);
-    const target=entry&&destination8(entry.url);
-    if(target){
-     const go=()=>{if(active!==state)return;if(a.ends_at&&Date.now()>=Date.parse(a.ends_at)){back();return}
-      const el=element(body,'a','','display:none');el.rel='noopener noreferrer sponsored nofollow';el.referrerPolicy='no-referrer';el.href=target.url;
-      history.replaceState(history.state,'',location.pathname+location.search);hide();document.body.append(el);el.click();el.remove()
-     };
-     go();return
-    }
-   }
    if(!a.updated_at){element(body,"p","Iklan ini perlu diperbarui.");return}
    if(location.origin==='https://batam-go-app-git-mobile-batam-go.vercel.app' &&
-      new URLSearchParams(location.search).get('simulasi')==='iklan' && !catalogR6.some(x=>x.id===id) &&
+      id==='top-original' && new URLSearchParams(location.search).get('simulasi')==='iklan' && !catalogR6.some(x=>x.id===id) &&
       previewDetail(body,bar,group,id,back)){
      d.style.maxHeight='100dvh';d.style.borderRadius=innerWidth<=480?'0':'20px';
      if(a.ends_at){
@@ -98,29 +87,8 @@ function render(group,id,own){
    const catalog=[{"group":"popup","id":"471d2bcd-f47b-4bf0-81e4-87da1494f32f","format":"opening","version":"2026-12-08T03:38:59.404958+00:00","shop":"Pesisir Stay Batam","location":"Nongsa","price":"1680000/2 malam","description":"Nikmati pengalaman menginap di vila privat di kawasan Nongsa, Batam. Tersedia dua kamar tidur, ruang keluarga, dapur lengkap, WiFi gratis, AC, area parkir dan sarapan untuk empat orang. Cocok untuk liburan keluarga dan akhir pekan.","terms":"Paket berlaku untuk 2 malam dan maksimal 4 orang. Check-in pukul 14.00 WIB dan check-out pukul 11.00 WIB. Iklan simulasi CABUCI, tidak menerima pemesanan aktual."}];
    const adFormat=popup?a.placement:(a.format==='strip'?'landscape':a.format);
    const match=location.origin==="https://batam-go-app-git-mobile-batam-go.vercel.app"&&catalog.find(item=>item.group===group&&item.id===a.id&&item.version===a.updated_at&&item.format===adFormat);
-   if(match?.listing){
-     const dest=new URL('/',location.origin);
-     dest.searchParams.set('listing',match.listing);dest.searchParams.set('via','business');
-     location.replace(dest.href);return;
-   }
-   const flex7=location.origin==='https://batam-go-app-git-mobile-batam-go.vercel.app'&&group==='feed'&&a.format==='top'&&flexCatalog7.find(c=>c.id===id&&c.version===a.updated_at);
-   if(flex7){
-    const info=flex7;
-    if(Date.now()>=info.until){element(body,'p','Masa tayang sudah berakhir.');return}
-    if(info.listing){location.replace(info.listing+"&via=business");return}
-    const closeAt=()=>{if(active!==state)return;const left=info.until-Date.now();if(left<=0)back();else state.timer=setTimeout(closeAt,Math.min(60000,left))};closeAt();
-    const holder=element(body,'div','','background:#0b1c34;border-radius:14px;overflow:hidden');
-    gallery10(holder,info.files.map(src=>({src,video:src.endsWith('.mp4')})),info.title);
-    element(body,'h1',info.title,'font-size:22px;font-weight:750;margin:14px 0 8px');
-    if(info.kind==='event'){
-     element(body,'strong',info.cat,'color:#1256be');
-     const date=s=>new Date(s+':00+07:00').toLocaleString('id-ID',{timeZone:'Asia/Jakarta',dateStyle:'medium',timeStyle:'short'});
-     element(body,'p',date(info.start)+' – '+date(info.end)+' WIB','margin:8px 0');
-     element(body,'p',info.place,'font-weight:600;margin-bottom:12px')
-    }
-    if(info.cost){const cost=element(body,'div',info.cost,'font-size:25px;color:#075bd8;font-weight:800;margin-top:12px');body.querySelector('h1')?.before(cost)}
-    if(info.desc)element(body,'p',info.desc,'white-space:pre-line;margin:10px 0 16px');
-    return
+   if(id!=='top-original'){
+    await present11({a,group,request,body,bar,d,state,own,match,load});return
    }
    const campaignR6=location.origin==='https://batam-go-app-git-mobile-batam-go.vercel.app'&&catalogR6.find(x=>x.group===group&&x.id===a.id&&x.version===a.updated_at&&x.format===adFormat&&(!x.cta||x.slug===(top?.[1]||'belanja')));
    if(campaignR6&&!a.mm?.items?.length&&!(a.slider?.count&&!a.slider.demo&&a.slider.enabled!==false)){
@@ -170,11 +138,173 @@ function render(group,id,own){
    if(active===state)gallery10(gallery,slides10,a.title);
   }catch{
    if(active!==state)return;
+   state.stop10?.();state.unlock11?.();
    body.replaceChildren();element(body,'p','Detail iklan belum dapat dimuat.');
    button(body,'Coba lagi',()=>render(group,routeId,own));
   }
  };
  void load();
+}
+const preview11='https://batam-go-app-git-mobile-batam-go.vercel.app';
+function outside11(group,a,format){
+ if(typeof location==='undefined'||location.origin!==preview11||a.id==='top-original')return null;
+ const row=links8.find(x=>x.group===group&&x.id===a.id&&x.version===a.updated_at&&x.format===format);
+ return row&&destination8(row.url)
+}
+function format11(a){return a.format==='strip'?'landscape':a.format}
+function sample11(group,a,format){
+ return location.origin===preview11&&catalogR6.find(x=>!x.cta&&x.id===a.id&&x.group===group&&x.version===a.updated_at&&x.format===format)
+}
+export function ready11(a){
+ if(!['tile','strip','top'].includes(a.format)||a.id==='top-original')return true;
+ const fmt=format11(a);
+ return !!(a.image_hash||a.mm?.items?.length||(!a.slider?.demo&&a.slider?.count&&a.slider.enabled!==false)||outside11('feed',a,fmt)||sample11('feed',a,fmt)||
+ (location.origin===preview11&&(flexCatalog7.some(c=>c.id===a.id&&c.version===a.updated_at&&c.until>Date.now()&&c.files?.length)||listing11.some(c=>c.id===a.id&&c.version===a.updated_at&&c.format===fmt))))
+}
+async function present11({a,group,request,body,bar,d,state,own,match,load}){
+ const popup=group==='popup',fmt=popup?a.placement:format11(a);
+ const target=outside11(group,a,fmt);
+ const root=document.documentElement,was=root.style.overflow;
+ root.style.overflow='hidden';state.unlock11=()=>{root.style.overflow=was};
+ d.style.cssText+=';display:flex;flex-direction:column;box-sizing:border-box;overflow:hidden!important;width:min(100%,520px);height:min(100dvh,850px);max-height:100dvh;background:#081b32;color:white';
+ bar.style.cssText='display:flex;align-items:center;justify-content:space-between;flex:none;padding:max(6px,env(safe-area-inset-top)) 12px 6px;background:#081b32';
+ bar.firstElementChild.style.cssText='padding:8px;background:none;border:none;color:white;cursor:pointer;font-weight:650;min-height:38px';
+ bar.lastElementChild.style.color='#bfd9fc';
+ body.style.cssText='display:flex;flex-direction:column;min-height:0;flex:1;overflow:hidden;padding:0 0 env(safe-area-inset-bottom);overflow-wrap:anywhere';
+ body.removeAttribute('aria-live');
+ const alive=()=>active===state&&(!a.ends_at||Date.parse(a.ends_at)>Date.now());
+ function deadline(end){
+  clearTimeout(state.timer);
+  const run=()=>{if(active!==state)return;const left=end-Date.now();if(left<=0)back();else state.timer=setTimeout(run,Math.min(left,60000))};run()
+ }
+ if(a.ends_at)deadline(Date.parse(a.ends_at));
+ if(target){
+  const go=()=>{if(!alive())return;const link=element(body,'a','','display:none');link.href=target.url;link.rel='sponsored nofollow noreferrer noopener';link.referrerPolicy='no-referrer';
+   history.replaceState(history.state,'',location.pathname+location.search);hide();document.body.append(link);link.click();link.remove()};
+  if(own)go();else button(body,'Buka '+target.label+' ↗',go).style.margin='auto';
+  return
+ }
+ let title=a.title,meta='',info=[a.description],simulation=false,listing='';
+ const sample=sample11(group,a,fmt);
+ const flex=location.origin===preview11&&fmt==='top'&&flexCatalog7.find(c=>c.id===a.id&&c.version===a.updated_at);
+ let sources=[];
+ const file=(src,video=false)=>({src,video});
+ const attach=match?.listing||(flex?.listing?new URL(flex.listing,location.origin).searchParams.get('listing'):null);
+ if(attach&&/^[0-9a-f-]{36}$/i.test(attach)){
+  const r=await request('/api/cabuci-marketplace-detail?listing_id='+encodeURIComponent(attach));
+  const l=r.listing;if(!l||l.id!==attach||!Array.isArray(l.photos))throw Error();
+  title=l.title;meta=['Rp '+Number(l.price_idr).toLocaleString('id-ID'),l.district].join(' · ');info=[l.description];
+  sources=l.photos.filter(x=>Number.isInteger(x.position)&&x.position>0&&x.position<=5).map(x=>file('/api/cabuci-marketplace-photo?listing_id='+attach+'&position='+x.position));
+  listing='/?listing='+attach+'&via=business'
+ }else if(flex){
+  deadline(Math.min(flex.until,a.ends_at?Date.parse(a.ends_at):Infinity));
+  title=flex.title;meta=[flex.cost,flex.place].filter(Boolean).join(' · ');
+  const date=s=>s&&new Date(s+':00+07:00').toLocaleString('id-ID',{timeZone:'Asia/Jakarta',dateStyle:'medium',timeStyle:'short'});
+  info=[flex.cat,flex.kind==='event'?date(flex.start)+' – '+date(flex.end)+' WIB':'',flex.desc];
+  sources=flex.files.map(x=>file(x,x.endsWith('.mp4')))
+ }else{
+  if(match?.shop){meta=[match.shop,match.location,match.price].filter(Boolean).join(' · ');info=[match.description,match.terms]}
+  const {district,category}=audience;
+  if(a.mm?.items?.length){
+   sources=a.mm.items.slice(0,8).map((x,i)=>file(api+'?'+new URLSearchParams({mm_id:a.id,placement:popup?a.placement:'commercial_feed',snapshot:a.mm.snapshot,category,district,slide:String(i)}),x.kind==='video'))
+  }else if(!popup&&a.slider?.count&&!a.slider.demo&&a.slider.enabled!==false){
+   sources=Array.from({length:Math.min(4,a.slider.count)},(_,i)=>file(api+'?'+new URLSearchParams({slider_image:a.id,slide:String(i),version:a.slider.version})))
+  }else if(sample){
+   simulation=true;title=sample.title;meta=[match?.shop||sample.shop,match?.location||sample.area].filter(Boolean).join(' · ');
+   info=[sample.price+' / '+sample.unit,match?.description||sample.desc,...sample.spec.map(x=>x.replace('|',' · ')),match?.terms||sample.terms,'Simulasi CABUCI. Tidak menerima pemesanan atau pembayaran.'];
+   sources=sample.slug==='motor'?[file('/cabuci-r6/motor.mp4',true)]:[0,1,2].map(i=>file('/cabuci-r6/'+sample.slug+i+'.webp'))
+  }else if(popup){
+   const item=await request(api,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'popup_delivery_media',id:a.id,version:a.updated_at,district,category})});
+   if(item.id!==a.id||item.version!==a.updated_at||!/^data:(image\/(jpeg|png|gif|webp)|video\/mp4);base64,/.test(item.media))throw Error();
+   sources=[file(item.media,item.media.startsWith('data:video/'))]
+  }else if(a.image_hash)sources=[file(api+'?image='+encodeURIComponent(a.id)+'&v='+encodeURIComponent(a.updated_at))]
+ }
+ if(!alive())return;
+ bar.lastElementChild.textContent=simulation?'Iklan simulasi':'Iklan bisnis';
+ const slides=sources.filter((x,i)=>x.video===sources[0].video&&sources.findIndex(y=>y.src===x.src)===i);
+ let timer,stopped=matchMedia('(prefers-reduced-motion: reduce)').matches,idx=0,media,disposed=false;
+ const failed=new Set();
+ const ctl=(el,txt,fn)=>{const b=button(el,txt,fn);b.style.cssText='font:600 13px system-ui;background:#183756;color:#fff;border:0;border-radius:20px;min-height:38px;padding:7px 13px;cursor:pointer';return b};
+ function unavailable(){
+  dispose();body.replaceChildren();const msg=element(body,'div','','padding:24px;text-align:center;margin:auto');
+  element(msg,'p','Materi iklan belum tersedia.','margin-bottom:14px');ctl(msg,'Coba lagi',()=>{state.unlock11();load()})
+ }
+ function dispose(){disposed=true;clearTimeout(timer);media?.pause?.();document.removeEventListener('visibilitychange',sync);window.removeEventListener('resize',resize)}
+ state.stop10=dispose;
+ if(!slides.length){unavailable();return}
+ const screen=element(body,'div','','display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden');
+ const stage=element(screen,'div','','position:relative;flex:1;min-height:0;overflow:hidden;background:#03101f;touch-action:pan-y');
+ const controls=element(screen,'div','','display:flex;justify-content:center;gap:6px;align-items:center;padding:6px;flex:none');
+ const caption=element(screen,'div','','display:flex;align-items:center;gap:10px;padding:8px 14px 14px;min-height:0;flex:none');
+ const label=element(caption,'div','','min-width:0;flex:1');
+ const short='white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+ if(meta)element(label,'div',meta,short+'font-size:12px;color:#98d9ff');
+ element(label,'h1',title,short+'font-size:17px;font-weight:750;margin:0');
+ const text=[title,meta,...info].filter(Boolean).join('\n\n');
+ const panel=element(body,'div','','display:none;min-height:0;flex:1;flex-direction:column;padding:12px 18px;background:white;color:#102949;overflow:hidden');
+ const page=element(panel,'div','','flex:1;min-height:0;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;font:16px/1.5 system-ui');
+ const nav=element(panel,'div','','display:flex;justify-content:space-between;align-items:center;padding-top:8px;gap:5px');
+ let pages=[],number=0;
+ function draw(){page.textContent=pages[number];prev.disabled=!number;next.disabled=number>=pages.length-1;counter.textContent=(number+1)+' / '+pages.length}
+ function fit11(){
+  if(!media||disposed||screen.style.display==='none')return;
+  const w=media.naturalWidth||media.videoWidth,h=media.naturalHeight||media.videoHeight;
+  if(!w||!h)return;
+  const wanted=Math.ceil(stage.clientWidth*h/w+bar.offsetHeight+caption.offsetHeight+controls.offsetHeight+parseFloat(getComputedStyle(body).paddingBottom)+2);
+  d.style.height='min(100dvh,'+Math.min(850,Math.max(330,wanted))+'px)';
+  d.style.borderRadius=d.offsetHeight<innerHeight-10?'18px':'0'
+ }
+ function resize(){
+  if(panel.style.display==='none'){fit11();return}
+  let rest=Array.from(text);pages=[];
+  while(rest.length){
+   let l=1,r=rest.length;
+   while(l<r){const n=Math.ceil((l+r)/2);page.textContent=rest.slice(0,n).join('');if(page.scrollHeight<=page.clientHeight)l=n;else r=n-1}
+   if(l<rest.length){const space=rest.slice(0,l).lastIndexOf(' ');if(space>l*.65)l=space+1}
+   pages.push(rest.splice(0,l).join('').trim())
+  }
+  number=Math.min(number,Math.max(0,pages.length-1));draw()
+ }
+ const prev=ctl(nav,'‹',()=>{number--;draw()}),counter=element(nav,'small',''),next=ctl(nav,'›',()=>{number++;draw()});
+ prev.setAttribute('aria-label','Halaman sebelumnya');next.setAttribute('aria-label','Halaman berikutnya');
+ ctl(nav,'Kembali',()=>{panel.style.display='none';screen.style.display='flex';fit11();sync()});
+ if(listing)ctl(caption,'Produk',()=>location.assign(listing));
+ ctl(caption,'Info',()=>{screen.style.display='none';panel.style.display='flex';sync();resize()});
+ window.addEventListener('resize',resize);
+ const video=slides[0].video,many=slides.length>1;
+ let toggle,count,sound;
+ function sync(){
+  clearTimeout(timer);if(!media||disposed)return;
+  const run=!stopped&&!document.hidden&&panel.style.display==='none'&&alive();
+  if(toggle)toggle.textContent=stopped?(video?'Putar':'Lanjut'):'Jeda';
+  if(video){if(run)media.play().catch(()=>{if(!disposed&&run&&media.paused){stopped=true;toggle.textContent='Putar'}});else media.pause()}
+  else if(run&&many&&media.complete&&media.naturalWidth)timer=setTimeout(()=>show(idx+1),2000)
+ }
+ function show(n){
+  if(disposed||!alive())return;
+  clearTimeout(timer);media?.pause?.();
+  if(failed.size>=slides.length){unavailable();return}
+  idx=(n+slides.length)%slides.length;
+  while(failed.has(idx))idx=(idx+1)%slides.length;
+  if(count)count.textContent=(idx+1)+' / '+slides.length;
+  stage.replaceChildren();
+  const m=media=element(stage,video?'video':'img','','display:block;width:100%;height:100%;object-fit:contain');
+  m.onerror=()=>{if(media===m&&!disposed){failed.add(idx);show(idx+1)}};
+  if(video){
+   m.onloadedmetadata=fit11;m.muted=true;m.playsInline=true;m.loop=!many;sound.textContent='Suara';
+   m.onended=()=>show(idx+1);m.setAttribute('aria-label',title)
+  }else{m.alt=title+' · '+(idx+1);m.draggable=false;m.onload=()=>{if(media===m){fit11();sync()}}}
+  m.src=slides[idx].src;sync()
+ }
+ if(many){
+  const left=ctl(controls,'‹',()=>show(idx-1));left.setAttribute('aria-label','Sebelumnya');count=element(controls,'small','');
+  const right=ctl(controls,'›',()=>show(idx+1));right.setAttribute('aria-label','Berikutnya');
+  let x,y;stage.ontouchstart=e=>{x=e.touches[0].clientX;y=e.touches[0].clientY;clearTimeout(timer)};
+  stage.ontouchend=e=>{const dx=e.changedTouches[0].clientX-x;if(Math.abs(dx)>40&&Math.abs(dx)>Math.abs(e.changedTouches[0].clientY-y))show(idx+(dx<0?1:-1));else sync()};stage.ontouchcancel=sync
+ }
+ if(video||many)toggle=ctl(controls,'Jeda',()=>{stopped=!stopped;sync()});else controls.remove();
+ if(video)sound=ctl(controls,'Suara',()=>{media.muted=!media.muted;sound.textContent=media.muted?'Suara':'Bisukan'});
+ document.addEventListener('visibilitychange',sync);show(0)
 }
 function sync(){
  const match=/^#iklan-bisnis\/(feed|popup)\/([^/]+)$/.exec(location.hash);
@@ -261,7 +391,7 @@ function showR6(body,bar,c,link,back,asset){
  bar.lastElementChild.textContent=guide?'Panduan CABUCI':'Iklan simulasi';
  const stage=e(body,'div','','position:relative;background:#081c37;display:grid;place-items:center;overflow:hidden');
  const pad=e(body,'div','','padding:0 18px');
- gallery10(stage,[...pictures.map(src=>({src:asset(src),video:false})),{src:asset('/cabuci-r6/'+c.slug+'.mp4'),video:true}],c.title);
+ gallery10(stage,pictures.map(src=>({src:asset(src),video:false})),c.title);
  if(!guide){
   const price=e(pad,'div',c.price,'color:#075bd8;font-size:25px;font-weight:800;letter-spacing:-.6px');
   e(price,'span',' / '+c.unit,'color:#556579;font-size:14px;font-weight:500')
