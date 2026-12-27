@@ -21,12 +21,12 @@ export function FlexTop({item,buttonRef,track}:{item:Material;buttonRef:Ref<HTML
  useEffect(()=>{if(item.layout!=='slides'||paused||!visible||matchMedia('(prefers-reduced-motion: reduce)').matches)return
  const t=setInterval(()=>{if(!document.hidden)setPos(p=>(p+1)%item.files.length)},5500);return()=>clearInterval(t)},[item,visible,paused])
  const parts=item.layout==='split'?item.files:[item.files[pos%item.files.length]]
- return <div ref={root} style={{position:'relative',margin:'8px 0',overflow:'hidden',borderRadius:13,background:'#10253c'}}>
+ return <div ref={root} style={{position:'relative',margin:'8px 0',overflow:'hidden',borderRadius:18,background:'#082d61'}}>
  <button ref={buttonRef} type="button" aria-label={item.title} style={{display:'flex',width:'100%',aspectRatio:'3.5',gap:2,alignItems:'stretch',cursor:'pointer'}} onClick={()=>{track();openCabuciDetail('feed',item.id)}}>
  {parts.map(src=>{const style={minWidth:0,width:'100%',height:'100%',flex:1,objectFit:'contain' as const};return src.endsWith('.mp4')?<video key={src} src={src} muted loop playsInline preload="metadata" style={style}/>:<img key={src} style={style} src={src} alt={item.title}/>})}
  </button>
  <div style={{display:'flex',alignItems:'center',padding:'4px 10px',fontSize:12,color:'white',gap:8}}>
- <span style={{flex:1,overflow:'hidden',whiteSpace:'nowrap',textOverflow:'ellipsis'}}>Iklan · {item.title}</span>
+ <button type="button" onClick={()=>{track();openCabuciDetail('feed',item.id)}} style={{minWidth:0,textAlign:'left',color:'white',padding:'8px 0',fontSize:13,fontWeight:650,flex:1,overflow:'hidden',whiteSpace:'nowrap',textOverflow:'ellipsis'}}>Iklan · {item.title}</button><button type="button" onClick={()=>{track();openCabuciDetail('feed',item.id)}} style={{fontSize:13,color:'#10294a',background:'#ffdc68',padding:'7px 12px',borderRadius:10,fontWeight:750}}>Lihat ›</button>
  {item.layout==='slides'&&<button type="button" aria-label="Media berikutnya" style={{padding:6}} onClick={()=>setPos(p=>(p+1)%item.files.length)}>{pos+1}/{item.files.length} ›</button>}
  {(item.layout==='slides'||parts.some(x=>x.endsWith('.mp4')))&&<button type="button" style={{padding:6}} onClick={()=>pause(!paused)}>{paused?'Lanjut':'Jeda'}</button>}
  </div></div>
