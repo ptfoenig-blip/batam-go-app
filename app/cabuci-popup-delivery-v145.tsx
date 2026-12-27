@@ -58,13 +58,14 @@ async function getMedia(ad:Ad,context:AdContext,signal:AbortSignal,session:strin
 const otherDialog=()=>!!document.querySelector('[role="dialog"]:not([data-cabuci-popup]),dialog[open]:not([data-cabuci-popup])');
 const typing=()=>!!document.activeElement?.matches('input,textarea,select,[contenteditable="true"]');
 const PLACEMENTS=['opening','floating'] as const;
-const START_DELAY=1000, OPEN_WINDOW=20000, CONFIG_TTL=45000;
+const START_DELAY=1000, CONFIG_TTL=45000;
 type Displays=Record<Placement,Display|null>;
 type Prepared={ad:Ad;media:Media;session:string;context:AdContext};
 const empty=():Displays=>({opening:null,floating:null});
-function due(p:Policy,s:Local,now:number,launch:number){
- if(!p.enabled||(s.first&&!p.allow_first_launch)||s.dayCount>=p.max_per_day||s.sessionCount>=p.max_per_session||now-s.lastShown<p.min_interval_seconds*1000)return false;
- if(p.placement==='opening')return s.sessionCount===0&&now-launch<=OPEN_WINDOW;
+function due(p:Policy,s:Local,now:number,_launch:number){
+ if(!p.enabled||s.dayCount>=p.max_per_day)return false;
+ if(p.placement==='opening')return s.sessionCount===0||s.browse-s.browseAtLast>=60;
+ if((s.first&&!p.allow_first_launch)||s.sessionCount>=p.max_per_session||now-s.lastShown<p.min_interval_seconds*1000)return false;
  if(s.dismissed)return false;
  // Count eligible browsing time before the first floating display.
  return s.sessionCount===0?s.browse>=Math.max(0,p.initial_browse_seconds??0):(p.interval_mode==='active_browsing'&&s.browse-s.browseAtLast>=p.min_interval_seconds);
@@ -102,6 +103,7 @@ export default function CabuciPopupDelivery({eligible,context,onTarget}:{eligibl
   try{localStorage.setItem('cabuci_popup_probe','1');localStorage.removeItem('cabuci_popup_probe');}catch{return;}
   let stopped=false,config:Config|null=null,configAt=0,configAttempt=0,configReq:AbortController|null=null;
   let launch=Date.now(),lastActivity=launch,lastTick=launch,hiddenAt=document.hidden?launch:0;
+ let openingLaunchPending=true;
   const pending=new Map<Placement,AbortController>(),prepared=new Map<Placement,Prepared>(),failed=new Map<string,number>();
   const allowed=()=>latest.current.eligible&&!document.hidden&&!otherDialog()&&!typing();
   const publish=()=>{if(!stopped)setShows({...current.current});};
@@ -118,7 +120,7 @@ export default function CabuciPopupDelivery({eligible,context,onTarget}:{eligibl
   const visibility=()=>{
    const now=Date.now();
    if(document.hidden){hiddenAt=now;configReq?.abort();for(const r of pending.values())r.abort();prepared.clear();}
-   else{if(hiddenAt&&config?.policies.some(p=>now-hiddenAt>=p.session_idle_seconds*1000))launch=now;lastActivity=now;lastTick=now;configAttempt=0;hiddenAt=0;tick();}
+   else{if(hiddenAt){launch=now;openingLaunchPending=true;}lastActivity=now;lastTick=now;configAttempt=0;hiddenAt=0;tick();}
    sync();
   };
   const observer=new MutationObserver(sync);observer.observe(document.body,{childList:true,subtree:true});
@@ -146,7 +148,8 @@ export default function CabuciPopupDelivery({eligible,context,onTarget}:{eligibl
     for(const placement of PLACEMENTS){
      const p=config.policies.find(x=>x.placement===placement);if(!p)continue;
      const s=read(p,now);
-     if(now-lastActivity<60000){s.lastSeen=now;if(placement==='floating'&&allowed()&&!current.current.floating&&!current.current.opening)s.browse+=elapsed;}
+     if(placement==='opening'&&openingLaunchPending){s.sessionCount=0;s.browse=0;s.browseAtLast=0;openingLaunchPending=false;}
+     if(now-lastActivity<60000){s.lastSeen=now;if(allowed()&&!current.current.opening&&(placement==='opening'||!current.current.floating))s.browse+=elapsed;}
      write(placement,s);
      const d=current.current[placement];
      if(d){const live=config.campaigns.find(a=>a.id===d.ad.id&&a.updated_at===d.ad.updated_at);if(!p.enabled||!live||(live.ends_at&&Date.parse(live.ends_at)<=now))close(placement,'auto');else if(d.media.mm){const next=getMm(live);if(next&&next.snapshot!==d.media.mm.snapshot){current.current[placement]={ad:live,media:{...d.media,mm:next,mmContext:ctx}};publish();}}continue;}
@@ -177,12 +180,12 @@ export default function CabuciPopupDelivery({eligible,context,onTarget}:{eligibl
  const floating=eligible&&visible&&shows.floating&&active(shows.floating.ad,context)?shows.floating:null;
  useEffect(()=>{if(!opening)return;const el=dialog.current;if(el&&!el.open)el.showModal();return()=>{if(el?.open)el.close();};},[opening]);
  const creative=(d:Display,p:Placement)=><PopupCreative key={d.ad.id+':'+d.ad.updated_at} display={d} opening={p==='opening'} onClose={()=>stop.current(p,'close')} onClick={()=>stop.current(p,'click')} onBroken={()=>stop.current(p,'broken')}/>;
- const floatingNode=floating?<aside data-cabuci-popup="floating" aria-label={'Iklan: '+floating.ad.title} style={{position:'fixed',zIndex:29,right:'max(12px, calc((100vw - 448px)/2 + 12px))',bottom:'calc(92px + env(safe-area-inset-bottom, 0px))',width:'clamp(76px,22vw,104px)'}}>{creative(floating,'floating')}</aside>:null;
+ const floatingNode=floating?<aside data-cabuci-popup="floating" aria-label={'Iklan: '+floating.ad.title} style={{position:'fixed',zIndex:29,right:'max(4px, calc((100vw - 448px)/2 + 4px))',bottom:'calc(68px + env(safe-area-inset-bottom, 0px))',width:'clamp(76px,22vw,104px)'}}>{creative(floating,'floating')}</aside>:null;
  if(opening)return <dialog ref={dialog} data-cabuci-popup="opening" aria-label={'Iklan: '+opening.ad.title} onCancel={e=>{e.preventDefault();stop.current('opening','close');}} style={{position:'fixed',inset:0,margin:0,width:'100vw',height:'100dvh',maxWidth:'none',maxHeight:'none',border:0,padding:0,background:'transparent',overflow:'hidden'}}>
   <style>{'dialog[data-cabuci-popup]::backdrop{background:rgba(12,24,44,.58)}'}</style>
-  <div style={{position:'absolute',top:12,left:0,right:0,bottom:floating?'calc(92px + env(safe-area-inset-bottom, 0px) + clamp(76px,22vw,104px) + 44px)':'12px',display:'flex',alignItems:'center',justifyContent:'center'}}>
-   <div style={{width:floating?'min(85vw,340px,max(100px,calc((100dvh - 330px - env(safe-area-inset-bottom, 0px)) * 0.8)))':'min(85vw,340px,max(100px,calc((100dvh - 105px) * 0.8)))'}}>{creative(opening,'opening')}</div>
-  </div>{floatingNode}
+  <div style={{position:'absolute',top:12,left:0,right:0,bottom:'12px',display:'flex',alignItems:'center',justifyContent:'center'}}>
+   <div style={{width:'min(88vw,340px,max(100px,calc((100dvh - 105px) * 0.8)))'}}>{creative(opening,'opening')}</div>
+  </div>
  </dialog>;
  return floatingNode;
 }
