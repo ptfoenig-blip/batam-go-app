@@ -71,11 +71,11 @@ function render(group,id,own){
    if(active!==state)return;
    const rows=data.campaigns.filter(a=>a.id===id&&a.enabled===true&&a.archived===false&&(!a.starts_at||Date.parse(a.starts_at)<=Date.now())&&(!a.ends_at||Date.parse(a.ends_at)>Date.now()));
    body.replaceChildren();
-   if(rows.length!==1||id==='fb0ab998-c17c-4caa-a02e-b8266fe7f97b'||id==='471d2bcd-f47b-4bf0-81e4-87da1494f32f'||id==='98566fb7-2cc2-409b-82e3-fcdcfb566498'){element(body,'p','Iklan ini sudah tidak tersedia.');return}
+   if(rows.length!==1){element(body,'p','Iklan ini sudah tidak tersedia.');return}
    const a=rows[0];
    if(!a.updated_at){element(body,"p","Iklan ini perlu diperbarui.");return}
    if(location.origin==='https://batam-go-app-git-mobile-batam-go.vercel.app' &&
-      id==='top-original' && false && !catalogR6.some(x=>x.id===id) &&
+      id==='top-original' && new URLSearchParams(location.search).get('simulasi')==='iklan' && !catalogR6.some(x=>x.id===id) &&
       previewDetail(body,bar,group,id,back)){
      d.style.maxHeight='100dvh';d.style.borderRadius=innerWidth<=480?'0':'20px';
      if(a.ends_at){
@@ -156,10 +156,7 @@ function sample11(group,a,format){
  return location.origin===preview11&&catalogR6.find(x=>!x.cta&&x.id===a.id&&x.group===group&&x.version===a.updated_at&&x.format===format)
 }
 export function ready11(a){
- if(['fb0ab998-c17c-4caa-a02e-b8266fe7f97b','4e48d66b-eb2d-4bff-a91b-ffa4757e4b37'].includes(a.id))return false;
- if(a.id==='top-original')return true;
- if(!['tile','strip','top'].includes(a.format))return true;
- if(sample11('feed',a,format11(a))&&!a.image_hash&&!a.mm?.items?.length&&!(a.slider?.count&&!a.slider.demo))return false;
+ if(!['tile','strip','top'].includes(a.format)||a.id==='top-original')return true;
  const fmt=format11(a);
  return !!(a.image_hash||a.mm?.items?.length||(!a.slider?.demo&&a.slider?.count&&a.slider.enabled!==false)||outside11('feed',a,fmt)||sample11('feed',a,fmt)||
  (location.origin===preview11&&(flexCatalog7.some(c=>c.id===a.id&&c.version===a.updated_at&&c.until>Date.now()&&c.files?.length)||listing11.some(c=>c.id===a.id&&c.version===a.updated_at&&c.format===fmt))))
@@ -213,7 +210,9 @@ async function present11({a,group,request,body,bar,d,state,own,match,load}){
   }else if(!popup&&a.slider?.count&&!a.slider.demo&&a.slider.enabled!==false){
    sources=Array.from({length:Math.min(4,a.slider.count)},(_,i)=>file(api+'?'+new URLSearchParams({slider_image:a.id,slide:String(i),version:a.slider.version})))
   }else if(sample){
-   element(body,'p','Iklan ini sudah tidak tersedia.');return;
+   simulation=true;title=sample.title;meta=[match?.shop||sample.shop,match?.location||sample.area].filter(Boolean).join(' · ');
+   info=[sample.price+' / '+sample.unit,match?.description||sample.desc,...sample.spec.map(x=>x.replace('|',' · ')),match?.terms||sample.terms,'Simulasi CABUCI. Tidak menerima pemesanan atau pembayaran.'];
+   sources=sample.slug==='motor'?[file('/cabuci-r6/motor.mp4',true)]:[0,1,2].map(i=>file('/cabuci-r6/'+sample.slug+i+'.webp'))
   }else if(popup){
    const item=await request(api,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'popup_delivery_media',id:a.id,version:a.updated_at,district,category})});
    if(item.id!==a.id||item.version!==a.updated_at||!/^data:(image\/(jpeg|png|gif|webp)|video\/mp4);base64,/.test(item.media))throw Error();
