@@ -1,0 +1,88 @@
+<!doctype html><html lang=id><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>CABUCI • Studio Top Banner</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff4fa;color:#132d4a;font:15px/1.5 system-ui}main{max-width:890px;margin:auto;padding:18px}header{display:flex;align-items:center;justify-content:space-between;font-weight:800;letter-spacing:2px;color:#185bc8}small{font:13px/1.5 system-ui;color:#526782;letter-spacing:0}h1{font-size:27px;margin:12px 0 16px;letter-spacing:-1px}article,aside,dialog{background:white;padding:18px;border:1px solid #dae4f1;border-radius:18px}section{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}aside{position:sticky;top:12px}label,legend{display:block;font-size:14px;font-weight:650;margin:12px 0 4px}select,input,textarea,button{width:100%;padding:11px;border-radius:10px;border:1px solid #c9d7e8;background:white;font:inherit;color:inherit;min-width:0}button{cursor:pointer;font-weight:650;color:#174886;background:#edf5ff;border:none;margin-top:10px}button.primary{color:white;background:#095bdd}button:disabled{opacity:.5}#board{display:flex;overflow:hidden;border-radius:12px;background:#102645;aspect-ratio:3.5;align-items:center;justify-content:center;color:white;text-align:center;font-size:13px}#board>*{min-width:0;flex:1;width:100%;height:100%;object-fit:contain}#board>*+*{border-left:2px solid white}#board span{height:auto}#thumbs{display:flex;gap:6px}#thumbs button{padding:6px;font-size:12px}#thumbs button.on{background:#174886;color:white}dialog{width:min(450px,96vw);color:inherit;overflow-wrap:anywhere}dialog::backdrop{background:#0c203caa}dialog img,dialog video{max-height:45vh;width:100%;object-fit:contain}#note{color:#9a3b14;white-space:pre-line;font-size:14px}h3{margin:0 0 8px}#details{white-space:pre-line;overflow-wrap:anywhere}a{color:#1257bc} [hidden]{display:none!important}@media(max-width:680px){section{display:flex;flex-direction:column}article,aside{width:100%}aside{position:static}main{padding:10px}h1{font-size:23px}}
+</style>
+<main><header>CABUCI <small>Studio iklan bisnis</small></header><h1>Buat Top Banner</h1><section>
+<article>
+<h3>Isi iklan</h3>
+<label for=k>Tujuan saat diketuk</label><select id=k><option value=event>Detail acara</option><option value=listing>Iklan reguler CABUCI</option><option value=media>Media saja • lihat atau putar</option><option value=info>Produk, jasa, atau informasi lain</option></select>
+<label for=t>Judul</label><input id=t maxlength=95 placeholder="Contoh: Bazar kuliner Batam">
+<div id=listing hidden><label for=l>Tautan iklan reguler yang sudah terbit</label><input id=l placeholder="Tempel tautan CABUCI"><small>Hanya tautan internal CABUCI.</small></div>
+<div id=event><label for=cat>Jenis acara</label><select id=cat><option>Bazar</option><option>Pertunjukan</option><option>Pameran</option><option>Konser</option><option>Festival</option><option>Seminar</option><option>Acara lainnya</option></select>
+<label for=start>Mulai • WIB</label><input id=start type=datetime-local><label for=end>Selesai • WIB</label><input id=end type=datetime-local><label for=place>Nama tempat dan alamat</label><input id=place maxlength=160 placeholder="Lokasi acara"></div>
+<div id=info><label for=cost>Harga atau tiket</label><input id=cost maxlength=60 placeholder="Gratis atau harga"><label for=desc>Deskripsi dan ketentuan</label><textarea id=desc maxlength=850 rows=4 placeholder="Ceritakan penawaran, agenda, atau syarat masuk"></textarea></div>
+<label for=layout>Tampilan banner</label><select id=layout><option value=one>Satu gambar, GIF, atau video</option><option value=split>Dua sisi • gambar + GIF atau video</option><option value=slides>Galeri bergantian • 2–5 media</option></select>
+<label for=files>Materi iklan</label><input type=file id=files accept="image/jpeg,image/png,image/gif,image/webp,video/mp4" multiple><small>JPG, PNG, WebP, GIF atau MP4. Maksimal 12 MB total. Pilih lagi untuk menambah media.</small>
+<div id=parts></div>
+</article>
+<aside><h3>Pratinjau beranda</h3><div id=board><span>Pilih materi untuk melihat banner</span></div><div id=thumbs></div>
+<button id=see>Lihat hasil klik</button><p id=note role=status></p>
+<hr style="border:0;border-top:1px solid #dee7f3">
+<h3>Ajukan ke admin</h3><small>Unduh paket lalu serahkan file kepada admin bersama permintaan iklan. File tetap di perangkat sampai Anda mengirimnya. Penayangan setelah persetujuan dan verifikasi transfer manual.</small>
+<button class=primary id=save>Unduh paket iklan</button><button id=send hidden>Isi ringkasan di formulir CABUCI</button>
+<label for=load>Buka kembali paket untuk diedit</label><input type=file id=load accept=".json">
+</aside></section></main><dialog id=detail><button id=close>← Kembali</button><h2 id=title></h2><div id=viewer></div><p id=details></p></dialog>
+<script>
+const $=id=>document.getElementById(id), origin='https://batam-go-app-git-mobile-batam-go.vercel.app'
+let assets=[],index=0,loading=false
+const keys=['k','t','cat','start','end','place','cost','desc','layout','l']
+const safe=s=>typeof s==='string'&&/^data:(image\/(png|gif|webp|jpeg)|video\/mp4);base64,[a-zA-Z0-9+/]+=*$/.test(s)
+function media(s,full=false){const v=s.startsWith('data:video/'),m=document.createElement(v?'video':'img');if(v){m.controls=full;m.playsInline=true;m.loop=!full;m.muted=!full;m.autoplay=!full}m.src=s;m.alt=$('t').value;m.onerror=()=>{$('note').textContent='Materi gagal dibuka. Coba file lain.'};return m}
+function btn(text,fn){const b=document.createElement('button');b.textContent=text;b.onclick=fn;return b}
+function render(){
+ const k=$('k').value,layout=$('layout').value
+ $('event').hidden=k!=='event';$('listing').hidden=k!=='listing';$('info').hidden=!['event','info'].includes(k)
+ $('parts').replaceChildren();$('thumbs').replaceChildren();$('note').textContent=''
+ if(index>=assets.length)index=0
+ assets.forEach((s,i)=>{
+ const row=document.createElement('div');row.style='display:flex;gap:5px;font-size:12px'
+ row.append(btn((i+1)+' · '+s.slice(5,s.indexOf(';')),()=>{index=i;render()}),btn('← Geser',()=>{if(i){assets.splice(i-1,0,...assets.splice(i,1));index=i-1;render()}}),btn('Hapus',()=>{assets.splice(i,1);render()}));$('parts').append(row)
+ if(layout==='slides'){const b=btn(String(i+1),()=>{index=i;render()});if(i===index)b.className='on';$('thumbs').append(b)}
+ })
+ const area=$('board');area.replaceChildren()
+ if(!assets.length){const sp=document.createElement('span');sp.textContent='Pilih materi untuk melihat banner';area.append(sp)}
+ else for(const s of layout==='split'?assets.slice(0,2):[assets[layout==='one'?0:index]])area.append(media(s))
+}
+function read(f){return new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(f)})}
+$('files').onchange=async e=>{
+ const f=[...e.target.files];e.target.value=''
+ if(loading)return
+ if(f.length+assets.length>5||f.reduce((n,x)=>n+x.size,0)+assets.reduce((n,s)=>n+s.length*.75,0)>12000000)return $('note').textContent='Maksimal 5 file dan 12 MB total.'
+ loading=true
+ try{const a=await Promise.all(f.map(read));if(!a.every(safe))throw Error();assets.push(...a);render()}catch{$('note').textContent='Format file tidak didukung.'}finally{loading=false}
+}
+$('k').onchange=$('layout').onchange=render
+function get(){
+ const d=Object.fromEntries(keys.map(id=>[id,$(id).value.trim()]))
+ if(!d.t||loading)throw Error('Lengkapi judul dan tunggu media selesai dimuat.')
+ if(d.layout==='one'?assets.length!==1:d.layout==='split'?assets.length!==2:assets.length<2)throw Error('Jumlah file belum sesuai pilihan tampilan.')
+ if(d.k!=='listing')d.l=''
+ if(d.k!=='event')d.cat=d.start=d.end=d.place=''
+ if(['media','listing'].includes(d.k))d.desc=d.cost=''
+ if(d.k==='event'&&(!d.start||!d.end||!d.place||d.start>=d.end||Date.parse(d.end+':00+07:00')<=Date.now()))throw Error('Lengkapi tempat dan jadwal acara yang valid.')
+ if(d.k==='info'&&!d.desc)throw Error('Lengkapi deskripsi.')
+ if(d.k==='listing'){
+ let u;try{u=new URL(d.l)}catch{}
+ const id=u?.searchParams.get('listing')
+ if(u?.origin!==origin||!id||!/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(id))throw Error('Gunakan tautan iklan CABUCI dengan ID listing.')
+ d.l=origin+'/?listing='+id
+ }
+ if(/https?:|www\./i.test([d.t,d.place,d.desc,d.cost].join(' ')))throw Error('Gunakan teks tanpa tautan eksternal.')
+ return {...d,assets}
+}
+function act(fn){try{fn(get());$('note').textContent=''}catch(e){$('note').textContent=e.message}}
+$('see').onclick=$('board').onclick=()=>act(d=>{
+ $('title').textContent=d.t;$('viewer').replaceChildren(...assets.map(s=>media(s,true)))
+ $('details').textContent=[d.cat,d.start&&d.start.replace('T',' ')+' – '+d.end.replace('T',' ')+' WIB',d.place,d.cost,d.desc].filter(Boolean).join('\n')
+ if(d.l){const a=document.createElement('a');a.href=d.l;a.target='_blank';a.rel='noopener';a.textContent='Buka iklan reguler';$('details').append(a)}
+ $('detail').showModal()
+})
+$('close').onclick=()=>$('detail').close();$('detail').onclose=()=>$('viewer').replaceChildren()
+$('save').onclick=()=>act(d=>{
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(d)],{type:'application/json'}));a.download='CABUCI-TOP-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+})
+$('load').onchange=async e=>{try{const f=e.target.files[0];if(!f||f.size>16100000)throw Error();const d=JSON.parse(await f.text());if(!Array.isArray(d.assets)||d.assets.length>5||!d.assets.every(safe)||!keys.every(k=>typeof d[k]==='string'))throw Error();keys.forEach(k=>$(k).value=d[k]);if(!$('cat').value)$('cat').selectedIndex=0;assets=d.assets;index=0;render()}catch{$('note').textContent='Paket tidak valid.'}}
+if(location.origin===origin&&parent!==window){$('send').hidden=false;$('send').onclick=()=>act(d=>parent.postMessage({type:'cabuci-top7',body:[d.t,d.cat||$('k').selectedOptions[0].textContent,d.place,d.start&&d.start.replace('T',' ')+' WIB',d.desc,'Materi '+d.assets.length+' file. Transfer bank manual.'].filter(Boolean).join('\n')},origin))}
+setInterval(()=>{if(!document.hidden&&!$('detail').open&&$('layout').value==='slides'&&assets.length>1&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!$('note').textContent){index=(index+1)%assets.length;render()}},5500)
+render()
+</script></html>

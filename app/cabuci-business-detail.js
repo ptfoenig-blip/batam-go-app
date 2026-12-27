@@ -75,6 +75,41 @@ function render(group,id,own){
      dest.searchParams.set('listing',match.listing);
      location.replace(dest.href);return;
    }
+   const flex7=location.origin==='https://batam-go-app-git-mobile-batam-go.vercel.app'&&group==='feed'&&a.format==='top'&&flexCatalog7.find(c=>c.id===id&&c.version===a.updated_at);
+   if(flex7){
+    const info=flex7;
+    if(Date.now()>=info.until){element(body,'p','Masa tayang sudah berakhir.');return}
+    if(info.listing){location.replace(info.listing);return}
+    const closeAt=()=>{if(active!==state)return;const left=info.until-Date.now();if(left<=0)back();else state.timer=setTimeout(closeAt,Math.min(60000,left))};closeAt();
+    const holder=element(body,'div','','background:#0b1c34;border-radius:14px;overflow:hidden');
+    function view(n,play){
+      holder.querySelector('video')?.pause();holder.replaceChildren();
+      const src=info.files[n],video=src.endsWith('.mp4');
+      const node=element(holder,video?'video':'img','','width:100%;max-height:54dvh;object-fit:contain;display:block');
+      if(video){node.controls=true;node.playsInline=true;node.preload='metadata'}else node.alt=info.title;
+      node.onerror=()=>{holder.replaceChildren();button(holder,'Muat ulang media',()=>view(n,true))};
+      node.src=src;if(video&&play)node.play().catch(()=>{})
+    }
+    view(0,true);
+    if(info.files.length>1){
+     const choices=element(body,'div','','display:flex;gap:6px;margin-top:8px;flex-wrap:wrap');
+     info.files.forEach((src,i)=>button(choices,(src.endsWith('.mp4')?'Video ':'Gambar ')+(i+1),()=>view(i,true)))
+    }
+    element(body,'h1',info.title,'font-size:22px;font-weight:750;margin:14px 0 8px');
+    if(info.kind==='event'){
+     element(body,'strong',info.cat,'color:#1256be');
+     const date=s=>new Date(s+':00+07:00').toLocaleString('id-ID',{timeZone:'Asia/Jakarta',dateStyle:'medium',timeStyle:'short'});
+     element(body,'p',date(info.start)+' – '+date(info.end)+' WIB','margin:8px 0');
+     element(body,'p',info.place,'font-weight:600;margin-bottom:12px')
+    }
+    if(info.cost)element(body,'strong',info.cost,'font-size:19px;color:#145ac6');
+    if(info.desc)element(body,'p',info.desc,'white-space:pre-line;margin:10px 0 16px');
+    const url=location.origin+'/'+prefix+'feed/'+encodeURIComponent(id);
+    const text=element(body,'div',url,'font-size:12px;overflow-wrap:anywhere;user-select:all;margin:12px 0');
+    const copy=button(body,'Salin tautan',async()=>{try{await navigator.clipboard.writeText(url);copy.textContent='Tersalin'}catch{window.getSelection()?.selectAllChildren(text)}});
+    if(navigator.share)button(body,'Bagikan',()=>navigator.share({title:info.title,url}).catch(()=>{}));
+    return
+   }
    const campaignR6=location.origin==='https://batam-go-app-git-mobile-batam-go.vercel.app'&&catalogR6.find(x=>x.group===group&&x.id===a.id&&x.version===a.updated_at&&x.format===adFormat&&(!x.cta||x.slug===(top?.[1]||'belanja')));
    if(campaignR6){
      const c={...campaignR6};
@@ -225,3 +260,5 @@ function showR6(body,bar,c,link,back,asset){
  const copy=button(actions,'Salin tautan',async()=>{try{await navigator.clipboard.writeText(link);copy.textContent='Tersalin'}catch{window.getSelection()?.selectAllChildren(field);copy.textContent='Salin teks terpilih'}});
  if(navigator.share)button(actions,'Bagikan',()=>navigator.share({title:c.title,url:link}).catch(()=>{}))
 }
+
+const flexCatalog7=[];
