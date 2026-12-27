@@ -685,6 +685,12 @@ function useAdVisibility<T extends HTMLElement>(id:string|undefined,enabled:bool
 }
 function FeedPromoCard({ promo, onActivate, context }: { promo: FeedPromo; onActivate: (target: PromoTarget) => void; context:AdContext }) {
   const visibilityRef=useAdVisibility<HTMLElement>(promo.id,true,context,promo.frequencyCap);
+  // Only the known built-in feature campaigns are repurposed visually. Paid campaigns stay intact.
+  if ((promo.format === "tile" || promo.format === "strip") && promo.priority === 0 && ["local-sell","local-favorites","local-radar"].includes(promo.id)) {
+    const commercial = {...promo,title:"TREMCO Indonesia",description:"Industrial technology & solutions",cta:"Lihat TREMCO",mm:null,slider:undefined};
+    return <HomePromoCard promo={commercial} cardRef={visibilityRef} onOpen={()=>{trackAd(promo.id,"click",context);window.open("https://www.tiktok.com/@tremco_indonesia","_blank","noopener,noreferrer");}}><FeedCreative promo={commercial} imageNode={<img src="/cabuci-commercial/tremco.svg" alt="TREMCO Indonesia — Industrial technology & solutions" className="cabuci-feed-promo-art cabuci-custom-promo-art"/>}/></HomePromoCard>;
+  }
+
   return <HomePromoCard promo={promo} cardRef={visibilityRef} onOpen={()=>{trackAd(promo.id,"click",context);(["local-sell","local-favorites","local-radar"].includes(promo.id)?onActivate(promo.target):openCabuciDetail("feed",promo.id));}}>{<FeedCreative promo={promo} imageNode={promo.mm ? <LiveMultimedia key={promo.mm.snapshot} id={promo.id} placement="commercial_feed" config={promo.mm} context={context} alt={promo.title} className="cabuci-feed-promo-art cabuci-custom-promo-art" fallback={promo.image?<img src={promo.image} alt={promo.title} className="cabuci-slider-image" loading="lazy"/>:undefined}/> : promo.slider&&(!promo.slider.demo||sample10(promo.id,promo.version9)) ? <CommercialSliderArt key={promo.slider.version} id={promo.id} sample={sample10(promo.id,promo.version9)} config={promo.slider} alt={promo.title} className="cabuci-feed-promo-art cabuci-custom-promo-art" fallback={promo.image}/> : promo.image ? <Photo key={promo.image} src={promo.image} alt={promo.title} className="cabuci-feed-promo-art cabuci-custom-promo-art" /> : undefined} />}</HomePromoCard>;
 }
 

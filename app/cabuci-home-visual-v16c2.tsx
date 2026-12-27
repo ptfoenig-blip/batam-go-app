@@ -398,11 +398,11 @@ export function HomeHeader({selectedDistrict,districts,searchQuery,onDistrict,on
           </div>
           <div className="cabuci-search-row">
           <div className="cabuci-search">
-            <EmojiField label="Cari iklan"><input aria-label="Cari iklan" type="search" maxLength={120} value={searchQuery} onChange={(e) => { onSearch(e.target.value); }} placeholder="Cari di Sini..." /></EmojiField>
+            <EmojiField label="Cari iklan"><input aria-label="Cari iklan" type="search" maxLength={120} value={searchQuery} onChange={(e) => { onSearch(e.target.value); }} placeholder="Cari barang atau jasa" /></EmojiField>
             <button type="button" aria-label={searchQuery ? "Hapus pencarian" : "Cari"} onClick={() => { onSearchAction(); }}><UIIcon name={searchQuery ? "close" : "search"} /></button>
           </div>
           {notification}
-          <button type="button" className="cabuci-header-action" aria-label="Koleksi iklan tersimpan (bukan keranjang transaksi)" onClick={onFavorites}><UIIcon name="cart" /></button>
+          <button type="button" className="cabuci-header-action" aria-label="Iklan tersimpan" onClick={onFavorites}><UIIcon name="heart" /></button>
           </div>
         </header>;}
 export function HomeCategories({selectedCategory,onCategory}:{selectedCategory:Category;onCategory:(v:Category)=>void}) {return <section className="cabuci-categories" aria-label="Kategori iklan">{CATS.map((c) =>
@@ -441,7 +441,22 @@ export function HomeListingCard({likeControl,ad,compact,favorite,demo,test,fast,
 export function HomeNavigation({activeTab,disabled,onTab}:{activeTab:TabType;disabled:boolean;onTab:(v:TabType)=>void}) {return <nav aria-label="Navigasi utama" className="cabuci-nav">{TABS.map((t) => <button type="button" key={t.id} aria-label={t.label} aria-current={activeTab === t.id ? "page" : undefined} onClick={() => onTab(t.id)} disabled={disabled} className={`cabuci-nav-item ${t.id === "sell" ? "cabuci-nav-sell" : ""} ${activeTab === t.id ? "cabuci-nav-active" : ""}`}>
           <span className={t.id === "sell" ? "cabuci-sell-circle" : "cabuci-nav-icon"}><UIIcon name={t.icon} /></span>{t.id !== "sell" && <span>{t.label}</span>}
         </button>)}</nav>;}
-export function HomeStyles({desktopView,config}:{desktopView:boolean;config:Layout|null}) {return <><style>{desktopView?CABUCI_CSS:CABUCI_MOBILE_CSS}</style>{config&&<style>{layoutCss(config)}</style>}</>;}
+const PREMIUM_HOME_CSS = `
+.cabuci-app {background:#f4f6f9;font-family:var(--font-geist-sans),Arial,sans-serif;color:#17283e}
+.cabuci-app .cabuci-header {background:linear-gradient(115deg,#0847b7,#0878e1);border-radius:0 0 18px 18px;gap:10px}
+.cabuci-app .cabuci-search {background:#fff;border-radius:10px;box-shadow:0 2px 8px #062e6920}
+.cabuci-app .cabuci-categories {background:#fff;border:0;border-radius:12px;box-shadow:0 2px 8px #17283e08}
+.cabuci-app .cabuci-category {color:#26394f;line-height:1.25}
+.cabuci-app .cabuci-category-active {background:#eaf3ff;color:#0758d0}
+.cabuci-app .cabuci-listings-v143 > .cabuci-listing {background:#fff;border:1px solid #e5eaf0;border-radius:12px;box-shadow:0 2px 5px #17283e08;overflow:hidden}
+.cabuci-app .cabuci-listings-v143 .cabuci-listing-copy {padding:8px 7px}
+.cabuci-app .cabuci-listings-v143 .cabuci-listing-copy h3 {font-weight:500;color:#17283e;line-height:1.35}
+.cabuci-app .cabuci-listings-v143 .cabuci-listing-copy p {font-weight:750;color:#0753c4;margin-top:3px}
+.cabuci-app .cabuci-feed-promo {border-radius:12px;overflow:hidden}
+.cabuci-app .cabuci-nav {background:#fff;border-radius:0;border-top:1px solid #e5eaf0;box-shadow:0 -3px 12px #17283e0a}
+.cabuci-app .cabuci-nav-active {color:#0758d0}
+`;
+export function HomeStyles({desktopView,config}:{desktopView:boolean;config:Layout|null}) {return <><style>{desktopView?CABUCI_CSS:CABUCI_MOBILE_CSS}</style>{config&&<style>{layoutCss(config)}</style>}<style>{PREMIUM_HOME_CSS}</style></>;}
 
 export function HomePromoCard({promo,cardRef,onOpen,children}:{promo:{format:string;theme:string;title:string};cardRef?:Ref<HTMLElement>;onOpen:()=>void;children:ReactNode}){return <aside ref={cardRef} className={`cabuci-feed-promo cabuci-feed-${promo.format} cabuci-theme-${promo.theme}`} aria-label={`Iklan CABUCI: ${promo.title}`}><button type="button" onClick={onOpen} className="cabuci-feed-promo-button">{children}</button></aside>;}
 
