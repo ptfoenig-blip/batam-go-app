@@ -40,7 +40,7 @@ function choose(ads:Ad[],p:Policy,s:Local){
  return pool.find(a=>(r-=a.priority+1)<0)??pool[pool.length-1];
 }
 function validConfig(d:Config){return Array.isArray(d?.policies)&&d.policies.length===2&&['opening','floating'].every(k=>d.policies.some(p=>p.placement===k&&typeof p.enabled==='boolean'&&Number.isFinite(p.session_idle_seconds)&&Number.isFinite(p.visible_seconds)))&&Array.isArray(d.campaigns)&&d.campaigns.length<=200&&d.campaigns.every(a=>typeof a.id==='string'&&typeof a.updated_at==='string'&&targets.includes(a.target)&&['opening','floating'].includes(a.placement));}
-async function getConfig(signal:AbortSignal):Promise<Config>{const r=await fetch(ENDPOINT+'?popup_config=1',{cache:'no-store',signal});if(!r.ok)throw Error('Config');const d=await r.json();if(d.ok!==true||!validConfig(d))throw Error('Config');return d;}
+async function getConfig(signal:AbortSignal):Promise<Config>{const r=await fetch(ENDPOINT+'?popup_config=1',{cache:'no-store',signal});if(!r.ok)throw Error('Config');const d=await r.json();if(d.ok!==true||!validConfig(d))throw Error('Config');return {...d,campaigns:d.campaigns.filter((a:Ad)=>!["471d2bcd-f47b-4bf0-81e4-87da1494f32f","98566fb7-2cc2-409b-82e3-fcdcfb566498"].includes(a.id))};}
 function popupVisitor(){try{const k='cabuci_popup_visitor_v145';let v=localStorage.getItem(k);if(!v||! /^[a-f0-9-]{36}$/i.test(v)){v=id();localStorage.setItem(k,v);}return v;}catch{return null;}}
 function popupTrack(receipt:string|null,kind:'impression'|'click'|'dismiss'){
  if(!receipt||navigator.doNotTrack==='1'||(navigator as Navigator & {globalPrivacyControl?:boolean}).globalPrivacyControl===true)return;

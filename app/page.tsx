@@ -2504,7 +2504,7 @@ export default function CabuciApp() {
     return ()=>window.removeEventListener("popstate",syncDetail);
   },[]);
   function openListing(ad: HybridItem) {
-    if (isDemoListing(ad)) {setSelectedAd(ad);return;}
+    if (isDemoListing(ad) || STAGING_TEST_IDS.has(ad.id)) return;
     if (!marketplaceUuid(ad.id)) return;
     setSelectedAd(null);
     const url = new URL(window.location.href);url.searchParams.set("listing",ad.id);url.searchParams.delete("via");
@@ -2720,25 +2720,21 @@ export default function CabuciApp() {
     return q.toString();
   }, [discoveryActive, invalidDistrict, selectedCategory, districtFilter, searchQuery]);
   const marketplace = useMarketplaceFeed(feedQuery,account?.id??"guest");
-  const seedAds = useMemo(() => filterDemoAds(searchQuery, selectedDistrict, selectedCategory, onlyFavorites, favorites), [searchQuery, selectedDistrict, selectedCategory, onlyFavorites, favorites]);
   const filteredAds = useMemo<HybridItem[]>(() => {
-    const live = onlyFavorites ? marketplace.items.filter(ad => favorites.includes(ad.id)) : marketplace.items;
-    // Favorites retain their saved examples regardless of feed transition.
-    const seeds = onlyFavorites ? seedAds : seedAds.slice(0, hybridSeedLimit(marketplace.items.length));
-    return [...live, ...seeds];
-  }, [marketplace.items, seedAds, onlyFavorites, favorites]);
+    const live = marketplace.items.filter(ad => !STAGING_TEST_IDS.has(ad.id));
+    return onlyFavorites ? live.filter(ad => favorites.includes(ad.id)) : live;
+  }, [marketplace.items, onlyFavorites, favorites]);
   const showFeedPromos = activeTab === "home" && !onlyFavorites && !searchQuery.trim();
   const audienceContext=useMemo(()=>adContext(canonicalDistrict(selectedDistrict),selectedCategory),[selectedDistrict,selectedCategory]);
   // Capture counts when context or eligible inventory changes, not while scrolling.
-  const eligibleCampaigns=useMemo(()=>{if(!campaigns.length)return [];const counts=readCapCounts();return campaigns.filter(c=>ready11(c)&&matchesAudience(c,audienceContext)&&(!(c.frequency_cap??0)||(counts[c.id]??0)<(c.frequency_cap??0)));},[campaigns,audienceContext,feedSeed,showFeedPromos]);
+  const eligibleCampaigns=useMemo(()=>{if(!campaigns.length)return [];const counts=readCapCounts();return campaigns.filter(c=>c.id!=="fb0ab998-c17c-4caa-a02e-b8266fe7f97b"&&ready11(c)&&matchesAudience(c,audienceContext)&&(!(c.frequency_cap??0)||(counts[c.id]??0)<(c.frequency_cap??0)));},[campaigns,audienceContext,feedSeed,showFeedPromos]);
   const feedCampaigns = useMemo(()=>eligibleCampaigns.filter(c=>c.format!=="top").map(asPromo),[eligibleCampaigns]);
   const topCampaign = useMemo(()=>chooseCampaigns(eligibleCampaigns.filter(c=>c.format==="top").map(c=>({...c,relevanceWeight:audienceWeight(c)})), 1, feedRandom(feedSeed ^ 0x35a827))[0], [eligibleCampaigns,feedSeed]);
   const material7=useTopMaterial(topCampaign);
   const topVisibilityRef=useAdVisibility<HTMLButtonElement>(topCampaign?.id,Boolean(showFeedPromos&&topCampaign&&(material7||topCampaign.id==="top-original"||topCampaign.image_hash||topCampaign.slider||getMm(topCampaign))),audienceContext,topCampaign?.frequency_cap??0);
   const homeFeed = useMemo(() => buildHomeFeed(filteredAds, showFeedPromos, feedSeed, feedCampaigns, slotPolicy), [filteredAds, showFeedPromos, feedSeed, feedCampaigns, slotPolicy]);
   const compactWidths = useMemo(() => compactFeedWidths(homeFeed, feedSeed), [homeFeed, feedSeed]);
-  const prios = filteredAds.filter(isDemoListing).filter(a => a.isPriority);
-  const spot = filteredAds.find(a => !isDemoListing(a)) ?? (prios.length ? prios[spotlightIdx % prios.length] : null);
+  const spot = filteredAds[0] ?? null;
   const tell = (text: string, error = false) => setNotice({ text, error });
   async function run(name: string, action: () => Promise<void>) {
     if (busy) return;
@@ -3399,7 +3395,7 @@ export default function CabuciApp() {
         <HomeNavigation activeTab={activeTab} disabled={busy!==null} onTab={changeTab}/>
         <CabuciPopupDelivery eligible={activeTab==="home"&&!onlyFavorites&&!searchQuery.trim()&&!selectedAd&&liveDetailId===null&&!listingChat&&!openedListingChat&&!gate&&!authIntent&&!showLegal&&!busy&&!accountLoading&&!logoutBusy&&!marketplace.loading} context={audienceContext} onTarget={target=>activateFeedPromo(target==="sell"||target==="radar"||target==="favorites"||target==="spotlight"?{tab:target}:{tab:"home",category:target})}/>
         {listingChat&&<ListingChatStart key={listingChat.id} listing={listingChat} onClose={()=>setListingChat(null)} onOpened={(a,thread,ack)=>{setAccount(a);setAccountLoading(false);setAccountUnavailable(false);setOpenedListingChat({accountId:a.id,thread,ack,listing:listingChat});setListingChat(null);setGate(null);setNotice(null);setOnlyFavorites(false);setActiveTab("chat");window.scrollTo({top:0,behavior:"auto"});}}/>}
-        {liveDetailId!==null && <LiveDetailModal key={liveDetailId} id={liveDetailId} favorite={favorites.includes(liveDetailId)} onFavorite={()=>toggleFavorite(liveDetailId)} onClose={closeLiveDetail} onChat={detail=>{closeLiveDetail();setListingChat({id:detail.id,title:detail.title,price:detail.price,district:detail.district,category:detail.category});}}/> }
+        {liveDetailId!==null && !STAGING_TEST_IDS.has(liveDetailId) && <LiveDetailModal key={liveDetailId} id={liveDetailId} favorite={favorites.includes(liveDetailId)} onFavorite={()=>toggleFavorite(liveDetailId)} onClose={closeLiveDetail} onChat={detail=>{closeLiveDetail();setListingChat({id:detail.id,title:detail.title,price:detail.price,district:detail.district,category:detail.category});}}/> }
         {selectedAd && <Modal title="Detail iklan" onClose={() => setSelectedAd(null)}><CatalogDetailBody ad={selectedAd} relatedImages={isDemoListing(selectedAd)&&Array.isArray(selectedAd.images)?listingImages(selectedAd).filter(src=>imageKey(src)!==imageKey(selectedAd.image)).slice(0,3):[]} demo={isDemoListing(selectedAd)} test={STAGING_TEST_IDS.has(selectedAd.id)} favorite={favorites.includes(selectedAd.id)} onFavorite={()=>toggleFavorite(selectedAd.id)}/></Modal>}
         {gate === "chat-login" && <Modal title="Masuk untuk Memulai Chat" onClose={()=>setGate(null)}><div className="space-y-3 text-center"><div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-blue-50 text-blue-600" aria-hidden="true"><span className="grid h-7 w-7 place-items-center"><UIIcon name="chat" /></span></div><p className="text-sm text-slate-600">Masuk dengan email Anda untuk mengirim dan menerima pesan.</p><button type="button" className={primary} onClick={()=>beginAuthentication("chat-entry")}>Masuk</button><button type="button" className={`${secondary} w-full`} onClick={()=>setGate(null)}>Nanti saja</button></div></Modal>}
         {chatChecking && <Modal title="Pesan" onClose={()=>setGate(null)}><p role="status" className="py-4 text-center text-sm text-slate-600">Memeriksa akun…</p></Modal>}
