@@ -13,8 +13,21 @@ function PromoArtwork({ format }: { format: PromoFormat }) {
 }
 const samples9=[{"id":"local-auto","version":"2026-12-01T06:50:05.843177+00:00","slug":"mobil","format":"tile","title":"Paket detailing mobil","price":"Rp 650.000","area":"Lubuk Baja"},{"id":"local-property","version":"2026-12-01T06:50:05.843149+00:00","slug":"apartemen","format":"landscape","title":"Sewa apartemen berperabot","price":"Rp 3.800.000","area":"Bengkong"},{"id":"4e48d66b-eb2d-4bff-a91b-ffa4757e4b37","version":"2026-12-11T10:06:26.882495+00:00","slug":"sepeda","format":"landscape","title":"Sewa sepeda keliling kota","price":"Rp 65.000","area":"Batam Kota"}] as {id:string;version:string;slug:string;format:string;title:string;price:string;area:string}[]
 export function FeedCreative({promo,imageNode}:{promo:{id?:string;version9?:string;mm?:unknown;slider?:unknown;format:PromoFormat;title:string;description:string;cta:string};imageNode?:ReactNode}){
- if(promo.format==='tile'||promo.format==='strip'){
- const wide=promo.format==='strip'
+ if(promo.format==='tile'){
+ const card=samples9.find(c=>c.id===promo.id&&c.version===promo.version9&&c.format==='tile');
+ const items=(promo.mm as {items?:{kind:string}[]}|undefined)?.items;
+ const kinds=items?.map(item=>item.kind)??[];
+ const label=kinds.length&&kinds.every(k=>k==='animation')?'GIF':kinds.length&&kinds.every(k=>k==='video')?'VIDEO':null;
+ return <span className="cb-tile-full" style={{position:'absolute',inset:0,display:'block',overflow:'hidden',borderRadius:14,background:'#18334c',color:'white',textAlign:'left'}}>
+ <style>{".cabuci-feed-promo.cabuci-feed-tile .cabuci-feed-promo-button{min-height:258px;padding:0}.cabuci-app .cb-tile-full .cabuci-feed-promo-art{display:block!important;position:absolute!important;inset:0!important;transform:none!important;width:100%!important;height:100%!important;max-height:none!important;object-fit:cover!important}.cb-tile-full img,.cb-tile-full video{object-fit:cover!important}"}</style>
+ {card&&!promo.mm&&!promo.slider&&!imageNode?<img loading="lazy" src={'/cabuci-r6/'+card.slug+'0.webp'} alt={promo.title} style={{width:'100%',height:'100%',objectFit:'cover'}}/>:imageNode??<PromoArtwork format={promo.format}/>}
+ <small style={{position:'absolute',top:8,left:8,background:'#0a2343c9',color:'white',fontSize:10,padding:'3px 6px',borderRadius:6,pointerEvents:'none'}}>Iklan Bisnis</small>
+ {label&&<small style={{position:'absolute',top:8,right:8,background:'#0a2343c9',color:'white',fontSize:10,padding:'3px 6px',borderRadius:6,pointerEvents:'none'}}>{label}</small>}
+ <span style={{position:'absolute',bottom:0,left:0,right:0,padding:'24px 10px 10px',background:'linear-gradient(transparent,rgba(0,0,0,.8))',pointerEvents:'none'}}><strong style={{display:'-webkit-box',WebkitLineClamp:2,WebkitBoxOrient:'vertical',overflow:'hidden',fontSize:14,lineHeight:1.3}}>{promo.title}</strong></span>
+ </span>;
+ }
+ if(promo.format==='strip'){
+ const wide=true
  const card=samples9.find(c=>c.id===promo.id&&c.version===promo.version9&&c.format===(wide?'landscape':'tile'))
  return <span className="cb-market9" style={{display:'flex',position:'absolute',inset:0,flexDirection:wide?'row':'column',background:wide?'#eef6ff':'white',color:'#10294a',alignItems:wide?'center':'stretch',textAlign:'left',overflow:'hidden',borderRadius:14}}>
  <style>{".cabuci-feed-promo.cabuci-feed-strip .cabuci-feed-promo-button{min-height:140px;padding:0}.cabuci-feed-promo.cabuci-feed-tile .cabuci-feed-promo-button{min-height:258px;padding:0}.cabuci-app .cb-market9 .cabuci-feed-promo-art{display:block!important;position:relative!important;inset:auto!important;transform:none!important;width:100%!important;height:100%!important;object-fit:contain!important;max-height:none!important}.cb-market9 .cb-text9{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}"}</style>
