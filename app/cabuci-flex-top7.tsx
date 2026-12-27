@@ -12,14 +12,15 @@ export function useTopMaterial(c?:Campaign){
 }
 export function FlexTop({item,buttonRef,track}:{item:Material;buttonRef:Ref<HTMLButtonElement>;track:()=>void}){
  const [pos,setPos]=useState(0),[paused,pause]=useState(false),[visible,setVisible]=useState(false)
+ item={...item,files:item.layout==='slides'?Array.from(new Set(item.files)):item.files}
  const root=useRef<HTMLDivElement>(null)
  useEffect(()=>{const el=root.current;if(!el)return
  const observer=new IntersectionObserver(es=>setVisible(es[0].intersectionRatio>=.5),{threshold:.5});observer.observe(el);return()=>observer.disconnect()},[])
  useEffect(()=>{const list=root.current?.querySelectorAll('video');if(!list)return
  const sync=()=>list.forEach(v=>{if(!visible||document.hidden||paused||matchMedia('(prefers-reduced-motion: reduce)').matches)v.pause();else void v.play().catch(()=>{})})
  sync();document.addEventListener('visibilitychange',sync);return()=>document.removeEventListener('visibilitychange',sync)},[visible,paused,pos])
- useEffect(()=>{if(item.layout!=='slides'||paused||!visible||matchMedia('(prefers-reduced-motion: reduce)').matches)return
- const t=setInterval(()=>{if(!document.hidden)setPos(p=>(p+1)%item.files.length)},5500);return()=>clearInterval(t)},[item,visible,paused])
+ useEffect(()=>{if(item.layout!=='slides'||item.files.length<2||paused||!visible||matchMedia('(prefers-reduced-motion: reduce)').matches)return
+ const t=setInterval(()=>{if(!document.hidden)setPos(p=>(p+1)%item.files.length)},2000);return()=>clearInterval(t)},[item.layout,item.files.length,visible,paused,pos])
  const parts=item.layout==='split'?item.files:[item.files[pos%item.files.length]]
  return <div ref={root} style={{position:'relative',margin:'8px 0',overflow:'hidden',borderRadius:18,background:'#082d61'}}>
  <button ref={buttonRef} type="button" aria-label={item.title} style={{display:'flex',width:'100%',aspectRatio:'3.5',gap:2,alignItems:'stretch',cursor:'pointer'}} onClick={()=>{track();openCabuciDetail('feed',item.id)}}>

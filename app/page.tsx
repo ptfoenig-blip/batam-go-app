@@ -9,7 +9,7 @@ import {CabuciPushSettings} from './cabuci-push-settings';
 import {CabuciSoundSettings,cabuciNotify,useCabuciSoundUnlock} from './cabuci-sonic';
 import {CabuciForeground,useCabuciOpenThread} from './cabuci-foreground-v138';
 import CabuciPopupDelivery from "./cabuci-popup-delivery-v145";
-import CommercialSliderArt from "./cabuci-commercial-slider-v1521d4b";
+import CommercialSliderArt,{sample10} from "./cabuci-commercial-slider-v1521d4b";
 import LiveMultimedia,{getMm} from "./cabuci-multimedia-live-v1521u2b2";
 import type {MmLiveConfig} from "./cabuci-multimedia-live-v1521u2b2";
 
@@ -685,7 +685,7 @@ function useAdVisibility<T extends HTMLElement>(id:string|undefined,enabled:bool
 }
 function FeedPromoCard({ promo, onActivate, context }: { promo: FeedPromo; onActivate: (target: PromoTarget) => void; context:AdContext }) {
   const visibilityRef=useAdVisibility<HTMLElement>(promo.id,true,context,promo.frequencyCap);
-  return <HomePromoCard promo={promo} cardRef={visibilityRef} onOpen={()=>{trackAd(promo.id,"click",context);openCabuciDetail("feed",promo.id);}}>{<FeedCreative promo={promo} imageNode={promo.mm ? <LiveMultimedia key={promo.mm.snapshot} id={promo.id} placement="commercial_feed" config={promo.mm} context={context} alt={promo.title} className="cabuci-feed-promo-art cabuci-custom-promo-art" fallback={promo.image?<img src={promo.image} alt={promo.title} className="cabuci-slider-image" loading="lazy"/>:undefined}/> : promo.slider ? <CommercialSliderArt key={promo.slider.version} id={promo.id} config={promo.slider} alt={promo.title} className="cabuci-feed-promo-art cabuci-custom-promo-art" fallback={promo.image}/> : promo.image ? <Photo key={promo.image} src={promo.image} alt={promo.title} className="cabuci-feed-promo-art cabuci-custom-promo-art" /> : undefined} />}</HomePromoCard>;
+  return <HomePromoCard promo={promo} cardRef={visibilityRef} onOpen={()=>{trackAd(promo.id,"click",context);openCabuciDetail("feed",promo.id);}}>{<FeedCreative promo={promo} imageNode={promo.mm ? <LiveMultimedia key={promo.mm.snapshot} id={promo.id} placement="commercial_feed" config={promo.mm} context={context} alt={promo.title} className="cabuci-feed-promo-art cabuci-custom-promo-art" fallback={promo.image?<img src={promo.image} alt={promo.title} className="cabuci-slider-image" loading="lazy"/>:undefined}/> : promo.slider&&(!promo.slider.demo||sample10(promo.id,promo.version9)) ? <CommercialSliderArt key={promo.slider.version} id={promo.id} sample={sample10(promo.id,promo.version9)} config={promo.slider} alt={promo.title} className="cabuci-feed-promo-art cabuci-custom-promo-art" fallback={promo.image}/> : promo.image ? <Photo key={promo.image} src={promo.image} alt={promo.title} className="cabuci-feed-promo-art cabuci-custom-promo-art" /> : undefined} />}</HomePromoCard>;
 }
 
 const field = "w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500";

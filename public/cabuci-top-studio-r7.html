@@ -49,7 +49,7 @@ $('files').onchange=async e=>{
  if(loading)return
  if(f.length+assets.length>5||f.reduce((n,x)=>n+x.size,0)+assets.reduce((n,s)=>n+s.length*.75,0)>12000000)return $('note').textContent='Maksimal 5 file dan 12 MB total.'
  loading=true
- try{const a=await Promise.all(f.map(read));if(!a.every(safe))throw Error();assets.push(...a);render()}catch{$('note').textContent='Format file tidak didukung.'}finally{loading=false}
+ try{const a=await Promise.all(f.map(read));if(!a.every(safe))throw Error();if(new Set([...assets,...a]).size!==assets.length+a.length){$('note').textContent='Pilih file berbeda untuk setiap slide.';return}assets.push(...a);render()}catch{$('note').textContent='Format file tidak didukung.'}finally{loading=false}
 }
 $('k').onchange=$('layout').onchange=render
 function get(){
@@ -81,8 +81,8 @@ $('close').onclick=()=>$('detail').close();$('detail').onclose=()=>$('viewer').r
 $('save').onclick=()=>act(d=>{
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(d)],{type:'application/json'}));a.download='CABUCI-TOP-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 })
-$('load').onchange=async e=>{try{const f=e.target.files[0];if(!f||f.size>16100000)throw Error();const d=JSON.parse(await f.text());if(!Array.isArray(d.assets)||d.assets.length>5||!d.assets.every(safe)||!keys.every(k=>typeof d[k]==='string'))throw Error();keys.forEach(k=>$(k).value=d[k]);if(!$('cat').value)$('cat').selectedIndex=0;assets=d.assets;index=0;render()}catch{$('note').textContent='Paket tidak valid.'}}
+$('load').onchange=async e=>{try{const f=e.target.files[0];if(!f||f.size>16100000)throw Error();const d=JSON.parse(await f.text());if(!Array.isArray(d.assets)||d.assets.length>5||!d.assets.every(safe)||new Set(d.assets).size!==d.assets.length||!keys.every(k=>typeof d[k]==='string'))throw Error();keys.forEach(k=>$(k).value=d[k]);if(!$('cat').value)$('cat').selectedIndex=0;assets=d.assets;index=0;render()}catch{$('note').textContent='Paket tidak valid.'}}
 if(location.origin===origin&&parent!==window){$('send').hidden=false;$('send').onclick=()=>act(d=>parent.postMessage({type:'cabuci-top7',body:[d.t,d.cat||$('k').selectedOptions[0].textContent,d.place,d.start&&d.start.replace('T',' ')+' WIB',d.desc,'Materi '+d.assets.length+' file. Transfer bank manual.'].filter(Boolean).join('\n')},origin))}
-setInterval(()=>{if(!document.hidden&&!$('detail').open&&$('layout').value==='slides'&&assets.length>1&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!$('note').textContent){index=(index+1)%assets.length;render()}},5500)
+setInterval(()=>{if(!document.hidden&&!$('detail').open&&$('layout').value==='slides'&&assets.length>1&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!$('note').textContent){index=(index+1)%assets.length;render()}},2000)
 render()
 </script></html>

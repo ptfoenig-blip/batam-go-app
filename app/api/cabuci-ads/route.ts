@@ -397,9 +397,13 @@ async function liveMmMap(client:ReturnType<typeof db>,placement:MmPlace,ids:stri
  const snaps=await client.from('cabuci_mm_snapshots_v1521u2b').select('id,campaign_id,media,autoplay,interval_seconds,fit').eq('scope','preview').eq('placement',placement).in('id',keys);
  if(snaps.error||!snaps.data)return map;
  for(const x of snaps.data){if(!publishedRows.some(p=>p.live_id===x.id&&p.campaign_id===x.campaign_id)||!Array.isArray(x.media)||x.media.length<1||x.media.length>8||!Number.isInteger(x.interval_seconds)||x.interval_seconds<3||x.interval_seconds>15||typeof x.autoplay!=='boolean'||(x.fit!=='contain'&&x.fit!=='cover'))continue;
- const items=(x.media as MmMedia[]).map(m=>({kind:m.kind,duration_ms:m.duration_ms}));if(items.some(m=>!['image','animation','video'].includes(m.kind)||!Number.isInteger(m.duration_ms)||m.duration_ms<0))continue;
+ const items=uniqueMedia10(x.media as MmMedia[]).map(m=>({kind:m.kind,duration_ms:m.duration_ms}));if(!items.length||items.some(m=>!['image','animation','video'].includes(m.kind)||!Number.isInteger(m.duration_ms)||m.duration_ms<0))continue;
  map.set(x.campaign_id,{snapshot:x.id,autoplay:x.autoplay,seconds:x.interval_seconds,fit:x.fit,items});}
  return map;
+}
+function uniqueMedia10(list:MmMedia[]){
+ const seen=new Set<string>()
+ return list.filter(m=>{if(!m?.sha256||seen.has(m.sha256))return false;seen.add(m.sha256);return true})
 }
 async function mmLiveMedia(req:Request){
  if(!sponsorAdminPreview(req)||req.headers.get('sec-fetch-site')==='cross-site')throw new ApiError('Tidak tersedia.',404);
@@ -414,7 +418,7 @@ async function mmLiveMedia(req:Request){
  if(q.get('status')==='1')return reply({ok:true});
  const n=q.get('slide');if(n===null||!/^\d$/.test(n))throw new ApiError('Slide tidak valid.',404);
  const s=await client.from('cabuci_mm_snapshots_v1521u2b').select('media').eq('scope','preview').eq('placement',placement).eq('campaign_id',id).eq('id',snapshot).maybeSingle();
- const m=Array.isArray(s.data?.media)?(s.data.media as MmMedia[])[Number(n)]:null;
+ const m=Array.isArray(s.data?.media)?uniqueMedia10(s.data.media as MmMedia[])[Number(n)]:null;
  if(s.error||!m||!m.path.startsWith('preview/'+snapshot+'/')||!/^preview\/[a-f0-9-]{36}\/[a-f0-9-]{36}\.(jpg|png|webp|gif|mp4)$/.test(m.path)||!['image/jpeg','image/png','image/webp','image/gif','video/mp4'].includes(m.mime)||m.bytes<1||m.bytes>500000)throw new ApiError('Media tidak tersedia.',404);
  const dl=await client.storage.from(MM_BUCKET).download(m.path);if(dl.error||!dl.data)throw new ApiError('Media belum tersedia.',503);
  const b=Buffer.from(await dl.data.arrayBuffer());if(b.length!==m.bytes||createHash('sha256').update(b).digest('hex')!==m.sha256)throw new ApiError('Media tidak valid.',503);

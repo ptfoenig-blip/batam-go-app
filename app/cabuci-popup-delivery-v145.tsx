@@ -1,5 +1,6 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
+import CommercialSliderArt,{sample10} from './cabuci-commercial-slider-v1521d4b';
 import {PopupVisualFrame} from './cabuci-preview-shared-v16c4b';
 import type {AdContext,Campaign as LegacyCampaign} from './cabuci-advertising';
 import LiveMultimedia,{getMm} from './cabuci-multimedia-live-v1521u2b2';
@@ -68,7 +69,7 @@ function due(p:Policy,s:Local,now:number,launch:number){
  // Count eligible browsing time before the first floating display.
  return s.sessionCount===0?s.browse>=Math.max(0,p.initial_browse_seconds??0):(p.interval_mode==='active_browsing'&&s.browse-s.browseAtLast>=p.min_interval_seconds);
 }
-export function PopupCreative({display,onClose,onClick,onBroken,opening}:{display:{ad:Pick<Ad,'title'|'cta'>;media:Media};onClose:()=>void;onClick:()=>void;onBroken:()=>void;opening:boolean}){
+export function PopupCreative({display,onClose,onClick,onBroken,opening}:{display:{ad:Pick<Ad,'title'|'cta'>&Partial<Pick<Ad,'id'|'updated_at'>>;media:Media};onClose:()=>void;onClick:()=>void;onBroken:()=>void;opening:boolean}){
  const {ad,media}=display;
  const [posterOnly,setPosterOnly]=useState(()=>!!media.poster&&matchMedia('(prefers-reduced-motion: reduce)').matches);
  const artworkRef=useRef<HTMLButtonElement>(null);
@@ -87,7 +88,8 @@ export function PopupCreative({display,onClose,onClick,onBroken,opening}:{displa
   },100);
   return()=>{clearInterval(timer);io.disconnect();document.removeEventListener('visibilitychange',reset);};
  },[media.receipt]);
- const artwork=media.mm&&media.mmId&&media.mmPlacement&&media.mmContext?<LiveMultimedia key={media.mm.snapshot} id={media.mmId} placement={media.mmPlacement} config={media.mm} context={media.mmContext} alt={ad.title}/>:media.kind==='video'&&!posterOnly?<video data-cabuci-ad-video src={media.media} poster={media.poster??undefined} autoPlay muted playsInline preload="auto" onPlay={e=>{document.querySelectorAll<HTMLVideoElement>("video[data-cabuci-ad-video]").forEach(v=>{if(v!==e.currentTarget&&!v.paused)v.pause();});}} onError={()=>{if(media.poster)setPosterOnly(true);else onBroken();}} style={{width:'100%',height:'100%',objectFit:'contain',display:'block',pointerEvents:'none'}}/>:<img src={posterOnly&&media.poster?media.poster:media.media} alt={ad.title} onError={()=>{if(media.poster&&!posterOnly)setPosterOnly(true);else onBroken();}} style={{width:'100%',height:'100%',objectFit:'contain',display:'block'}}/>;
+ const demo10=ad.id&&sample10(ad.id,ad.updated_at,'popup')
+ const artwork=demo10&&ad.id&&!media.mm&&media.kind==='image'?<CommercialSliderArt id={ad.id} sample={demo10} config={{version:ad.updated_at||'',count:3,demo:true,autoplay:true,seconds:2}} className="" fallback={media.media} alt={ad.title}/>:media.mm&&media.mmId&&media.mmPlacement&&media.mmContext?<LiveMultimedia key={media.mm.snapshot} id={media.mmId} placement={media.mmPlacement} config={media.mm} context={media.mmContext} alt={ad.title}/>:media.kind==='video'&&!posterOnly?<video data-cabuci-ad-video src={media.media} poster={media.poster??undefined} autoPlay muted playsInline preload="auto" onPlay={e=>{document.querySelectorAll<HTMLVideoElement>("video[data-cabuci-ad-video]").forEach(v=>{if(v!==e.currentTarget&&!v.paused)v.pause();});}} onError={()=>{if(media.poster)setPosterOnly(true);else onBroken();}} style={{width:'100%',height:'100%',objectFit:'contain',display:'block',pointerEvents:'none'}}/>:<img src={posterOnly&&media.poster?media.poster:media.media} alt={ad.title} onError={()=>{if(media.poster&&!posterOnly)setPosterOnly(true);else onBroken();}} style={{width:'100%',height:'100%',objectFit:'contain',display:'block'}}/>;
  return <PopupVisualFrame title={ad.title} cta={ad.cta} opening={opening} artworkRef={artworkRef} onClose={onClose} onClick={onClick}>{artwork}</PopupVisualFrame>;
 }
 export default function CabuciPopupDelivery({eligible,context,onTarget}:{eligible:boolean;context:AdContext;onTarget:(target:Target)=>void}){
