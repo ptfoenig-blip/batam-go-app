@@ -1,3 +1,14 @@
+import links8 from './cabuci-links8.json';
+function destination8(raw){
+ if(typeof raw!=='string'||raw.length>1024||!/^https:\/\/[a-z0-9.-]+(?:[/?#]|$)/i.test(raw)||/[\s\\\x00-\x1f\x7f<>"]|%0[ad]/i.test(raw))return null;
+ try{
+  const u=new URL(raw),h=u.hostname;
+  if(u.protocol!=='https:'||u.username||u.password||u.port||h.length>253||!h.includes('.')||!h.split('.').every(p=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(p))||!/[.][a-z]{2,63}$/.test(h)||/\.(?:localhost|local|lan|internal|invalid|test|example|home|arpa|onion)$/.test(h)||h==='batam-go-app-git-mobile-batam-go.vercel.app'||u.href.length>1024)return null;
+  const hosts={'tiktok.com':'TikTok','youtube.com':'YouTube','youtu.be':'YouTube','facebook.com':'Facebook','fb.watch':'Facebook','fb.com':'Facebook','instagram.com':'Instagram','threads.net':'Threads','x.com':'X','linkedin.com':'LinkedIn'};
+  const key=Object.keys(hosts).find(k=>h===k||h.endsWith('.'+k));
+  return {url:u.href,host:h,label:key?hosts[key]:'website'};
+ }catch{return null}
+}
 import {previewDetail} from './cabuci-ad-preview';
 const api='/api/cabuci-ads';
 const prefix='#iklan-bisnis/';
@@ -56,6 +67,18 @@ function render(group,id,own){
    body.replaceChildren();
    if(rows.length!==1){element(body,'p','Iklan ini sudah tidak tersedia.');return}
    const a=rows[0];
+   if(own && a.updated_at && id!=='top-original' && location.origin==='https://batam-go-app-git-mobile-batam-go.vercel.app'){
+    const fmt=popup?a.placement:(a.format==='strip'?'landscape':a.format);
+    const entry=links8.find(x=>x.group===group&&x.id===id&&x.version===a.updated_at&&x.format===fmt);
+    const target=entry&&destination8(entry.url);
+    if(target){
+     const go=()=>{if(active!==state)return;if(a.ends_at&&Date.now()>=Date.parse(a.ends_at)){back();return}
+      const el=element(body,'a','','display:none');el.rel='noopener noreferrer sponsored nofollow';el.referrerPolicy='no-referrer';el.href=target.url;
+      history.replaceState(history.state,'',location.pathname+location.search);hide();document.body.append(el);el.click();el.remove()
+     };
+     go();return
+    }
+   }
    if(!a.updated_at){element(body,"p","Iklan ini perlu diperbarui.");return}
    if(location.origin==='https://batam-go-app-git-mobile-batam-go.vercel.app' &&
       new URLSearchParams(location.search).get('simulasi')==='iklan' && !catalogR6.some(x=>x.id===id) &&
@@ -72,14 +95,14 @@ function render(group,id,own){
    const match=location.origin==="https://batam-go-app-git-mobile-batam-go.vercel.app"&&catalog.find(item=>item.group===group&&item.id===a.id&&item.version===a.updated_at&&item.format===adFormat);
    if(match?.listing){
      const dest=new URL('/',location.origin);
-     dest.searchParams.set('listing',match.listing);
+     dest.searchParams.set('listing',match.listing);dest.searchParams.set('via','business');
      location.replace(dest.href);return;
    }
    const flex7=location.origin==='https://batam-go-app-git-mobile-batam-go.vercel.app'&&group==='feed'&&a.format==='top'&&flexCatalog7.find(c=>c.id===id&&c.version===a.updated_at);
    if(flex7){
     const info=flex7;
     if(Date.now()>=info.until){element(body,'p','Masa tayang sudah berakhir.');return}
-    if(info.listing){location.replace(info.listing);return}
+    if(info.listing){location.replace(info.listing+"&via=business");return}
     const closeAt=()=>{if(active!==state)return;const left=info.until-Date.now();if(left<=0)back();else state.timer=setTimeout(closeAt,Math.min(60000,left))};closeAt();
     const holder=element(body,'div','','background:#0b1c34;border-radius:14px;overflow:hidden');
     function view(n,play){
@@ -104,10 +127,6 @@ function render(group,id,own){
     }
     if(info.cost)element(body,'strong',info.cost,'font-size:19px;color:#145ac6');
     if(info.desc)element(body,'p',info.desc,'white-space:pre-line;margin:10px 0 16px');
-    const url=location.origin+'/'+prefix+'feed/'+encodeURIComponent(id);
-    const text=element(body,'div',url,'font-size:12px;overflow-wrap:anywhere;user-select:all;margin:12px 0');
-    const copy=button(body,'Salin tautan',async()=>{try{await navigator.clipboard.writeText(url);copy.textContent='Tersalin'}catch{window.getSelection()?.selectAllChildren(text)}});
-    if(navigator.share)button(body,'Bagikan',()=>navigator.share({title:info.title,url}).catch(()=>{}));
     return
    }
    const campaignR6=location.origin==='https://batam-go-app-git-mobile-batam-go.vercel.app'&&catalogR6.find(x=>x.group===group&&x.id===a.id&&x.version===a.updated_at&&x.format===adFormat&&(!x.cta||x.slug===(top?.[1]||'belanja')));
@@ -140,12 +159,6 @@ function render(group,id,own){
     element(body,'h3','Ketentuan','font-weight:700');
     element(body,'p',match.terms,'white-space:pre-wrap;margin:6px 0 18px');
    }
-   const action=element(body,'div','','display:flex;gap:8px;flex-wrap:wrap;margin-top:16px');
-   const link=location.origin+location.pathname+prefix+group+'/'+encodeURIComponent(id);
-   const field=element(body,'input','','width:100%;box-sizing:border-box;font:13px system-ui;padding:12px 0;color:#405a78;background:white;border:0');
-   field.readOnly=true;field.value=link;field.setAttribute('aria-label','Tautan iklan CABUCI');field.onclick=()=>field.select();
-   const copy=button(action,'Salin tautan',async()=>{try{await navigator.clipboard.writeText(link);copy.textContent='Tersalin'}catch{field.focus();field.select();copy.textContent='Salin teks terpilih'}});
-   if(navigator.share)button(action,'Bagikan',()=>navigator.share({title:a.title,url:link}).catch(()=>{}));
    if(a.ends_at){
     const expire=()=>{if(active!==state)return;const ms=Date.parse(a.ends_at)-Date.now();
      if(ms<=0){state.abort.abort();body.replaceChildren();element(body,'p','Masa tayang iklan sudah berakhir.')}
@@ -255,10 +268,7 @@ function showR6(body,bar,c,link,back,asset){
   e(pad,'strong','Ketentuan');e(pad,'p',c.terms,para);
   e(pad,'small','Simulasi dengan ilustrasi AI. Tidak menerima pemesanan atau pembayaran.','display:block;color:#70501f;background:#fff7e4;padding:10px;border-radius:10px;font-size:13px')
  }
- const actions=e(pad,'div','','display:flex;gap:8px;flex-wrap:wrap;margin-top:16px');
- const field=e(pad,'div',link,'font-size:12px;color:#48617b;overflow-wrap:anywhere;margin-top:10px;user-select:all');
- const copy=button(actions,'Salin tautan',async()=>{try{await navigator.clipboard.writeText(link);copy.textContent='Tersalin'}catch{window.getSelection()?.selectAllChildren(field);copy.textContent='Salin teks terpilih'}});
- if(navigator.share)button(actions,'Bagikan',()=>navigator.share({title:c.title,url:link}).catch(()=>{}))
+
 }
 
 const flexCatalog7=[];

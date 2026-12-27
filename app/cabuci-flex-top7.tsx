@@ -22,7 +22,7 @@ export function FlexTop({item,buttonRef,track}:{item:Material;buttonRef:Ref<HTML
  const t=setInterval(()=>{if(!document.hidden)setPos(p=>(p+1)%item.files.length)},5500);return()=>clearInterval(t)},[item,visible,paused])
  const parts=item.layout==='split'?item.files:[item.files[pos%item.files.length]]
  return <div ref={root} style={{position:'relative',margin:'8px 0',overflow:'hidden',borderRadius:13,background:'#10253c'}}>
- <button ref={buttonRef} type="button" aria-label={item.title} style={{display:'flex',width:'100%',aspectRatio:'3.5',gap:2,alignItems:'stretch',cursor:'pointer'}} onClick={()=>{track();if(item.listing)location.assign(item.listing);else openCabuciDetail('feed',item.id)}}>
+ <button ref={buttonRef} type="button" aria-label={item.title} style={{display:'flex',width:'100%',aspectRatio:'3.5',gap:2,alignItems:'stretch',cursor:'pointer'}} onClick={()=>{track();openCabuciDetail('feed',item.id)}}>
  {parts.map(src=>{const style={minWidth:0,width:'100%',height:'100%',flex:1,objectFit:'contain' as const};return src.endsWith('.mp4')?<video key={src} src={src} muted loop playsInline preload="metadata" style={style}/>:<img key={src} style={style} src={src} alt={item.title}/>})}
  </button>
  <div style={{display:'flex',alignItems:'center',padding:'4px 10px',fontSize:12,color:'white',gap:8}}>

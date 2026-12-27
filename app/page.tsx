@@ -888,6 +888,7 @@ function LiveDetailModal({id, favorite, onFavorite, onClose, onChat}: {id:string
     })();
     return ()=>{active=false;window.clearTimeout(timer);c.abort();};
   },[id,attempt]);
+  const viaBusiness8=typeof window!=="undefined" && new URLSearchParams(window.location.search).get("via")==="business";
   function shareUrl() {const url = new URL("/",window.location.origin);url.searchParams.set("listing",id);return url.href;}
   async function copyLink() {
     const url = shareUrl();setLink(url);
@@ -914,9 +915,9 @@ function LiveDetailModal({id, favorite, onFavorite, onClose, onChat}: {id:string
       <SellerCard key={id} listing={id}/>
       {STAGING_TEST_IDS.has(id) && <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-900">Iklan uji coba. Barang tidak untuk dijual.</p>}
       <section className="space-y-2 border-t border-slate-200 pt-3"><h4 className="font-bold text-sm">Deskripsi barang</h4><p className="whitespace-pre-wrap break-words text-sm text-slate-700">{detail.description}</p></section>
-      <div className="grid grid-cols-2 gap-2"><button type="button" className={secondary} aria-pressed={favorite} onClick={onFavorite}>{favorite?"Hapus favorit":"Simpan favorit"}</button><button type="button" className={secondary} onClick={()=>void copyLink()}>Salin link</button></div>
+      <div className="grid grid-cols-2 gap-2"><button type="button" className={secondary} aria-pressed={favorite} onClick={onFavorite}>{favorite?"Hapus favorit":"Simpan favorit"}</button>{!viaBusiness8 && <button type="button" className={secondary} onClick={()=>void copyLink()}>Salin link</button>}</div>
       <button type="button" className={primary} onClick={()=>onChat(detail)}>Chat penjual</button>
-      <button type="button" className={secondary} onClick={()=>void shareListing()}>Bagikan iklan</button>
+      {!viaBusiness8 && <button type="button" className={secondary} onClick={()=>void shareListing()}>Bagikan iklan</button>}
       {shareNote && <p role="status" className="text-xs text-slate-600">{shareNote}</p>}
       {link && <input readOnly aria-label="Link iklan" value={link} onFocus={e=>e.currentTarget.select()} className={field}/>}
     </>}
@@ -2506,11 +2507,11 @@ export default function CabuciApp() {
     if (isDemoListing(ad)) {setSelectedAd(ad);return;}
     if (!marketplaceUuid(ad.id)) return;
     setSelectedAd(null);
-    const url = new URL(window.location.href);url.searchParams.set("listing",ad.id);
+    const url = new URL(window.location.href);url.searchParams.set("listing",ad.id);url.searchParams.delete("via");
     window.history.pushState(null,"",url.href);setLiveDetailId(ad.id);
   }
   function closeLiveDetail() {
-    const url = new URL(window.location.href);url.searchParams.delete("listing");
+    const url = new URL(window.location.href);url.searchParams.delete("listing");url.searchParams.delete("via");
     window.history.replaceState(null,"",url.href);setLiveDetailId(null);
   }
   const [radarKeyword, setRadarKeyword] = useState("");
